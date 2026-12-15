@@ -853,12 +853,22 @@
         const directId = params.get('cmid') || params.get('id') || params.get('q') || params.get('quiz');
         if (directId) return directId;
         if (typeof document !== 'undefined') {
-            const quizLink = document.querySelector(
-                'nav a[href*="/mod/quiz/view.php?id="], .breadcrumb a[href*="/mod/quiz/view.php?id="], ol.breadcrumb a[href*="/mod/quiz/view.php?id="]'
-            );
-            const href = quizLink ? (quizLink.getAttribute('href') || quizLink.href || '') : '';
-            const match = href.match(/[?&]id=(\d+)/);
-            if (match) return match[1];
+            if (typeof document.querySelector === 'function') {
+                const idInput = document.querySelector('input[name="cmid"], input[name="id"]');
+                const inputVal = idInput ? String(idInput.value || idInput.getAttribute('value') || '').trim() : '';
+                if (/^\d+$/.test(inputVal)) return inputVal;
+
+                const quizLink = document.querySelector(
+                    'nav a[href*="/mod/quiz/view.php"], .breadcrumb a[href*="/mod/quiz/view.php"], ol.breadcrumb a[href*="/mod/quiz/view.php"], #page-navbar a[href*="/mod/quiz/view.php"], .secondary-navigation a[href*="/mod/quiz/view.php"], #page-navbar a[href*="cmid="], .secondary-navigation a[href*="cmid="], .breadcrumb a[href*="cmid="], a[href*="/mod/quiz/view.php?id="], a[href*="/mod/quiz/view.php?cmid="]'
+                );
+                const href = quizLink ? (quizLink.getAttribute('href') || quizLink.href || '') : '';
+                const match = href.match(/[?&](?:id|cmid)=(\d+)/);
+                if (match) return match[1];
+            }
+            if (document.body && document.body.className) {
+                const cmidMatch = document.body.className.match(/\bcmid-(\d+)\b/);
+                if (cmidMatch) return cmidMatch[1];
+            }
         }
         return '';
     }
@@ -878,7 +888,17 @@
         if (attemptId) return `amaes_attempt_evidence_${attemptId}`;
         const quizId = getQuizStorageId();
         const mappedAttemptId = quizId ? sessionStorage.getItem(`amaes_current_attempt_${quizId}`) : '';
-        return `amaes_attempt_evidence_${mappedAttemptId || quizId || 'latest'}`;
+        if (mappedAttemptId) return `amaes_attempt_evidence_${mappedAttemptId}`;
+        try {
+            const sCode = (typeof detectCourseInfo === 'function' ? (detectCourseInfo().subjectCode || '') : '').toUpperCase();
+            if (sCode && sCode !== 'GENERAL' && sCode !== 'DEFAULT') {
+                const lastAttemptId = sessionStorage.getItem(`amaes_last_attempt_id_${sCode}`);
+                if (lastAttemptId && sessionStorage.getItem(`amaes_attempt_evidence_${lastAttemptId}`)) {
+                    return `amaes_attempt_evidence_${lastAttemptId}`;
+                }
+            }
+        } catch (_) {}
+        return `amaes_attempt_evidence_${quizId || 'latest'}`;
     }
 
     function recordAttemptAnswerEvidence(que, answer, source = 'manual_selection', metadata = {}) {
@@ -892,6 +912,10 @@
             const quizId = getQuizStorageId();
             if (attemptId && quizId) {
                 sessionStorage.setItem(`amaes_current_attempt_${quizId}`, attemptId);
+            }
+            const sCode = (typeof detectCourseInfo === 'function' ? (detectCourseInfo().subjectCode || '') : '').toUpperCase();
+            if (sCode && sCode !== 'GENERAL' && sCode !== 'DEFAULT' && (attemptId || quizId)) {
+                sessionStorage.setItem(`amaes_last_attempt_id_${sCode}`, attemptId || quizId);
             }
             const current = JSON.parse(sessionStorage.getItem(key) || '[]');
             const entry = {
@@ -923,7 +947,8 @@
             const checkedInputs = Array.from(que.querySelectorAll('.answer input[type="radio"]:checked, .answer input[type="checkbox"]:checked'));
             if (checkedInputs.length > 0) {
                 const choiceTexts = checkedInputs.map(input => {
-                    const label = input.closest('label') || input.parentElement;
+                    const row = input.closest('.r0, .r1, li, tr') || input.closest('label') || input.parentElement;
+                    const label = (row && typeof row.querySelector === 'function' && row.querySelector('[data-region="answer-label"], label')) || input.closest('label') || row;
                     return cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
                 }).filter(Boolean);
                 const isVerified = Boolean(que.querySelector('.amaes-verified-badge'));
@@ -936,6 +961,46 @@
                     });
                 }
             } else {
+                const dropZones = Array.from(que.querySelectorAll('.drop, .dropzone, span.droptarget, .droppable'));
+                const placeInputs = Array.from(que.querySelectorAll('input.placeinput, input[type="hidden"][name*="_p"]'));
+                if (dropZones.length > 0 || placeInputs.length > 0) {
+                    const dragHomes = Array.from(que.querySelectorAll('.draghome, .dragitems .draghome, .drags .drag, .drags span, span.draghome, .dragboxes .drag, .dragitem'));
+                    const totalSlots = Math.max(dropZones.length, placeInputs.length);
+                    const placedTexts = [];
+                    for (let idx = 0; idx < totalSlots; idx += 1) {
+                        const dz = dropZones[idx] || null;
+                        let placed = '';
+                        if (dz && !(dz.classList && dz.classList.contains('dropzone-empty'))) {
+                            const rawDz = cleanDOMToAI(dz).trim();
+                            const blankColon = rawDz.match(/^\[Blank\s*\d+:\s*([^\]]+)\]$/i);
+                            const cleanedDz = (blankColon ? blankColon[1] : rawDz.replace(/^\[Blank\s*\d+\]$/i, '')).trim();
+                            if (cleanedDz && !/^\[Blank/i.test(cleanedDz)) {
+                                placed = cleanedDz;
+                            }
+                        }
+                        if (!placed) {
+                            const hiddenInput = que.querySelector(`input.placeinput.place${idx + 1}, input[name$="_p${idx + 1}"], input[name*="_p${idx + 1}"]`) || placeInputs[idx] || null;
+                            const val = hiddenInput ? String(hiddenInput.value || '').trim() : '';
+                            if (val && val !== '0') {
+                                const matchingDrag = dragHomes.find(dh =>
+                                    dh.classList && (dh.classList.contains(`choice${val}`) || dh.classList.contains(`c${val}`))
+                                ) || (/^\d+$/.test(val) ? dragHomes[Number(val) - 1] : null);
+                                if (matchingDrag) {
+                                    placed = cleanDOMToAI(matchingDrag).trim();
+                                }
+                            }
+                        }
+                        placedTexts.push(placed);
+                    }
+                    if (placedTexts.length > 0 && placedTexts.every(Boolean)) {
+                        recordAttemptAnswerEvidence(que, placedTexts.length === 1 ? placedTexts[0] : placedTexts.join(', '), 'manual_dragdrop', {
+                            answers: placedTexts,
+                            questionType: typeof identifyQuestionType === 'function' ? identifyQuestionType(que) : 'ddwtos'
+                        });
+                        return;
+                    }
+                }
+
                 const textInputs = Array.from(que.querySelectorAll('input[type="text"], input.form-control, textarea'));
                 if (textInputs.length > 0) {
                     const textAnswers = textInputs.map(input => String(input.value || '').trim());
@@ -1175,54 +1240,93 @@
     }
 
     function promoteAttemptEvidenceFromScore() {
-        if (!checkIsQuizSummaryPage() && !checkIsQuizViewPage()) return;
+        if (!checkIsQuizSummaryPage() && !checkIsQuizViewPage()) return false;
+        const isSummaryOnly = checkIsQuizSummaryPage() && !checkIsQuizViewPage();
+        const summaryTables = Array.from(document.querySelectorAll('.quizattemptsummary, .generaltable.quizattemptsummary, .quizsummarytable'));
+        const otherTables = Array.from(document.querySelectorAll('table, .generaltable')).filter(t => !summaryTables.includes(t));
+        const orderedTables = summaryTables.concat(otherTables);
+
+        if (isSummaryOnly) {
+            const hasFinishedRow = orderedTables.some(table =>
+                Array.from(table.querySelectorAll('tr')).some(row => /finished|submitted|complete/i.test(row.innerText || row.textContent || ''))
+            );
+            if (!hasFinishedRow) return false;
+        }
+
         const initialCourseCode = (detectCourseInfo().subjectCode) || 'GENERAL';
         showUnreviewableQuizRetryWarning(getQuizAttemptSummary(initialCourseCode));
         let earned = null;
         let maximum = null;
         let isReviewPermitted = null;
+        let rowAttemptId = '';
 
-        document.querySelectorAll('table, .quizattemptsummary, .generaltable').forEach(table => {
+        const stripDateSlashTokens = (txt) => String(txt || '')
+            .replace(/\b\d{1,2}\s*\/\s*\d{1,2}\s*\/\s*\d{2,4}\b/g, ' ')
+            .replace(/\b\d{4}\s*\/\s*\d{1,2}\s*\/\s*\d{1,2}\b/g, ' ');
+
+        orderedTables.forEach(table => {
             if (earned !== null) return;
             const rows = Array.from(table.querySelectorAll('tr'));
-            const headerRow = rows.find(row => Array.from(row.children).some(cell => /grade|marks/i.test(cell.innerText || '')));
-            const attemptRows = rows.filter(row => /finished|submitted|complete/i.test(row.innerText || ''));
+            const headerRow = rows.find(row => Array.from(row.children).some(cell => /grade|marks/i.test(cell.innerText || cell.textContent || '')));
+            const attemptRows = rows.filter(row => row !== headerRow && /finished|submitted|complete/i.test(row.innerText || row.textContent || ''));
             if (attemptRows.length === 0) return;
             const latest = attemptRows[attemptRows.length - 1];
 
-            // 1. Direct cell parsing (e.g. cell has "15.00 / 20.00" or "75.00 / 100.00")
-            for (const cell of latest.children) {
-                const text = (cell.innerText || '').trim();
-                const slashMatch = text.match(/([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+(?:\.[0-9]+)?)/);
+            const attemptLink = latest.querySelector('a[href*="attempt="]');
+            if (attemptLink) {
+                const href = attemptLink.getAttribute('href') || attemptLink.href || '';
+                const am = href.match(/[?&]attempt=(\d+)/);
+                if (am && am[1]) rowAttemptId = am[1];
+            }
+
+            const headers = headerRow ? Array.from(headerRow.children) : [];
+            const marksIndex = headers.findIndex(cell => /marks/i.test(cell.innerText || cell.textContent || ''));
+            const gradeIndex = headers.findIndex(cell => /grade/i.test(cell.innerText || cell.textContent || ''));
+
+            // 1. Prefer explicit Marks / Grade columns first (with gradeIndex fallback if Marks lacks "/ max")
+            const preferredIndices = [marksIndex, gradeIndex].filter((i, pos, arr) => i >= 0 && arr.indexOf(i) === pos);
+            for (const targetIndex of preferredIndices) {
+                const cell = latest.children[targetIndex];
+                if (!cell) continue;
+                const cellText = stripDateSlashTokens((cell.innerText || cell.textContent || '').trim());
+                const slashMatch = cellText.match(/(?:^|[^\d/])([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+(?:\.[0-9]+)?)(?![\d/])/);
                 if (slashMatch) {
                     earned = Number(slashMatch[1]);
                     maximum = Number(slashMatch[2]);
                     break;
                 }
+                const headerText = headers[targetIndex] ? (headers[targetIndex].innerText || headers[targetIndex].textContent || '') : '';
+                const headerMax = headerText.match(/\/\s*([0-9]+(?:\.[0-9]+)?)/);
+                const cellVal = cellText.match(/([0-9]+(?:\.[0-9]+)?)/);
+                if (cellVal && headerMax) {
+                    earned = Number(cellVal[1]);
+                    maximum = Number(headerMax[1]);
+                    break;
+                }
             }
 
-            // 2. Header-based parsing if no slash in cell
-            if (earned === null && headerRow) {
-                const headers = Array.from(headerRow.children);
-                const marksIndex = headers.findIndex(cell => /marks/i.test(cell.innerText || ''));
-                const gradeIndex = headers.findIndex(cell => /grade/i.test(cell.innerText || ''));
-                const targetIndex = marksIndex >= 0 ? marksIndex : gradeIndex;
-
-                if (targetIndex >= 0 && latest.children[targetIndex]) {
-                    const headerText = headers[targetIndex].innerText || '';
-                    const headerMax = headerText.match(/\/\s*([0-9]+(?:\.[0-9]+)?)/);
-                    const cellVal = (latest.children[targetIndex].innerText || '').match(/([0-9]+(?:\.[0-9]+)?)/);
-                    if (cellVal && headerMax) {
-                        earned = Number(cellVal[1]);
-                        maximum = Number(headerMax[1]);
+            // 2. Direct cell parsing across row cells if headers were missing/non-standard (ignoring dates & timestamps)
+            if (earned === null) {
+                const cells = Array.from(latest.children);
+                for (let cIdx = 0; cIdx < cells.length; cIdx += 1) {
+                    const headerTxt = headers[cIdx] ? (headers[cIdx].innerText || headers[cIdx].textContent || '').toLowerCase() : '';
+                    if (/state|status|time|completed|started|submitted|review|attempt/.test(headerTxt)) continue;
+                    const rawText = (cells[cIdx].innerText || cells[cIdx].textContent || '').trim();
+                    if (/submitted|finished|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december/i.test(rawText)) continue;
+                    const sanitized = stripDateSlashTokens(rawText);
+                    const slashMatch = sanitized.match(/(?:^|[^\d/])([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+(?:\.[0-9]+)?)(?![\d/])/);
+                    if (slashMatch) {
+                        earned = Number(slashMatch[1]);
+                        maximum = Number(slashMatch[2]);
+                        break;
                     }
                 }
             }
 
             // 3. Review permission check
-            const reviewIndex = headerRow ? Array.from(headerRow.children).findIndex(cell => /review/i.test(cell.innerText || '')) : -1;
+            const reviewIndex = headerRow ? headers.findIndex(cell => /review/i.test(cell.innerText || cell.textContent || '')) : -1;
             if (reviewIndex >= 0 && latest.children[reviewIndex]) {
-                const revText = (latest.children[reviewIndex].innerText || '').toLowerCase();
+                const revText = (latest.children[reviewIndex].innerText || latest.children[reviewIndex].textContent || '').toLowerCase();
                 if (revText.includes('not permitted') || revText.includes('not allowed')) {
                     isReviewPermitted = false;
                 } else if (latest.querySelector('a[href*="review.php"]')) {
@@ -1236,7 +1340,7 @@
 
         // 4. Overall feedback fallback parsing if table wasn't matched
         if (earned === null || maximum === null) {
-            const feedbackText = document.body.innerText || '';
+            const feedbackText = stripDateSlashTokens(document.body ? (document.body.innerText || document.body.textContent || '') : '');
             const gradeMatch = feedbackText.match(/(?:overall\s+feedback|grade\s+for\s+this\s+quiz)[^0-9]*([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+(?:\.[0-9]+)?)/i);
             if (gradeMatch) {
                 earned = Number(gradeMatch[1]);
@@ -1244,11 +1348,15 @@
             }
         }
 
-        if (earned === null || maximum === null) return;
-        if (!Number.isFinite(earned) || !Number.isFinite(maximum) || maximum <= 0) return;
+        if (earned === null || maximum === null) return false;
+        if (!Number.isFinite(earned) || !Number.isFinite(maximum) || maximum <= 0) return false;
 
         const courseInfo = detectCourseInfo();
         const subCode = courseInfo.subjectCode || 'GENERAL';
+        const quizId = getQuizStorageId();
+        if (rowAttemptId && quizId) {
+            try { sessionStorage.setItem(`amaes_current_attempt_${quizId}`, rowAttemptId); } catch (_) {}
+        }
         const percentage = Math.round((earned / maximum) * 100);
 
         // Always record latest quiz attempt summary even if prior attempt was done manually without toolkit
@@ -1262,11 +1370,31 @@
         if (isReviewPermitted === false) reportCourseReviewRestriction(subCode);
         showUnreviewableQuizRetryWarning({ percentage, isReviewPermitted });
 
+        let resolvedEvidenceKey = getAttemptEvidenceKey();
         let evidence = [];
-        try {
-            evidence = JSON.parse(sessionStorage.getItem(getAttemptEvidenceKey()) || '[]');
-        } catch (_) {}
-        if (!Array.isArray(evidence) || evidence.length === 0) return;
+        const candidateKeys = [resolvedEvidenceKey];
+        if (rowAttemptId) candidateKeys.push(`amaes_attempt_evidence_${rowAttemptId}`);
+        if (subCode && subCode !== 'GENERAL' && subCode !== 'DEFAULT') {
+            try {
+                const lastAttempt = sessionStorage.getItem(`amaes_last_attempt_id_${subCode}`);
+                if (lastAttempt) candidateKeys.push(`amaes_attempt_evidence_${lastAttempt}`);
+            } catch (_) {}
+        }
+        if (quizId) candidateKeys.push(`amaes_attempt_evidence_${quizId}`);
+        candidateKeys.push('amaes_attempt_evidence_latest');
+
+        for (const k of candidateKeys) {
+            if (!k) continue;
+            try {
+                const parsed = JSON.parse(sessionStorage.getItem(k) || '[]');
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    evidence = parsed;
+                    resolvedEvidenceKey = k;
+                    break;
+                }
+            } catch (_) {}
+        }
+        if (!Array.isArray(evidence) || evidence.length === 0) return true;
 
         function dispatchQuizLowScoreAnomaly(subCode, earned, maximum, percentage, evidence) {
             if (percentage >= 80) return;
@@ -1313,7 +1441,7 @@
                 saveUnreviewedAttemptEvidence(subCode, evidence, earned, maximum, isReviewPermitted);
                 setLog(`Attempt score recorded (${earned}/${maximum} - ${percentage}%). Review permission is ${isReviewPermitted === false ? 'restricted' : 'unknown'}; overall scores cannot verify individual answers, so these answers were not promoted or shared.`, 'var(--accent-amber)');
                 dispatchQuizLowScoreAnomaly(subCode, earned, maximum, percentage, evidence);
-                return;
+                return true;
             }
         }
 
@@ -1322,7 +1450,7 @@
             recordAdaptiveProbeAttempt(subCode, evidence, earned, maximum, isReviewPermitted);
             setLog(`Attempt score recorded (${earned}/${maximum} - ${percentage}%). This overall score does not identify which individual answers were correct. Unconfirmed choices remain unverified.`, 'var(--accent-amber)');
             dispatchQuizLowScoreAnomaly(subCode, earned, maximum, percentage, evidence);
-            return;
+            return true;
         }
 
         const promoted = evidence.map(item => ({
@@ -1334,13 +1462,46 @@
         }));
         mergeAnswersIntoCache(subCode, promoted, 'moodle_100_percent');
         markProbeQuestionsSolved(subCode, promoted);
-        queueCommunityContribution(subCode, promoted, {
-            source: 'moodle_100_percent',
-            evidenceType: 'moodle_100_percent'
-        });
-        setLog(`100% score confirmed <b>${promoted.length}</b> recorded answers and queued them for the verified database.`, 'var(--accent-green)');
-        showToast(`100% confirmed: ${promoted.length} answers saved to the study database.`, 4000);
-        sessionStorage.removeItem(getAttemptEvidenceKey());
+
+        const autoShareEnabled = typeof localStorage === 'undefined' ? true : localStorage.getItem('amaes_auto_community_share') !== 'false';
+        const validSubCode = Boolean(subCode && subCode !== 'GENERAL' && subCode !== 'DEFAULT');
+        let persistedOrQueued = !autoShareEnabled || !validSubCode;
+        if (autoShareEnabled && validSubCode) {
+            if (typeof submitCommunityContributionNow === 'function') {
+                const res = submitCommunityContributionNow(subCode, promoted, {
+                    source: 'moodle_100_percent',
+                    evidenceType: 'moodle_100_percent'
+                });
+                if (res && typeof res.catch === 'function') res.catch(() => {});
+                persistedOrQueued = true;
+            } else if (typeof queueCommunityContribution === 'function') {
+                queueCommunityContribution(subCode, promoted, {
+                    source: 'moodle_100_percent',
+                    evidenceType: 'moodle_100_percent'
+                });
+                if (typeof flushCommunityContributions === 'function') {
+                    const flushRes = flushCommunityContributions(subCode, {
+                        source: 'moodle_100_percent',
+                        evidenceType: 'moodle_100_percent'
+                    });
+                    if (flushRes && typeof flushRes.catch === 'function') flushRes.catch(() => {});
+                }
+                persistedOrQueued = true;
+            }
+        }
+
+        if (autoShareEnabled && validSubCode) {
+            setLog(`100% score confirmed <b>${promoted.length}</b> recorded answers and dispatched them to the verified database.`, 'var(--accent-green)');
+            showToast(`100% confirmed: ${promoted.length} answers saved to the study database.`, 4000);
+        } else {
+            setLog(`100% score confirmed <b>${promoted.length}</b> recorded answers locally (community sharing is OFF or subject undetected).`, 'var(--accent-blue)');
+            showToast(`100% confirmed: ${promoted.length} answers saved locally.`, 4000);
+        }
+
+        if (persistedOrQueued) {
+            try { sessionStorage.removeItem(resolvedEvidenceKey); } catch (_) {}
+        }
+        return true;
     }
 
     // Schedule automatic advancement to the next target on a one-page quiz,
@@ -3480,7 +3641,10 @@
     let quizHudUpdateFrame = null;
     function updateQuizFloatingHUD() {
         if (quizHudUpdateFrame !== null) return;
-        quizHudUpdateFrame = requestAnimationFrame(() => {
+        const scheduleHudFrame = typeof requestAnimationFrame === 'function'
+            ? requestAnimationFrame
+            : (fn) => setTimeout(fn, 16);
+        quizHudUpdateFrame = scheduleHudFrame(() => {
             quizHudUpdateFrame = null;
             const hud = document.getElementById('amaes-quiz-hud');
             if (!hud || !checkIsQuizAttemptPage()) return;
@@ -5263,7 +5427,7 @@
                 }
 
                 // 3. Navigation / Submission button click
-                const navBtn = target.closest('.submitbtns input, #mod_quiz-next-nav, .mod_quiz-next-nav, a[href*="attempt.php"], a[href*="review.php"]');
+                const navBtn = target.closest('.submitbtns input, .submitbtns button, a.endtestlink, #mod_quiz-next-nav, .mod_quiz-next-nav, a[href*="attempt.php"], a[href*="summary.php"], a[href*="review.php"]');
                 if (navBtn) {
                     try { syncCurrentPageSelectionsToEvidence(); } catch (_) {}
                     const text = navBtn.value || navBtn.innerText || navBtn.title || 'Navigation';
@@ -5273,6 +5437,9 @@
         }, true);
 
         window.addEventListener('beforeunload', () => {
+            try { syncCurrentPageSelectionsToEvidence(); } catch (_) {}
+        });
+        window.addEventListener('pagehide', () => {
             try { syncCurrentPageSelectionsToEvidence(); } catch (_) {}
         });
 

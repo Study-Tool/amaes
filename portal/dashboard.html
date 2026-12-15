@@ -1,200 +1,766 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AMAES Toolkit — Live Status &amp; Moodle Answer Lookup</title>
-  <meta name="description" content="Live service status, extension version check, and public AMAOEd / AMAES Moodle answer archive lookup for AMAES Toolkit. Official successor to the discontinued userscript." />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AMAES Toolkit — Course &amp; Verified Answer Library</title>
+  <meta name="description" content="Browse and search verified AMAOEd &amp; AMAES Moodle course answers dynamically by subject code or course title (IT6205A, CS6204, ITE6200, GE6101, and more) with live service status." />
+  <meta name="keywords" content="AMAES Toolkit answer lookup, AMAES Moodle answer database, AMAOEd courses, IT6205A, CS6204, ITE6200, semestral.amaes.com answers, Study-Tool database" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://study-tool-amaes.pages.dev/dashboard" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AMAES Toolkit" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:url" content="https://study-tool-amaes.pages.dev/dashboard" />
+  <meta property="og:title" content="AMAES Toolkit — Course &amp; Verified Answer Library" />
+  <meta property="og:description" content="Dynamic course catalog and instant Moodle answer lookup synced daily from Study-Tool/database." />
+  <meta property="og:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png" />
+  <meta property="og:image:alt" content="AMAES Toolkit shield-terminal logo" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="AMAES Toolkit — Course &amp; Verified Answer Library" />
+  <meta name="twitter:description" content="Browse AMAOEd &amp; AMAES Moodle courses and search verified answers online without installing anything." />
+  <meta name="twitter:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png" />
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            grafana: {
-              bg: '#181b1f',
-              panel: '#22252b',
-              border: '#2c323b',
-              subtext: '#8e9aa8',
-              accent: '#3274d9',
-              green: '#73bf69',
-              amber: '#ff9830',
-              purple: '#b877d9',
-              red: '#f2495c'
-            }
+  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
+  <link rel="stylesheet" href="site.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://study-tool-amaes.pages.dev/#organization",
+        "name": "Study-Tool",
+        "url": "https://github.com/Study-Tool",
+        "logo": "https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png",
+        "sameAs": [
+          "https://github.com/Study-Tool",
+          "https://github.com/Study-Tool/amaes",
+          "https://github.com/Study-Tool/database"
+        ]
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://study-tool-amaes.pages.dev/dashboard#webpage",
+        "url": "https://study-tool-amaes.pages.dev/dashboard",
+        "name": "AMAES Toolkit — Course & Verified Answer Library",
+        "description": "Dynamic AMAOEd and AMAES Moodle course catalog, verified answer browser, and live extension service status.",
+        "isPartOf": {
+          "@id": "https://study-tool-amaes.pages.dev/#website"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "AMAES Toolkit",
+            "item": "https://study-tool-amaes.pages.dev/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Answer Library",
+            "item": "https://study-tool-amaes.pages.dev/dashboard"
           }
+        ]
+      },
+      {
+        "@type": "Dataset",
+        "@id": "https://study-tool-amaes.pages.dev/dashboard#dataset",
+        "name": "AMAES Study Database",
+        "description": "Anonymized, review-verified AMAOEd and AMAES Moodle question-and-answer archive synced daily from Study-Tool/database.",
+        "url": "https://study-tool-amaes.pages.dev/dashboard",
+        "sameAs": "https://github.com/Study-Tool/database",
+        "license": "https://github.com/Study-Tool/database/blob/main/LICENSE",
+        "isAccessibleForFree": true,
+        "creator": {
+          "@id": "https://study-tool-amaes.pages.dev/#organization"
         }
       }
-    };
+    ]
+  }
   </script>
 </head>
-<body class="bg-grafana-bg text-slate-100 min-h-screen flex items-center justify-center p-4 antialiased font-sans">
-  <main class="w-full max-w-2xl bg-grafana-bg border border-grafana-border rounded-lg shadow-2xl p-4 space-y-4">
-    <header class="flex items-center justify-between border-b border-grafana-border pb-3">
-      <div class="flex items-center space-x-2">
-        <img src="assets/amaes-toolkit-logo.png" alt="" class="w-5 h-5 rounded" />
-        <span class="text-xs font-semibold tracking-wider uppercase text-slate-300">AMAES Toolkit</span>
-        <span id="dashVersionBadge" class="text-[10px] bg-slate-800 text-grafana-subtext px-1.5 py-0.5 rounded font-mono">v0.1.9</span>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><img src="assets/amaes-toolkit-logo.png" alt="" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <nav class="top-links" aria-label="Site links">
+      <a class="github-link" href="/">Home</a>
+      <a class="github-link" href="/install">Install</a>
+      <a class="github-link" href="/courses/">Courses</a>
+      <a class="github-link active" href="/dashboard" aria-current="page">Live Lookup</a>
+      <a class="github-link" href="/#terms">Disclaimer</a>
+      <a class="github-link" id="repoBtn" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Database</a>
+      <button class="theme-toggle-btn" type="button" data-theme-toggle>Light Mode</button>
+    </nav>
+  </header>
+
+  <main class="library-main">
+    <section class="library-header">
+      <div class="library-header-top">
+        <div>
+          <div class="eyebrow">Live Course Catalog · Synced Daily from Study-Tool/database</div>
+          <h1 id="pageHeading">Course &amp; Verified Answer Library</h1>
+          <p class="library-subtitle">
+            Browse <strong data-live-courses>54</strong> courses and <strong data-live-verified>13,306</strong> verified answers directly in your browser—no install required. Want automatic in-quiz highlighting? <a class="inline-text-link" href="/install">Install the extension</a>.
+          </p>
+        </div>
+        <div class="library-status-bar" aria-label="Live service and extension status">
+          <div class="status-chip">
+            <span id="relayDot" class="status-dot-sm is-loading"></span>
+            <span id="statusText">Checking service...</span>
+            <span id="relayLatency" class="status-meta">-- ms</span>
+          </div>
+          <div class="status-chip">
+            <span>Extension:</span>
+            <strong id="extDetectedText">Not installed</strong>
+            <span id="dashVersionBadge" class="status-meta">v0.1.9</span>
+            <span id="minVerBadge" class="status-meta" hidden>min v0.1.0</span>
+          </div>
+          <button id="refreshBtn" type="button" class="status-refresh-btn">Refresh</button>
+        </div>
       </div>
-      <nav class="flex items-center space-x-2">
-        <a href="./" class="px-2.5 py-1 text-[11px] font-medium rounded bg-slate-800 text-slate-200 border border-grafana-border hover:border-slate-500">Installer</a>
-        <a id="repoBtn" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer" class="px-2.5 py-1 text-[11px] font-medium rounded bg-slate-800 text-slate-200 border border-grafana-border hover:border-slate-500">Answer Archive</a>
-      </nav>
-    </header>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <section class="bg-grafana-panel border border-grafana-border rounded p-3 flex flex-col justify-between">
-        <div class="flex items-center justify-between text-[11px] font-medium text-grafana-subtext uppercase tracking-wider mb-2">
-          <span>Answer Sync Service</span>
-          <span id="relayLatency" class="text-[10px] font-mono text-grafana-subtext">-- ms</span>
+      <aside class="always-disclaimer" aria-label="Important Disclaimer">
+        <div class="always-disclaimer-head">
+          <span class="disclaimer-pill">IMPORTANT DISCLAIMER</span>
+          <a href="/#terms">Full Terms</a>
         </div>
-        <div class="flex items-center space-x-3 py-1">
-          <span id="relayDot" class="inline-flex rounded-full h-2.5 w-2.5 bg-grafana-amber"></span>
-          <div>
-            <div id="statusText" class="text-sm font-medium text-white">Checking service...</div>
-            <div class="text-[11px] text-grafana-subtext">Anonymous Sharing · Daily Public Archive Updates</div>
+        <p>
+          <strong>Unofficial, independent study archive.</strong> Not affiliated with, endorsed by, or operated by AMA Education System (AMAES), ACLC, or Moodle. Use strictly for lawful self-paced study where permitted by your institution.
+        </p>
+      </aside>
+    </section>
+
+    <section class="library-workspace" aria-label="Course catalog and answer browser">
+      <aside class="course-sidebar" aria-label="Course list">
+        <div class="sidebar-head">
+          <h2>Courses</h2>
+          <span id="catalogCountBadge" class="catalog-badge">Loading...</span>
+        </div>
+
+        <div class="course-search-row">
+          <input id="subjectInput" type="search" placeholder="Filter courses (e.g. IT6205A, Security, CS6204)..." autocomplete="off" />
+          <button id="lookupBtn" type="button" class="button primary compact-btn">Open</button>
+        </div>
+
+        <div class="dept-tabs" id="deptTabs" role="tablist" aria-label="Filter by department">
+          <button type="button" class="dept-tab active" data-dept="ALL">All</button>
+          <button type="button" class="dept-tab" data-dept="IT">IT / ITE</button>
+          <button type="button" class="dept-tab" data-dept="CS">CS / COMP</button>
+          <button type="button" class="dept-tab" data-dept="GE">GE / FILI / ETHNS</button>
+          <button type="button" class="dept-tab" data-dept="MATH">MATH / NSCI</button>
+          <button type="button" class="dept-tab" data-dept="OTHER">PHYED / NSTP / Other</button>
+        </div>
+
+        <div id="courseList" class="course-list" role="list">
+          <div class="empty-state">Loading live course catalog...</div>
+        </div>
+      </aside>
+
+      <section class="course-reader" aria-label="Selected course answers">
+        <div id="readerWelcome" class="reader-welcome">
+          <div class="card-kicker">SELECT A COURSE</div>
+          <h2>Pick any course on the left to view verified answers</h2>
+          <p>
+            Every course loads live from <code>Study-Tool/database</code> with instant keyword search, 1-click answer copy, and direct shareable links (such as <code>?course=IT6205A</code>).
+          </p>
+          <div class="quick-picks" id="quickPicks"></div>
+        </div>
+
+        <div id="readerContent" hidden>
+          <div class="course-banner">
+            <div class="course-banner-info">
+              <div class="course-breadcrumbs">
+                <a href="/dashboard" id="allCoursesLink">Courses</a>
+                <span aria-hidden="true">/</span>
+                <span id="activeCourseDept">Course</span>
+                <span aria-hidden="true">/</span>
+                <strong id="activeCourseCode">CODE</strong>
+              </div>
+              <h2 id="activeCourseTitle">Course Title</h2>
+              <p class="course-meta-line">
+                <span id="lookupCount">0 entries</span>
+                <span id="courseUpdatedAt"></span>
+              </p>
+            </div>
+            <div class="course-banner-actions">
+              <button id="copyCourseLinkBtn" type="button" class="button outline compact-btn">Copy Course Link</button>
+              <a id="rawJsonLink" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer" class="button secondary compact-btn">View JSON</a>
+            </div>
+          </div>
+
+          <div class="question-filter-bar">
+            <input id="questionSearchInput" type="search" placeholder="Search questions or answers inside this course..." autocomplete="off" />
+            <label class="verified-toggle">
+              <input id="verifiedOnlyChk" type="checkbox" checked />
+              <span>Verified only</span>
+            </label>
+          </div>
+
+          <div id="lookupResults" class="qa-list"></div>
+
+          <div id="loadMoreBar" class="load-more-bar" hidden>
+            <button id="loadMoreBtn" type="button" class="button outline compact-btn">Load more questions</button>
+            <button id="showAllBtn" type="button" class="button secondary compact-btn">Show all</button>
           </div>
         </div>
-      </section>
 
-      <section class="bg-grafana-panel border border-grafana-border rounded p-3 flex flex-col justify-between">
-        <div class="flex items-center justify-between text-[11px] font-medium text-grafana-subtext uppercase tracking-wider mb-2">
-          <span>AMAES Toolkit Extension</span>
-          <span class="text-[10px] text-grafana-subtext font-mono">BROWSER</span>
-        </div>
-        <div class="flex items-baseline justify-between py-1">
-          <div>
-            <div class="text-xs text-grafana-subtext">Installed Version</div>
-            <div id="extDetectedText" class="text-lg font-bold font-mono text-white">Not detected</div>
-          </div>
-          <div id="minVerBadge" class="text-[11px] text-grafana-subtext bg-slate-800 border border-grafana-border px-1.5 py-0.5 rounded font-mono">
-            min v0.1.0
-          </div>
-        </div>
+        <details class="diagnostics-drawer">
+          <summary>Service Status Log</summary>
+          <div id="logConsole" class="diag-console"></div>
+        </details>
       </section>
-
-      <section class="sm:col-span-2 bg-grafana-panel border border-grafana-border rounded p-3 space-y-2">
-        <div class="flex items-center justify-between text-[11px] font-medium text-grafana-subtext uppercase tracking-wider">
-          <span>Subject Answer Quick Lookup</span>
-          <span id="lookupCount" class="text-[10px] font-mono">Enter a subject code (e.g. CS6204)</span>
-        </div>
-        <div class="flex items-center space-x-2">
-          <input id="subjectInput" type="text" placeholder="Subject code (e.g. CS6204, ITE6200)..." class="flex-1 bg-black/40 border border-grafana-border rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-grafana-accent" />
-          <button id="lookupBtn" type="button" class="px-3 py-1.5 text-xs font-medium rounded bg-grafana-accent hover:bg-blue-600 text-white">Search</button>
-        </div>
-        <div id="lookupResults" class="bg-black/30 border border-slate-800 rounded p-2.5 max-h-56 overflow-y-auto font-mono text-[11px] space-y-1.5 text-slate-300">
-          <div class="text-slate-500">Enter a course code above to browse verified answers directly without installing the extension.</div>
-        </div>
-      </section>
-
-      <section class="sm:col-span-2 bg-grafana-panel border border-grafana-border rounded p-3 space-y-2">
-        <div class="flex items-center justify-between text-[11px] font-medium text-grafana-subtext uppercase tracking-wider">
-          <span>Status Log</span>
-          <button id="refreshBtn" type="button" class="text-[10px] font-mono text-blue-400 hover:underline">Re-run Checks</button>
-        </div>
-        <div id="logConsole" class="bg-black/40 border border-slate-800/80 rounded p-2.5 h-28 overflow-y-auto font-mono text-[11px] space-y-1"></div>
-      </section>
-    </div>
-
-    <footer class="flex items-center justify-between text-[10px] text-grafana-subtext pt-2 border-t border-grafana-border/50">
-      <span>AMAES Toolkit · Official Extension Portal (Legacy userscript links are discontinued)</span>
-      <span class="font-mono">study-tool-amaes.pages.dev</span>
-    </footer>
+    </section>
   </main>
 
+  <footer>
+    <span>AMAES Toolkit · PolyForm Noncommercial 1.0.0 · No personal tracking</span>
+    <span class="footer-links">· <a href="/">Home</a> · <a href="/install">Install</a> · <a href="/#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Database Repo</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Repo</a></span>
+  </footer>
+
   <script>
-    const RELAY_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
-    const DB_RAW_BASE = 'https://raw.githubusercontent.com/Study-Tool/database/main/data';
+    (function () {
+      'use strict';
 
-    function appendLog(msg, cls = 'text-slate-300') {
-      const box = document.getElementById('logConsole');
-      const row = document.createElement('div');
-      row.className = cls;
-      row.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
-      box.appendChild(row);
-      box.scrollTop = box.scrollHeight;
-    }
+      const RELAY_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
+      const DB_RAW_BASE = 'https://raw.githubusercontent.com/Study-Tool/database/main/data';
+      const DB_README_RAW = 'https://raw.githubusercontent.com/Study-Tool/database/main/README.md';
+      const DB_BLOB_BASE = 'https://github.com/Study-Tool/database/blob/main/data';
+      const PAGE_SIZE = 60;
 
-    async function runChecks() {
-      const dot = document.getElementById('relayDot');
-      const statusText = document.getElementById('statusText');
-      const latencyEl = document.getElementById('relayLatency');
-      const t0 = performance.now();
-
-      const extVer = document.documentElement.getAttribute('data-amaes-toolkit-version');
-      document.getElementById('extDetectedText').textContent = extVer ? `v${extVer} Active` : 'Not detected';
-
-      try {
-        const res = await fetch(`${RELAY_URL}/v1/config`, { cache: 'no-store' });
-        const ms = Math.round(performance.now() - t0);
-        latencyEl.textContent = `${ms} ms`;
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const cfg = await res.json();
-        dot.className = 'inline-flex rounded-full h-2.5 w-2.5 bg-grafana-green';
-        statusText.textContent = 'Service Online';
-        document.getElementById('dashVersionBadge').textContent = `v${cfg.latestVersion || '0.1.0'}`;
-        document.getElementById('minVerBadge').textContent = `min v${cfg.minVersion || '0.1.0'}`;
-        if (cfg.links?.database) document.getElementById('repoBtn').href = cfg.links.database;
-        appendLog(`Service check OK (${ms} ms) — latest v${cfg.latestVersion}`, 'text-grafana-green');
-      } catch (err) {
-        dot.className = 'inline-flex rounded-full h-2.5 w-2.5 bg-grafana-red';
-        statusText.textContent = 'Service Unreachable';
-        appendLog(`Service check failed: ${err.message}`, 'text-grafana-red');
+      // Theme toggle (default: dark, toggleable to light)
+      const THEME_KEY = 'amaes_portal_theme';
+      function applyTheme(theme) {
+        const resolved = theme === 'light' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', resolved);
+        document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+          btn.textContent = resolved === 'light' ? 'Dark Mode' : 'Light Mode';
+          btn.setAttribute('aria-pressed', resolved === 'light' ? 'true' : 'false');
+        });
       }
-    }
+      applyTheme(localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark');
+      document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+          try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+          applyTheme(next);
+        });
+      });
 
-    async function fetchSubject() {
-      const raw = document.getElementById('subjectInput').value.trim().toUpperCase();
-      const box = document.getElementById('lookupResults');
-      const countEl = document.getElementById('lookupCount');
-      if (!/^[A-Z0-9_-]{2,16}$/.test(raw)) {
-        countEl.textContent = 'Invalid subject code';
-        return;
+      // Support local file:// preview navigation seamlessly
+      if (window.location.protocol === 'file:') {
+        document.querySelectorAll('a[href]').forEach((a) => {
+          const h = a.getAttribute('href');
+          if (h === '/') a.setAttribute('href', 'index.html');
+          else if (h === '/install') a.setAttribute('href', 'install.html');
+          else if (h === '/courses' || h === '/courses/') a.setAttribute('href', 'courses/index.html');
+          else if (h === '/dashboard') a.setAttribute('href', 'dashboard.html');
+          else if (h && h.startsWith('/#')) a.setAttribute('href', 'index.html' + h.slice(1));
+        });
       }
-      box.innerHTML = `<div class="text-slate-400">Loading ${raw}...</div>`;
-      try {
-        const res = await fetch(`${DB_RAW_BASE}/${raw}.json`, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`Course ${raw} not found (${res.status})`);
-        const data = await res.json();
-        if (data.answerSharingDisabled) {
-          countEl.textContent = 'Restricted';
-          box.innerHTML = `<div class="text-grafana-amber">Answer sharing is disabled for ${raw}.</div>`;
+
+      let catalog = [];
+      let activeDept = 'ALL';
+      let activeCourseCode = '';
+      let activeQuestions = [];
+      let filteredQuestions = [];
+      let visibleLimit = PAGE_SIZE;
+
+      const courseListEl = document.getElementById('courseList');
+      const catalogCountBadge = document.getElementById('catalogCountBadge');
+      const subjectInput = document.getElementById('subjectInput');
+      const lookupBtn = document.getElementById('lookupBtn');
+      const readerWelcome = document.getElementById('readerWelcome');
+      const readerContent = document.getElementById('readerContent');
+      const quickPicksEl = document.getElementById('quickPicks');
+      const activeCourseDeptEl = document.getElementById('activeCourseDept');
+      const activeCourseCodeEl = document.getElementById('activeCourseCode');
+      const activeCourseTitleEl = document.getElementById('activeCourseTitle');
+      const lookupCountEl = document.getElementById('lookupCount');
+      const courseUpdatedAtEl = document.getElementById('courseUpdatedAt');
+      const rawJsonLink = document.getElementById('rawJsonLink');
+      const copyCourseLinkBtn = document.getElementById('copyCourseLinkBtn');
+      const questionSearchInput = document.getElementById('questionSearchInput');
+      const verifiedOnlyChk = document.getElementById('verifiedOnlyChk');
+      const lookupResultsEl = document.getElementById('lookupResults');
+      const loadMoreBar = document.getElementById('loadMoreBar');
+      const loadMoreBtn = document.getElementById('loadMoreBtn');
+      const showAllBtn = document.getElementById('showAllBtn');
+
+      function appendLog(msg, tone) {
+        const box = document.getElementById('logConsole');
+        if (!box) return;
+        const row = document.createElement('div');
+        row.className = tone ? 'log-row ' + tone : 'log-row';
+        row.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+        box.appendChild(row);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function classifyDept(code) {
+        const upper = String(code || '').toUpperCase();
+        if (/^ITE?/.test(upper)) return 'IT';
+        if (/^(CS|COMP)/.test(upper)) return 'CS';
+        if (/^(GE|FILI|ETHNS)/.test(upper)) return 'GE';
+        if (/^(MATH|NSCI)/.test(upper)) return 'MATH';
+        return 'OTHER';
+      }
+
+      function deptLabel(dept) {
+        const map = { IT: 'IT / ITE', CS: 'CS / COMP', GE: 'General Ed', MATH: 'Math & Science', OTHER: 'Other' };
+        return map[dept] || 'Course';
+      }
+
+      function getInitialCourseFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const q = (params.get('course') || params.get('subject') || params.get('c') || '').trim().toUpperCase();
+        if (/^[A-Z0-9_-]{2,16}$/.test(q)) return q;
+        const hash = (window.location.hash || '').replace(/^#/, '').trim().toUpperCase();
+        if (/^[A-Z0-9_-]{2,16}$/.test(hash)) return hash;
+        const pathMatch = window.location.pathname.match(/\/courses\/([A-Za-z0-9_-]{2,16})\/?$/);
+        if (pathMatch) return pathMatch[1].toUpperCase();
+        return '';
+      }
+
+      function updateUrlForCourse(code) {
+        try {
+          if (window.location.protocol === 'file:') {
+            window.location.hash = code;
+          } else {
+            const url = new URL(window.location.href);
+            url.searchParams.set('course', code);
+            window.history.replaceState({ course: code }, '', url.toString());
+          }
+        } catch (_) {}
+      }
+
+      function renderCourseList() {
+        const query = subjectInput.value.trim().toLowerCase();
+        const matches = catalog.filter((c) => {
+          if (activeDept !== 'ALL' && c.dept !== activeDept) return false;
+          if (!query) return true;
+          return c.code.toLowerCase().includes(query) || c.title.toLowerCase().includes(query);
+        });
+
+        catalogCountBadge.textContent = matches.length + ' / ' + catalog.length;
+        courseListEl.innerHTML = '';
+
+        if (matches.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent = 'No matching courses. Type a valid subject code and click Open to try loading directly.';
+          courseListEl.appendChild(empty);
           return;
         }
-        const questions = Array.isArray(data.questions) ? data.questions : [];
-        countEl.textContent = `${questions.length} entries (${data.subjectName || raw})`;
-        box.innerHTML = '';
-        questions.slice(0, 50).forEach((q, idx) => {
-          const item = document.createElement('div');
-          item.className = 'border-b border-slate-800/80 pb-1.5';
-          const qText = document.createElement('div');
-          qText.className = 'text-slate-200';
-          qText.textContent = `${idx + 1}. ${q.question || ''}`;
-          const aText = document.createElement('div');
-          aText.className = 'text-grafana-green';
-          aText.textContent = `Answer: ${q.answer || '(elimination only)'}`;
-          item.appendChild(qText);
-          item.appendChild(aText);
-          box.appendChild(item);
-        });
-        appendLog(`Loaded ${questions.length} questions for ${raw}`, 'text-blue-400');
-      } catch (err) {
-        countEl.textContent = 'Lookup error';
-        box.innerHTML = `<div class="text-grafana-red">${err.message}</div>`;
-        appendLog(`Lookup error (${raw}): ${err.message}`, 'text-grafana-red');
-      }
-    }
 
-    document.getElementById('refreshBtn').addEventListener('click', runChecks);
-    document.getElementById('lookupBtn').addEventListener('click', fetchSubject);
-    document.getElementById('subjectInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') fetchSubject();
-    });
-    document.addEventListener('amaes-toolkit-detected', runChecks);
-    runChecks();
+        const frag = document.createDocumentFragment();
+        matches.forEach((course) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'course-item' + (course.code === activeCourseCode ? ' is-active' : '');
+          btn.dataset.code = course.code;
+
+          const top = document.createElement('div');
+          top.className = 'course-item-top';
+          const codeEl = document.createElement('strong');
+          codeEl.textContent = course.code;
+          const cntEl = document.createElement('span');
+          cntEl.className = 'course-item-count';
+          cntEl.textContent = course.count.toLocaleString() + ' Qs';
+          top.appendChild(codeEl);
+          top.appendChild(cntEl);
+
+          const titleEl = document.createElement('div');
+          titleEl.className = 'course-item-title';
+          titleEl.textContent = course.title !== course.code ? course.title : 'Verified Moodle Course Bank';
+
+          btn.appendChild(top);
+          btn.appendChild(titleEl);
+          btn.addEventListener('click', () => loadCourse(course.code, course.title));
+          frag.appendChild(btn);
+        });
+        courseListEl.appendChild(frag);
+      }
+
+      function renderQuickPicks() {
+        quickPicksEl.innerHTML = '';
+        const popularCodes = ['IT6205A', 'ITE6200', 'IT6201B', 'CS6204', 'CS6301', 'GE6101', 'IT6224B', 'IT6209'];
+        const picks = popularCodes
+          .map((code) => catalog.find((c) => c.code === code))
+          .filter(Boolean);
+        const list = picks.length > 0 ? picks : catalog.slice(0, 8);
+        list.forEach((c) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'quick-pick-chip';
+          chip.textContent = c.code + (c.title !== c.code ? ' · ' + c.title : '');
+          chip.addEventListener('click', () => loadCourse(c.code, c.title));
+          quickPicksEl.appendChild(chip);
+        });
+      }
+
+      function getAnswerText(q) {
+        if (typeof q.answer === 'string' && q.answer.trim()) return q.answer.trim();
+        if (Array.isArray(q.answers) && q.answers.length > 0) return q.answers.filter(Boolean).join(' | ');
+        return '';
+      }
+
+      function dedupeChoices(rawChoices) {
+        if (!Array.isArray(rawChoices) || rawChoices.length === 0) return [];
+        const seen = new Set();
+        const clean = [];
+        rawChoices.forEach((raw) => {
+          const text = String(raw || '').replace(/^[a-e]\.\s+/i, '').trim();
+          const key = text.toLowerCase();
+          if (text && !seen.has(key)) {
+            seen.add(key);
+            clean.push(text);
+          }
+        });
+        return clean.slice(0, 6);
+      }
+
+      function renderQuestions() {
+        const qQuery = questionSearchInput.value.trim().toLowerCase();
+        const verifiedOnly = verifiedOnlyChk.checked;
+
+        filteredQuestions = activeQuestions.filter((q) => {
+          if (verifiedOnly && q.verified === false) return false;
+          if (!qQuery) return true;
+          const qText = String(q.question || '').toLowerCase();
+          const aText = getAnswerText(q).toLowerCase();
+          return qText.includes(qQuery) || aText.includes(qQuery);
+        });
+
+        const totalVerified = activeQuestions.filter((q) => q.verified !== false && getAnswerText(q)).length;
+        lookupCountEl.textContent =
+          'Showing ' +
+          Math.min(visibleLimit, filteredQuestions.length).toLocaleString() +
+          ' of ' +
+          filteredQuestions.length.toLocaleString() +
+          ' matching (' +
+          totalVerified.toLocaleString() +
+          ' verified total)';
+
+        lookupResultsEl.innerHTML = '';
+
+        if (filteredQuestions.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent = qQuery
+            ? 'No questions matched "' + questionSearchInput.value.trim() + '". Try fewer keywords or uncheck Verified only.'
+            : 'No entries available for this filter.';
+          lookupResultsEl.appendChild(empty);
+          loadMoreBar.hidden = true;
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        filteredQuestions.slice(0, visibleLimit).forEach((q, idx) => {
+          const card = document.createElement('article');
+          card.className = 'qa-card';
+
+          const top = document.createElement('div');
+          top.className = 'qa-card-top';
+
+          const num = document.createElement('span');
+          num.className = 'qa-num';
+          num.textContent = '#' + (idx + 1);
+
+          const badges = document.createElement('div');
+          badges.className = 'qa-badges';
+
+          const verBadge = document.createElement('span');
+          verBadge.className = q.verified !== false ? 'qa-badge is-verified' : 'qa-badge is-unverified';
+          verBadge.textContent = q.verified !== false ? 'Verified' : 'Unverified';
+          badges.appendChild(verBadge);
+
+          if (q.confirmations && Number(q.confirmations) > 1) {
+            const conf = document.createElement('span');
+            conf.className = 'qa-badge is-meta';
+            conf.textContent = q.confirmations + 'x confirmed';
+            badges.appendChild(conf);
+          }
+
+          top.appendChild(num);
+          top.appendChild(badges);
+
+          const qText = document.createElement('div');
+          qText.className = 'qa-question';
+          qText.textContent = String(q.question || '').trim();
+
+          const ansText = getAnswerText(q);
+          const ansRow = document.createElement('div');
+          ansRow.className = 'qa-answer-row';
+
+          const ansBox = document.createElement('div');
+          ansBox.className = 'qa-answer-text';
+          const ansLabel = document.createElement('span');
+          ansLabel.className = 'qa-answer-label';
+          ansLabel.textContent = 'Answer: ';
+          const ansVal = document.createElement('strong');
+          ansVal.textContent = ansText || '(Elimination data only)';
+          ansBox.appendChild(ansLabel);
+          ansBox.appendChild(ansVal);
+          ansRow.appendChild(ansBox);
+
+          if (ansText) {
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'qa-copy-btn';
+            copyBtn.textContent = 'Copy';
+            copyBtn.addEventListener('click', () => {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(ansText).then(() => {
+                  copyBtn.textContent = 'Copied';
+                  setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+                }).catch(() => {});
+              }
+            });
+            ansRow.appendChild(copyBtn);
+          }
+
+          card.appendChild(top);
+          card.appendChild(qText);
+          card.appendChild(ansRow);
+
+          const cleanChoices = dedupeChoices(q.choices);
+          if (cleanChoices.length > 1) {
+            const choiceWrap = document.createElement('div');
+            choiceWrap.className = 'qa-choices';
+            cleanChoices.forEach((choice) => {
+              const pill = document.createElement('span');
+              const isCorrect = ansText && choice.toLowerCase() === ansText.toLowerCase();
+              pill.className = 'qa-choice' + (isCorrect ? ' is-correct' : '');
+              pill.textContent = choice;
+              choiceWrap.appendChild(pill);
+            });
+            card.appendChild(choiceWrap);
+          }
+
+          frag.appendChild(card);
+        });
+
+        lookupResultsEl.appendChild(frag);
+        loadMoreBar.hidden = filteredQuestions.length <= visibleLimit;
+        if (!loadMoreBar.hidden) {
+          const remaining = filteredQuestions.length - visibleLimit;
+          loadMoreBtn.textContent = 'Load ' + Math.min(PAGE_SIZE, remaining) + ' more';
+        }
+      }
+
+      async function loadCourse(rawCode, fallbackTitle) {
+        const code = String(rawCode || '').trim().toUpperCase();
+        if (!/^[A-Z0-9_-]{2,16}$/.test(code)) {
+          appendLog('Invalid subject code: ' + rawCode, 'is-err');
+          return;
+        }
+
+        activeCourseCode = code;
+        visibleLimit = PAGE_SIZE;
+        questionSearchInput.value = '';
+        updateUrlForCourse(code);
+        renderCourseList();
+
+        readerWelcome.hidden = true;
+        readerContent.hidden = false;
+
+        const catalogItem = catalog.find((c) => c.code === code);
+        const titleGuess = fallbackTitle || (catalogItem && catalogItem.title) || code;
+        activeCourseDeptEl.textContent = deptLabel(classifyDept(code));
+        activeCourseCodeEl.textContent = code;
+        activeCourseTitleEl.textContent = titleGuess;
+        rawJsonLink.href = DB_BLOB_BASE + '/' + encodeURIComponent(code) + '.json';
+        lookupCountEl.textContent = 'Loading ' + code + '...';
+        courseUpdatedAtEl.textContent = '';
+        lookupResultsEl.innerHTML = '<div class="empty-state">Loading verified answers for ' + code + '...</div>';
+        loadMoreBar.hidden = true;
+
+        try {
+          const res = await fetch(DB_RAW_BASE + '/' + encodeURIComponent(code) + '.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error('Course ' + code + ' not found (HTTP ' + res.status + ')');
+          const data = await res.json();
+
+          const resolvedTitle = data.subjectName || titleGuess || code;
+          activeCourseTitleEl.textContent = resolvedTitle;
+          document.title = code + (resolvedTitle !== code ? ' — ' + resolvedTitle : '') + ' | AMAES Toolkit';
+
+          if (data.updatedAt) {
+            const dt = new Date(data.updatedAt);
+            if (!Number.isNaN(dt.getTime())) {
+              courseUpdatedAtEl.textContent = ' · Updated ' + dt.toLocaleDateString();
+            }
+          }
+
+          if (data.answerSharingDisabled) {
+            activeQuestions = [];
+            lookupCountEl.textContent = 'Answer sharing restricted';
+            lookupResultsEl.innerHTML = '<div class="empty-state is-warn">Answer sharing is disabled for ' + code + '.</div>';
+            appendLog('Course ' + code + ' has answerSharingDisabled=true', 'is-warn');
+            return;
+          }
+
+          activeQuestions = Array.isArray(data.questions) ? data.questions : [];
+          renderQuestions();
+          appendLog('Loaded ' + activeQuestions.length + ' entries for ' + code, 'is-ok');
+        } catch (err) {
+          activeQuestions = [];
+          lookupCountEl.textContent = 'Unable to load course';
+          lookupResultsEl.innerHTML = '<div class="empty-state is-err">' + err.message + '</div>';
+          appendLog('Course load failed (' + code + '): ' + err.message, 'is-err');
+        }
+      }
+
+      async function loadCatalog() {
+        try {
+          const res = await fetch(DB_README_RAW, { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const md = await res.text();
+          const rowRegex = /^\|\s*`([A-Z0-9_-]+)`\s*\|\s*([^|]+?)\s*\|\s*\*\*([0-9,]+)\*\*\s*\|/gm;
+          const seen = new Set();
+          const items = [];
+          let totalVerified = 0;
+          let m;
+          while ((m = rowRegex.exec(md)) !== null) {
+            const code = m[1].trim().toUpperCase();
+            if (seen.has(code)) continue;
+            seen.add(code);
+            const title = m[2].trim();
+            const count = parseInt(m[3].replace(/,/g, ''), 10) || 0;
+            totalVerified += count;
+            items.push({ code, title, count, dept: classifyDept(code) });
+          }
+          items.sort((a, b) => a.code.localeCompare(b.code));
+          catalog = items;
+
+          document.querySelectorAll('[data-live-courses]').forEach((el) => {
+            el.textContent = catalog.length.toLocaleString();
+          });
+          document.querySelectorAll('[data-live-verified]').forEach((el) => {
+            el.textContent = totalVerified.toLocaleString();
+          });
+
+          renderCourseList();
+          renderQuickPicks();
+          appendLog('Catalog loaded: ' + catalog.length + ' courses (' + totalVerified.toLocaleString() + ' verified)', 'is-ok');
+
+          const initialCode = getInitialCourseFromUrl();
+          if (initialCode) {
+            loadCourse(initialCode);
+          }
+        } catch (err) {
+          catalogCountBadge.textContent = 'Offline';
+          courseListEl.innerHTML = '<div class="empty-state is-err">Could not load course list. Type a course code above (e.g. IT6205A) and click Open.</div>';
+          appendLog('Catalog fetch failed: ' + err.message, 'is-err');
+        }
+      }
+
+      async function runChecks() {
+        const dot = document.getElementById('relayDot');
+        const statusText = document.getElementById('statusText');
+        const latencyEl = document.getElementById('relayLatency');
+        const t0 = performance.now();
+
+        const extVer = document.documentElement.getAttribute('data-amaes-toolkit-version');
+        document.getElementById('extDetectedText').textContent = extVer ? 'v' + extVer + ' Active' : 'Not installed';
+
+        try {
+          const res = await fetch(RELAY_URL + '/v1/config', { cache: 'no-store' });
+          const ms = Math.round(performance.now() - t0);
+          latencyEl.textContent = ms + ' ms';
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const cfg = await res.json();
+          dot.className = 'status-dot-sm is-ok';
+          statusText.textContent = 'Service Online';
+          document.getElementById('dashVersionBadge').textContent = 'v' + (cfg.latestVersion || '0.1.9');
+          document.getElementById('minVerBadge').textContent = 'min v' + (cfg.minVersion || '0.1.0');
+          if (cfg.links && cfg.links.database) document.getElementById('repoBtn').href = cfg.links.database;
+          appendLog('Service check OK (' + ms + ' ms) — latest v' + (cfg.latestVersion || '0.1.9'), 'is-ok');
+        } catch (err) {
+          dot.className = 'status-dot-sm is-err';
+          statusText.textContent = 'Service Unreachable';
+          appendLog('Service check failed: ' + err.message, 'is-err');
+        }
+      }
+
+      document.getElementById('deptTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('.dept-tab');
+        if (!btn) return;
+        activeDept = btn.dataset.dept || 'ALL';
+        document.querySelectorAll('.dept-tab').forEach((t) => t.classList.toggle('active', t === btn));
+        renderCourseList();
+      });
+
+      subjectInput.addEventListener('input', renderCourseList);
+      subjectInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const firstBtn = courseListEl.querySelector('.course-item');
+          const raw = subjectInput.value.trim().toUpperCase();
+          if (/^[A-Z0-9_-]{2,16}$/.test(raw) && catalog.some((c) => c.code === raw)) {
+            loadCourse(raw);
+          } else if (firstBtn) {
+            loadCourse(firstBtn.dataset.code);
+          } else if (/^[A-Z0-9_-]{2,16}$/.test(raw)) {
+            loadCourse(raw);
+          }
+        }
+      });
+
+      lookupBtn.addEventListener('click', () => {
+        const raw = subjectInput.value.trim().toUpperCase();
+        const firstBtn = courseListEl.querySelector('.course-item');
+        if (/^[A-Z0-9_-]{2,16}$/.test(raw) && catalog.some((c) => c.code === raw)) {
+          loadCourse(raw);
+        } else if (firstBtn) {
+          loadCourse(firstBtn.dataset.code);
+        } else if (/^[A-Z0-9_-]{2,16}$/.test(raw)) {
+          loadCourse(raw);
+        }
+      });
+
+      questionSearchInput.addEventListener('input', () => {
+        visibleLimit = PAGE_SIZE;
+        renderQuestions();
+      });
+
+      verifiedOnlyChk.addEventListener('change', () => {
+        visibleLimit = PAGE_SIZE;
+        renderQuestions();
+      });
+
+      loadMoreBtn.addEventListener('click', () => {
+        visibleLimit += PAGE_SIZE;
+        renderQuestions();
+      });
+
+      showAllBtn.addEventListener('click', () => {
+        visibleLimit = filteredQuestions.length;
+        renderQuestions();
+      });
+
+      copyCourseLinkBtn.addEventListener('click', () => {
+        if (!activeCourseCode) return;
+        const shareUrl = 'https://study-tool-amaes.pages.dev/dashboard?course=' + encodeURIComponent(activeCourseCode);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareUrl).then(() => {
+            copyCourseLinkBtn.textContent = 'Link Copied';
+            setTimeout(() => { copyCourseLinkBtn.textContent = 'Copy Course Link'; }, 1600);
+          }).catch(() => {});
+        }
+      });
+
+      document.getElementById('refreshBtn').addEventListener('click', () => {
+        runChecks();
+        if (activeCourseCode) loadCourse(activeCourseCode);
+      });
+      document.addEventListener('amaes-toolkit-detected', runChecks);
+
+      runChecks();
+      loadCatalog();
+    }());
   </script>
 </body>
 </html>

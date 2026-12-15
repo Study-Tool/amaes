@@ -126,18 +126,21 @@
 
     function detectCourseInfo() {
         let fullTitle = '';
-        const codeRegex = /\b([A-Za-z]{2,6}\d{3,4}[A-Za-z]*)\b/;
+        const codeRegex = /(?:^|[^A-Za-z0-9]|ugrd[_-])([A-Za-z]{2,6}\d{3,4}[A-Za-z]*)\b/i;
 
         const candidates = [];
+        const addCandidate = (txt) => {
+            const cleaned = String(txt || '').replace(/\s+/g, ' ').trim();
+            if (cleaned && !candidates.includes(cleaned)) candidates.push(cleaned);
+        };
         const heading = document.querySelector('.page-header-headings h1, #page-header h1, .page-header-title');
-        if (heading && heading.innerText.trim()) candidates.push(heading.innerText.trim());
+        if (heading) addCandidate(heading.innerText || heading.textContent);
 
-        const breadcrumbLinks = document.querySelectorAll('.breadcrumb-item a, nav.breadcrumb a, .breadcrumb a');
-        for (const link of breadcrumbLinks) {
-            const text = link.innerText.trim();
-            if (text) candidates.push(text);
+        const breadcrumbNodes = document.querySelectorAll('.breadcrumb-item, .breadcrumb-item a, nav.breadcrumb a, .breadcrumb a, #page-navbar a');
+        for (const node of breadcrumbNodes) {
+            addCandidate(node.innerText || node.textContent);
         }
-        if (document.title) candidates.push(document.title);
+        if (document.title) addCandidate(document.title);
 
         let bestCandidate = '';
         for (const cand of candidates) {
@@ -154,28 +157,31 @@
         let subjectCode = '';
         let subjectName = '';
 
-        const codeMatch = fullTitle.match(codeRegex) || fullTitle.match(/[-_]\s*([A-Za-z0-9]+)\b/);
+        const isSemesterOrPrefixToken = (s) => /^(?:\d{3,5}[A-Za-z]?|UGRD|TERM\s*\d+)$/i.test(String(s || '').trim());
+        const stripSemesterTokens = (s) => String(s || '')
+            .replace(/^(?:\d{3,5}[A-Za-z]?\s*[-–:|]\s*)+/i, '')
+            .replace(/(?:\s*[-–:|]\s*\d{3,5}[A-Za-z]?)+$/i, '')
+            .replace(/\bUGRD[_-]?$/i, '')
+            .trim();
+
+        const codeMatch = fullTitle.match(codeRegex);
         if (codeMatch) {
             subjectCode = codeMatch[1].toUpperCase();
 
             const codeIndex = fullTitle.indexOf(codeMatch[1]);
             if (codeIndex !== -1) {
-                const after = fullTitle.substring(codeIndex + codeMatch[1].length).trim().replace(/^[:\-–\s]+/, '').split('|')[0].trim();
-                const before = fullTitle.substring(0, codeIndex).trim().replace(/[:\-–\s]+$/, '').split('|')[0].trim();
-                if (after && after.length > 2) {
+                const after = stripSemesterTokens(fullTitle.substring(codeIndex + codeMatch[1].length).trim().replace(/^[:\-–|\s]+/, '').split('|')[0].trim());
+                const before = stripSemesterTokens(fullTitle.substring(0, codeIndex).trim().replace(/[:\-–|\s]+$/, '').split('|')[0].trim());
+                if (after && after.length > 2 && !isSemesterOrPrefixToken(after)) {
                     subjectName = after;
-                } else if (before && before.length > 2) {
+                } else if (before && before.length > 2 && !isSemesterOrPrefixToken(before)) {
                     subjectName = before;
                 }
             } else {
-                subjectName = fullTitle.replace(codeMatch[1], '').replace(/^[:\-–\s]+/, '').trim();
-            }
-        }
-
-        if (!subjectName || subjectName.toUpperCase() === subjectCode) {
-            const fallback = resolveKnownCourseName(subjectCode);
-            if (fallback && fallback !== subjectCode) {
-                subjectName = fallback;
+                const stripped = stripSemesterTokens(fullTitle.replace(codeMatch[1], '').replace(/^[:\-–\s]+/, '').trim());
+                if (stripped && !isSemesterOrPrefixToken(stripped)) {
+                    subjectName = stripped;
+                }
             }
         }
 
@@ -183,13 +189,15 @@
         if (window.location.pathname.includes('/mod/quiz/')) {
             const quizHeader = document.querySelector('.page-header-headings h1, #region-main h2, #region-main h3');
             if (quizHeader) {
-                currentActivityTitle = quizHeader.innerText.trim();
+                currentActivityTitle = (quizHeader.innerText || quizHeader.textContent || '').trim();
             }
         }
 
         let courseId = '';
+        let hasDirectCourseId = false;
         if (window.location.pathname.includes('/course/view.php') || window.location.pathname.includes('/grade/report/')) {
             courseId = new URLSearchParams(window.location.search).get('id') || '';
+            if (courseId) hasDirectCourseId = true;
         }
         if (!courseId) {
             const courseSelectors = [
@@ -206,21 +214,44 @@
             ];
             for (const sel of courseSelectors) {
                 const el = document.querySelector(sel);
-                if (el && el.href) {
-                    const m = el.href.match(/[?&]id=(\d+)/);
+                const href = el ? (el.getAttribute('href') || el.href || '') : '';
+                if (href) {
+                    const m = href.match(/[?&]id=(\d+)/);
                     if (m && m[1]) {
                         courseId = m[1];
+                        hasDirectCourseId = true;
                         break;
                     }
                 }
             }
         }
-        if (!courseId) {
+        if (!courseId && document.body) {
             const bodyMatch = document.body.className ? document.body.className.match(/\bcourse-(\d+)\b/) : null;
             if (bodyMatch && bodyMatch[1] !== '1') {
                 courseId = bodyMatch[1];
+                hasDirectCourseId = true;
             }
         }
+
+        if (!subjectCode) {
+            try {
+                if (courseId) {
+                    const byId = sessionStorage.getItem(`amaes_course_code_by_id_${courseId}`) ||
+                        localStorage.getItem(`amaes_course_code_by_id_${courseId}`);
+                    if (byId) {
+                        subjectCode = byId.toUpperCase();
+                    } else {
+                        const lastCourseId = sessionStorage.getItem('amaes_current_course_id') || localStorage.getItem('amaes_last_active_course_id') || '';
+                        if (lastCourseId && lastCourseId === courseId) {
+                            subjectCode = (sessionStorage.getItem('amaes_last_active_subject_code') || localStorage.getItem('amaes_last_active_subject_code') || '').toUpperCase();
+                        }
+                    }
+                } else {
+                    subjectCode = (sessionStorage.getItem('amaes_last_active_subject_code') || localStorage.getItem('amaes_last_active_subject_code') || '').toUpperCase();
+                }
+            } catch (_) {}
+        }
+
         if (!courseId) {
             try {
                 courseId = sessionStorage.getItem('amaes_current_course_id') || localStorage.getItem('amaes_last_active_course_id') || '';
@@ -230,7 +261,24 @@
             try {
                 sessionStorage.setItem('amaes_current_course_id', courseId);
                 localStorage.setItem('amaes_last_active_course_id', courseId);
+                if (subjectCode && subjectCode !== 'GENERAL' && subjectCode !== 'DEFAULT') {
+                    sessionStorage.setItem(`amaes_course_code_by_id_${courseId}`, subjectCode);
+                    localStorage.setItem(`amaes_course_code_by_id_${courseId}`, subjectCode);
+                }
             } catch (_) {}
+        }
+        if (subjectCode && subjectCode !== 'GENERAL' && subjectCode !== 'DEFAULT' && (hasDirectCourseId || !courseId)) {
+            try {
+                sessionStorage.setItem('amaes_last_active_subject_code', subjectCode);
+                localStorage.setItem('amaes_last_active_subject_code', subjectCode);
+            } catch (_) {}
+        }
+
+        if (!subjectName || subjectName.toUpperCase() === subjectCode || isSemesterOrPrefixToken(subjectName)) {
+            const fallback = resolveKnownCourseName(subjectCode);
+            if (fallback && fallback !== subjectCode) {
+                subjectName = fallback;
+            }
         }
 
         const assessmentOrigin = detectAssessmentOrigin();

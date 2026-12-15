@@ -21,9 +21,11 @@
         let confirmedCount = 0;
         let conflictCount = 0;
         let eliminatedCount = 0;
+        const deltaQuestions = [];
 
         newQuestions.forEach(newItem => {
-            const qNorm = newItem.qNorm || normalizeText(newItem.qRaw || newItem.question);
+            const rawQText = String(newItem.qRaw || newItem.question || '').trim();
+            const qNorm = newItem.qNorm || normalizeText(rawQText) || rawQText.toLowerCase();
             const ansRaw = newItem.ansRaw || newItem.answer || '';
             const ansNorm = newItem.ansNorm || normalizeChoice(ansRaw);
             const incomingWrong = normalizeWrongAnswers(newItem.wrongAnswers);
@@ -145,7 +147,7 @@
                     verified: Boolean(newItem.verified),
                     deduced: Boolean(newItem.deduced),
                     isAiSuggestion: Boolean(newItem.isAiSuggestion),
-                    period: newItem.period || newItem.term || detectTermFromText(newItem.quizTitle || newItem.qRaw || '') || 'General',
+                    period: newItem.period || newItem.term || (typeof detectTermFromText === 'function' ? detectTermFromText(newItem.quizTitle || newItem.qRaw || '') : '') || 'General',
                     quizTitle: newItem.quizTitle || '',
                     wrongAnswers: incomingWrong,
                     wrongAnswerEvidence: Boolean(newItem.wrongAnswerEvidence ||
@@ -172,9 +174,13 @@
                 existing.push(entry);
                 if (ansRaw) addedCount++;
                 if (incomingWrong.length > 0) eliminatedCount += incomingWrong.length;
+                if (entry.ansRaw || (entry.wrongAnswerEvidence && entry.wrongAnswers.length > 0)) {
+                    deltaQuestions.push(entry);
+                }
             } else {
                 // Question already exists: Cross-reference!
                 const cur = existing[idx];
+                let curDeltaChanged = false;
                 cur.sources = cur.sources || [];
                 if (!cur.sources.includes(sourceLabel)) cur.sources.push(sourceLabel);
                 if (newItem.evidenceType) cur.evidenceType = newItem.evidenceType;
@@ -206,6 +212,7 @@
                         cur.verified = false;
                         cur.isAiSuggestion = false;
                         cur.confirmations = 0;
+                        curDeltaChanged = true;
                     }
                     if (Array.isArray(cur.answers)) {
                         cur.answers = cur.answers.filter(a => {
@@ -227,6 +234,7 @@
                     } else {
                         cur.wrongAnswers.push(inW);
                         eliminatedCount++;
+                        curDeltaChanged = true;
                     }
                 });
 
@@ -259,6 +267,7 @@
                         cur.confirmations = 1;
                         if (newItem.source) cur.source = newItem.source;
                         addedCount++;
+                        curDeltaChanged = true;
                     } else {
                         const isSameAnswer = (cur.ansNorm === ansNorm || cur.ansRaw.toLowerCase() === ansRaw.toLowerCase());
                         if (isSameAnswer) {
@@ -269,6 +278,7 @@
                                 cur.isAiSuggestion = false;
                             }
                             confirmedCount++;
+                            curDeltaChanged = true;
                         } else {
                             cur.variations = cur.variations || [];
                             const existingVar = cur.variations.find(v => v.ansNorm === ansNorm);
@@ -300,6 +310,7 @@
                                 cur.verified = true;
                                 cur.isAiSuggestion = false;
                                 cur.source = newItem.source || (sourceLabel === 'Review' ? 'Review' : sourceLabel);
+                                curDeltaChanged = true;
                             }
                             conflictCount++;
                         }
@@ -325,26 +336,60 @@
                         cur.deduced = true;
                         cur.isAiSuggestion = false;
                         if (!cur.sources.includes('Elimination Deduction')) cur.sources.push('Elimination Deduction');
+                        curDeltaChanged = true;
                     }
+                }
+
+                if (curDeltaChanged && (cur.ansRaw || (cur.wrongAnswerEvidence && Array.isArray(cur.wrongAnswers) && cur.wrongAnswers.length > 0))) {
+                    deltaQuestions.push(cur);
                 }
             }
         });
 
         setCachedAnswers(subCode, existing);
 
-        // Community Auto-Share: If user enabled auto-sharing (enabled by default),
-        // and new/confirmed/eliminated data was saved to local database,
-        // send anonymously to the community database relay so the world can benefit.
-        // Avoid pinging if the source is already from cloud sync ('Cloud-Verified', 'Cloud-Fallback', 'Cloud-Amauoed').
+        // Community Auto-Share: Delta-only upload for generic merges.
+        // Skip callers that manage their own explicit dispatch AND skip cloud/study-guide/AI/GitHub sources.
         try {
-            const autoShareEnabled = localStorage.getItem('amaes_auto_community_share') !== 'false';
-            const isFromCloudSync = typeof sourceLabel === 'string' && sourceLabel.startsWith('Cloud-');
-            const isReviewSave = sourceLabel === 'Review';
-            if (autoShareEnabled && !isFromCloudSync && !isReviewSave && (addedCount > 0 || confirmedCount > 0 || eliminatedCount > 0)) {
-                if (typeof dispatchCommunityContribution === 'function') {
+            const autoShareEnabled = typeof localStorage === 'undefined' ? true : localStorage.getItem('amaes_auto_community_share') !== 'false';
+            const srcStr = String(sourceLabel || '');
+            const srcLower = srcStr.toLowerCase();
+            const isExplicitDispatchCaller = srcStr === 'Review' ||
+                srcStr === 'moodle_100_percent' ||
+                srcStr === 'Grades-Harvester' ||
+                srcStr === 'Batch-Course-Harvester';
+            const isExternalOrAiSource = srcLower.startsWith('cloud-') ||
+                srcLower.startsWith('study-guide-') ||
+                srcLower === 'amauoed' ||
+                srcLower === 'jennysonline' ||
+                srcLower.includes('gemini') ||
+                srcLower === 'github-push' ||
+                srcLower === 'ai-inference' ||
+                srcLower === 'ai_inference';
+            const upperSub = String(subCode || '').trim().toUpperCase();
+            const hasValidSub = Boolean(upperSub && upperSub !== 'GENERAL' && upperSub !== 'DEFAULT');
+
+            if (autoShareEnabled && hasValidSub && !isExplicitDispatchCaller && !isExternalOrAiSource && deltaQuestions.length > 0) {
+                const shareableDelta = deltaQuestions.filter(q => {
+                    if (!q) return false;
+                    const qSrc = String(q.source || '').toLowerCase();
+                    const qEv = String(q.evidenceType || '').toLowerCase();
+                    if (qSrc.startsWith('cloud-') || qSrc.startsWith('study-guide-') ||
+                        qSrc === 'amauoed' || qSrc === 'jennysonline' ||
+                        qSrc.includes('gemini') || qSrc === 'github-push' ||
+                        qSrc === 'ai-inference' || qSrc === 'ai_inference') {
+                        return false;
+                    }
+                    if ((qEv === 'ai_inference' || q.isAiSuggestion) && !q.verified) return false;
+                    return Boolean(q.ansRaw || q.answer || (q.evidenceType === 'moodle_review_elimination' && Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0));
+                });
+
+                if (shareableDelta.length > 0 && typeof queueCommunityContribution === 'function' && typeof dispatchCommunityContribution === 'function') {
                     clearTimeout(communityShareDebounceTimer);
                     communityShareDebounceTimer = setTimeout(() => {
-                        queueCommunityContribution(subCode, existing, { source: sourceLabel });
+                        if (typeof queueCommunityContribution === 'function') {
+                            queueCommunityContribution(subCode, shareableDelta, { source: sourceLabel });
+                        }
                     }, 1500);
                 }
             }
@@ -1021,13 +1066,14 @@
         }));
     }
 
-    // Parse Moodle question grade accurately for arbitrary numbers and decimals (e.g. 1.00 out of 1.00, 3.40 out of 5.00, 2.10 out of 3.00, 0.00 out of 2.00)
+    // Parse Moodle question grade accurately for arbitrary numbers and decimals (e.g. 1.00 out of 1.00, 3.40 out of 5.00, 2.10 out of 3.00, 0.00 out of 2.00, or 1.00 / 1.00)
     function parseMoodleQuestionGrade(que) {
         let earned = null;
         let max = null;
         const gradeElem = que.querySelector('.info .grade');
         if (gradeElem) {
-            const match = gradeElem.innerText.match(/([0-9]+(?:\.[0-9]+)?)\s*out of\s*([0-9]+(?:\.[0-9]+)?)/i);
+            const gradeText = gradeElem.innerText || gradeElem.textContent || '';
+            const match = gradeText.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:out of|\/)\s*([0-9]+(?:\.[0-9]+)?)/i);
             if (match) {
                 earned = parseFloat(match[1]);
                 max = parseFloat(match[2]);
@@ -1061,26 +1107,28 @@
         // Priority guard: If choice has an explicit Moodle cross / incorrect marker, it is never a checkmark!
         if (hasChoiceCross(elem)) return false;
         if (elem.classList && (elem.classList.contains('correct') || elem.classList.contains('text-success'))) return true;
-        if (elem.querySelector('.fa-check, .fa-check-circle, .feedbackimage[alt*="Correct" i], .feedbackimage[title*="Correct" i], img[src*="tick" i], img[src*="correct" i], img[src*="check" i], [title*="Correct" i], [aria-label*="Correct" i], .text-success, [class*="correct" i], svg[class*="check" i], svg[data-icon="check"], i[data-icon="check"]')) return true;
 
         // Clone and strip any toolkit-injected badges so toolkit's own check icons don't trigger false positives
         const clone = elem.cloneNode(true);
-        clone.querySelectorAll('.amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
+        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
+
+        if (clone.querySelector('.correct, .text-success, .fa-check, .fa-check-circle, .feedbackimage[alt="Correct" i], .feedbackimage[title="Correct" i], img[alt="Correct" i], img[title="Correct" i], img[src*="tick" i], img[src*="correct" i]:not([src*="incorrect" i]), img[src*="check" i], [title="Correct" i], [aria-label="Correct" i], svg[class*="check" i], svg[data-icon="check"], i[data-icon="check"]')) return true;
 
         const text = (clone.innerText || clone.textContent || '');
         if (/[✓✔]/.test(text)) return true;
         const html = clone.innerHTML || '';
-        return /fa-check|alt="Correct"|title="Correct"|aria-label="Correct"|correct\.svg|tick\.svg|feedbackimage/i.test(html);
+        return /fa-check|alt="Correct"|title="Correct"|aria-label="Correct"|correct\.svg|tick\.svg/i.test(html);
     }
 
     function hasChoiceCross(elem) {
         if (!elem) return false;
         if (elem.classList && (elem.classList.contains('incorrect') || elem.classList.contains('text-danger'))) return true;
-        if (elem.querySelector('.fa-remove, .fa-times, .fa-close, .fa-times-circle, .feedbackimage[alt*="Incorrect" i], .feedbackimage[title*="Incorrect" i], img[src*="cross" i], img[src*="incorrect" i], [title*="Incorrect" i], [aria-label*="Incorrect" i], .text-danger, [class*="incorrect" i], svg[class*="times" i], svg[class*="cross" i], svg[data-icon="times"], i[data-icon="times"]')) return true;
 
         // Clone and strip any toolkit-injected badges
         const clone = elem.cloneNode(true);
-        clone.querySelectorAll('.amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
+        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
+
+        if (clone.querySelector('.incorrect, .text-danger, .fa-remove, .fa-times, .fa-close, .fa-times-circle, .feedbackimage[alt*="Incorrect" i], .feedbackimage[title*="Incorrect" i], img[alt*="Incorrect" i], img[title*="Incorrect" i], img[src*="cross" i], img[src*="incorrect" i], [title="Incorrect" i], [aria-label="Incorrect" i], svg[class*="times" i], svg[class*="cross" i], svg[data-icon="times"], i[data-icon="times"]')) return true;
 
         const text = (clone.innerText || clone.textContent || '');
         if (/[✗✘✕✖]/.test(text)) return true;
@@ -1225,7 +1273,8 @@
             const checkedInputs = que.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked, input[checked], [aria-checked="true"]');
             const checkedTexts = [];
             checkedInputs.forEach(inp => {
-                const label = inp.closest('label') || inp.closest('div.r0, div.r1, [class*="r"]') || inp.parentElement;
+                const row = inp.closest('.answer > div, .answer div.r0, .answer div.r1, .answer fieldset > div, .answer li, .answer tr') || inp.closest('div.r0, div.r1, li, tr');
+                const label = (row && row.querySelector('[data-region="answer-label"], label')) || inp.closest('label') || row || inp.parentElement;
                 let text = cleanDOMToAI(label);
                 text = text.replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
                 if (text && !checkedTexts.some(c => normalizeChoice(c) === normalizeChoice(text))) checkedTexts.push(text);
@@ -1233,7 +1282,8 @@
             if (checkedTexts.length === 0) {
                 const selectedRows = que.querySelectorAll('.answer div.correct, .answer div.selected, .answer label.correct, .answer label.selected');
                 selectedRows.forEach(row => {
-                    let text = cleanDOMToAI(row).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
+                    const label = row.querySelector('[data-region="answer-label"], label') || row;
+                    let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
                     if (text && !checkedTexts.some(c => normalizeChoice(c) === normalizeChoice(text))) checkedTexts.push(text);
                 });
             }
@@ -1261,8 +1311,10 @@
             const dropZones = que.querySelectorAll('.drop, .dropzone, span.droptarget');
             const placedDropTexts = [];
             dropZones.forEach(dz => {
-                const placedText = cleanDOMToAI(dz).replace(/^\[Blank\s*\d+[^\]]*\]/i, '').trim();
-                if (placedText && !placedText.startsWith('[Blank')) {
+                const rawDropText = cleanDOMToAI(dz).trim();
+                const blankColonMatch = rawDropText.match(/^\[Blank\s*\d+:\s*([^\]]+)\]$/i);
+                const placedText = (blankColonMatch ? blankColonMatch[1] : rawDropText.replace(/^\[Blank\s*\d+\]$/i, '')).trim();
+                if (placedText && !/^\[Blank/i.test(placedText)) {
                     placedDropTexts.push(placedText);
                 }
             });
@@ -1410,7 +1462,7 @@
                         deduced: analysis.deduced,
                         evidenceType: analysis.deduced ? 'elimination_deduction' : (analysis.rowIsWrong ? 'moodle_review_elimination' : 'moodle_review'), // evidenceType: rowIsWrong ? 'moodle_review_elimination' : 'moodle_review'
                         wrongAnswerEvidence: analysis.wrongAnswers.length > 0,
-                        period: detectTermFromText(quizTitle) || 'General',
+                        period: (typeof detectTermFromText === 'function' ? detectTermFromText(quizTitle) : '') || 'General',
                         quizTitle,
                         originType: (typeof detectAssessmentOrigin === 'function') ? detectAssessmentOrigin().originType : 'quiz',
                         originLabel: (typeof detectAssessmentOrigin === 'function') ? detectAssessmentOrigin().originLabel : (quizTitle || 'Quiz')
@@ -1425,16 +1477,16 @@
             }
 
             // Direct per-choice checkmark and cross detection (supports nested fieldsets and all Moodle themes)
-            const choiceRows = que.querySelectorAll('.answer div.r0, .answer div.r1, .answer div[class*="r"], .answer fieldset > div, .answer li, .answer tr, .answer label, .answer > div');
+            const choiceRows = que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer fieldset > div, .answer li, .answer tr, .answer > label');
             const checkmarkedTexts = [];
             const crossedTexts = [];
             choiceRows.forEach(row => {
                 if (isMatchingQuestion) return;
-                const label = row.querySelector('label') || row;
+                if (row.matches && row.matches('.specificfeedback, .generalfeedback, .numpartscorrect, [class*="amaes-"]')) return;
+                if (row.querySelector('.drop, .dropzone, span.droptarget, input[type="text"], select') && !row.querySelector('input[type="radio"], input[type="checkbox"]')) return;
+                const label = row.querySelector('[data-region="answer-label"], label') || row;
                 let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
                 if (!text) return;
-                // Feature 4: Empty choice sanitizer — skip choices with insufficient text after prefix strip
-                if (text.length < 2) return;
                 if (hasChoiceCheckmark(row) || hasChoiceCheckmark(label)) {
                     if (!checkmarkedTexts.some(c => normalizeChoice(c) === normalizeChoice(text))) {
                         checkmarkedTexts.push(text);
@@ -1446,26 +1498,30 @@
                 }
             });
 
-            // If checkmarked choices exist (even on partial scores or multi-answer), harvest them as verified!
-            if (checkmarkedTexts.length > 0) {
+            // If checkmarked choices exist and .rightanswer did not already provide the complete key, harvest checkmarked choices as verified
+            if (!rightAnswer && checkmarkedTexts.length > 0) {
                 rightAnswer = checkmarkedTexts.join(', ');
                 isVerified = true;
             }
 
             // If user got full mark, the selected/entered choice(s) are verified correct!
-            // Strict atomic question guard: Never harvest composite dropdowns, matching rows, or multi-input blanks as joined strings for the parent question.
+            let explicitMultiAnswers = null;
             if (!rightAnswer && isFullMark) {
                 if (checkedTexts.length > 0) {
                     rightAnswer = checkedTexts.length === 1 ? checkedTexts[0] : checkedTexts.join(', ');
+                    if (checkedTexts.length > 1) explicitMultiAnswers = checkedTexts.slice();
                     isVerified = true;
-                } else if (filledInputTexts.length === 1) {
-                    rightAnswer = filledInputTexts[0];
+                } else if (filledInputTexts.length >= 1) {
+                    rightAnswer = filledInputTexts.length === 1 ? filledInputTexts[0] : filledInputTexts.join(', ');
+                    if (filledInputTexts.length > 1) explicitMultiAnswers = filledInputTexts.slice();
                     isVerified = true;
-                } else if (selectedDropdownTexts.length === 1 && !isMatchingQuestion) {
-                    rightAnswer = selectedDropdownTexts[0];
+                } else if (selectedDropdownTexts.length >= 1 && !isMatchingQuestion) {
+                    rightAnswer = selectedDropdownTexts.length === 1 ? selectedDropdownTexts[0] : selectedDropdownTexts.join(', ');
+                    if (selectedDropdownTexts.length > 1) explicitMultiAnswers = selectedDropdownTexts.slice();
                     isVerified = true;
-                } else if (placedDropTexts.length === 1) {
-                    rightAnswer = placedDropTexts[0];
+                } else if (placedDropTexts.length >= 1) {
+                    rightAnswer = placedDropTexts.length === 1 ? placedDropTexts[0] : placedDropTexts.join(', ');
+                    if (placedDropTexts.length > 1) explicitMultiAnswers = placedDropTexts.slice();
                     isVerified = true;
                 }
             }
@@ -1595,9 +1651,17 @@
             const incorrectChoiceElems = que.querySelectorAll('.answer div.incorrect, .answer tr.incorrect, .answer li.incorrect, .answer .fa-remove, .answer .fa-times, .drop.incorrect');
             incorrectChoiceElems.forEach(el => {
                 if (isMatchingQuestion) return;
-                const row = el.closest('div.r0, div.r1, tr, li') || el;
-                const label = row.querySelector('label') || row;
-                let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
+                let text = '';
+                if (el.matches && el.matches('.drop, .dropzone, span.droptarget')) {
+                    const rawDropText = cleanDOMToAI(el).trim();
+                    const blankColonMatch = rawDropText.match(/^\[Blank\s*\d+:\s*([^\]]+)\]$/i);
+                    text = (blankColonMatch ? blankColonMatch[1] : rawDropText.replace(/^\[Blank\s*\d+\]$/i, '')).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
+                    if (!text) text = String(el.innerText || el.textContent || '').trim();
+                } else {
+                    const row = el.closest('div.r0, div.r1, tr, li') || el;
+                    const label = row.querySelector('[data-region="answer-label"], label') || row;
+                    text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
+                }
                 const norm = normalizeChoice(text);
                 if (norm && !wrongAnswers.some(w => normalizeChoice(w) === norm)) {
                     wrongAnswers.push(text);
@@ -1646,8 +1710,10 @@
             if (!isMatchingQuestion && (rightAnswer || wrongAnswers.length > 0)) {
                 if (rightAnswer) correctCount++;
                 eliminatedTotal += wrongAnswers.length;
-                const detectedPeriod = detectTermFromText(quizTitle) || 'General';
-                const rightAnswersList = rightAnswer ? splitSafeRightAnswers(rightAnswer, Boolean(qData.isMultiChoice)) : [];
+                const detectedPeriod = (typeof detectTermFromText === 'function' ? detectTermFromText(quizTitle) : '') || 'General';
+                const rightAnswersList = explicitMultiAnswers && explicitMultiAnswers.length > 1
+                    ? explicitMultiAnswers
+                    : (rightAnswer ? splitSafeRightAnswers(rightAnswer, Boolean(qData.isMultiChoice)) : []);
                 harvested.push({
                     index: idx + 1,
                     qRaw: qData.qText,
@@ -1687,7 +1753,7 @@
 
     function harvestReviewAnswers() {
         const courseInfo = detectCourseInfo();
-        const subCode = courseInfo.subjectCode || 'CS6301';
+        const subCode = courseInfo.subjectCode || 'GENERAL';
         let quizTitle = courseInfo.currentActivityTitle || 'Quiz Review';
         return harvestFromReviewDOM(document, subCode, quizTitle, courseInfo.fullTitle || subCode);
     }
@@ -1713,28 +1779,331 @@
         return JSON.stringify(payload, null, 2);
     }
 
-    // Batched & Debounced Community Contribution Queue
+    // Durable Community Contribution Outbox & Immediate Dispatch
+    const RELAY_OUTBOX_STORAGE_KEY = 'amaes_pending_relay_outbox_v1';
+    const RELAY_OUTBOX_MAX_BATCHES = 20;
+    const RELAY_OUTBOX_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
     const pendingContributionBatches = {};
     const pendingContributionTimers = {};
+    const pendingContributionOptions = {};
     const pendingReviewShares = new Set();
+    const inFlightOutboxIds = new Set();
+
+    function isAutoCommunityShareEnabled() {
+        try {
+            return typeof localStorage === 'undefined' ? true : localStorage.getItem('amaes_auto_community_share') !== 'false';
+        } catch (_) {
+            return true;
+        }
+    }
+
+    function isValidCommunitySubjectCode(subCode) {
+        const clean = String(subCode || '').trim().toUpperCase();
+        return Boolean(clean && clean !== 'GENERAL' && clean !== 'DEFAULT' && /^[A-Z0-9_-]{2,16}$/.test(clean));
+    }
+
+    function createShortContributionHash(input) {
+        const str = String(input || '');
+        let hash = 2166136261;
+        for (let i = 0; i < str.length; i += 1) {
+            hash ^= str.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return (hash >>> 0).toString(36);
+    }
+
+    function buildCompactContributionId(prefix, seed) {
+        const safePrefix = String(prefix || 'contrib').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'contrib';
+        const hash = createShortContributionHash(seed || `${safePrefix}-${Date.now()}-${Math.random()}`);
+        return `${safePrefix}-${hash}`.slice(0, 96);
+    }
+
+    function filterShareableQuestions(questions) {
+        if (!Array.isArray(questions) || questions.length === 0) return [];
+        return questions.filter(q => {
+            if (!q) return false;
+            const raw = String(q.ansRaw || q.answer || q.correctAnswer || '').trim();
+            const hasReviewElimination = q.evidenceType === 'moodle_review_elimination' &&
+                Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0;
+            if (!raw) return hasReviewElimination;
+            // Guard: Never contribute composite comma-separated answers or unmapped match parent questions
+            if (q.questionType === 'match' && raw.includes(',')) return false;
+            // Proven Wrong Guard: If answer was confirmed wrong/eliminated, NEVER share it!
+            const norm = normalizeChoice(raw);
+            const wrongList = Array.isArray(q.wrongAnswers) ? q.wrongAnswers : [];
+            const isProvenWrong = wrongList.some(w => {
+                const wNorm = typeof w === 'string' ? normalizeChoice(w) : (w.norm || normalizeChoice(w.text || ''));
+                return wNorm === norm || unscriptDigits(wNorm) === unscriptDigits(norm);
+            });
+            return !isProvenWrong;
+        });
+    }
+
+    function markReviewShareKeysAccepted(shareKey, shareKeys) {
+        if (!shareKey || !Array.isArray(shareKeys) || shareKeys.length === 0) return;
+        try {
+            let acceptedKeys = [];
+            try {
+                const raw = (typeof localStorage !== 'undefined' && localStorage.getItem(shareKey)) ||
+                    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(shareKey)) || '[]';
+                acceptedKeys = JSON.parse(raw);
+                if (!Array.isArray(acceptedKeys)) acceptedKeys = [];
+            } catch (_) {
+                acceptedKeys = [];
+            }
+            const acceptedSet = new Set(acceptedKeys);
+            shareKeys.forEach(k => acceptedSet.add(k));
+            const serializedKeys = JSON.stringify(Array.from(acceptedSet));
+            if (typeof localStorage !== 'undefined') localStorage.setItem(shareKey, serializedKeys);
+            if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(shareKey, serializedKeys);
+        } catch (_) {}
+    }
+
+    function cacheCourseRelayRestriction(subCode) {
+        const normCode = String(subCode || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        if (!normCode || normCode === 'GENERAL' || normCode === 'DEFAULT') return;
+        try {
+            if (typeof window !== 'undefined') {
+                window.__amaesCourseReviewabilityShared = window.__amaesCourseReviewabilityShared || {};
+                window.__amaesCourseReviewabilityShared[normCode] = true;
+            }
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(`amaes_course_reviewability_${normCode}`, JSON.stringify({
+                    status: 'restricted-reported',
+                    source: 'relay_403',
+                    observedAt: Date.now()
+                }));
+                localStorage.setItem(`amaes_course_reviewability_shared_${normCode}`, JSON.stringify({
+                    status: 'restricted-reported',
+                    fetchedAt: Date.now()
+                }));
+                localStorage.setItem(`amaes_relay_share_blocked_${normCode}`, String(Date.now()));
+            }
+        } catch (_) {}
+    }
+
+    function isCourseRelayShareBlocked(subCode) {
+        const normCode = String(subCode || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        if (!normCode) return false;
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const blockedAt = Number(localStorage.getItem(`amaes_relay_share_blocked_${normCode}`) || '0');
+                if (blockedAt > 0 && Date.now() - blockedAt < 24 * 60 * 60 * 1000) return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    function readRelayOutbox() {
+        try {
+            if (typeof localStorage === 'undefined') return [];
+            const raw = localStorage.getItem(RELAY_OUTBOX_STORAGE_KEY);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            const now = Date.now();
+            return parsed
+                .filter(item => item && item.id && item.subCode && Array.isArray(item.questions) && item.questions.length > 0 &&
+                    (!item.createdAt || (now - item.createdAt) < RELAY_OUTBOX_MAX_AGE_MS))
+                .slice(-RELAY_OUTBOX_MAX_BATCHES);
+        } catch (_) {
+            return [];
+        }
+    }
+
+    function writeRelayOutbox(entries) {
+        try {
+            if (typeof localStorage === 'undefined') return;
+            const now = Date.now();
+            const safe = (Array.isArray(entries) ? entries : [])
+                .filter(item => item && item.id && item.subCode && Array.isArray(item.questions) && item.questions.length > 0 &&
+                    (!item.createdAt || (now - item.createdAt) < RELAY_OUTBOX_MAX_AGE_MS))
+                .slice(-RELAY_OUTBOX_MAX_BATCHES);
+            if (safe.length === 0) {
+                localStorage.removeItem(RELAY_OUTBOX_STORAGE_KEY);
+            } else {
+                localStorage.setItem(RELAY_OUTBOX_STORAGE_KEY, JSON.stringify(safe));
+            }
+        } catch (_) {}
+    }
+
+    function upsertRelayOutboxEntry(entry) {
+        if (!entry || !entry.id) return;
+        const list = readRelayOutbox().filter(item => item.id !== entry.id);
+        list.push(entry);
+        writeRelayOutbox(list);
+    }
+
+    function removeRelayOutboxEntry(contributionId) {
+        if (!contributionId) return;
+        const list = readRelayOutbox().filter(item => item.id !== contributionId);
+        writeRelayOutbox(list);
+    }
+
+    async function submitCommunityContributionNow(subCode, questions, options = {}) {
+        if (!isAutoCommunityShareEnabled()) return { success: false, skipped: 'opt_out' };
+        if (!isValidCommunitySubjectCode(subCode)) return { success: false, skipped: 'invalid_subject' };
+        if (isCourseRelayShareBlocked(subCode)) return { success: false, skipped: 'course_restricted' };
+
+        const validQuestions = filterShareableQuestions(questions);
+        if (validQuestions.length === 0) return { success: false, skipped: 'empty' };
+
+        const seed = `${subCode}:${options.source || 'auto'}:${validQuestions.length}:${validQuestions[0]?.qNorm || validQuestions[0]?.qRaw || ''}`;
+        const contributionId = options.contributionId
+            ? String(options.contributionId).slice(0, 96)
+            : buildCompactContributionId(`${options.source || 'contrib'}-${subCode}`, seed);
+
+        const entryOptions = {
+            source: options.source || 'auto_harvester',
+            evidenceType: options.evidenceType || (options.source === 'review_screen' ? 'moodle_review' : 'community_report'),
+            subjectName: options.subjectName || undefined,
+            shareKey: options.shareKey || undefined,
+            shareKeys: Array.isArray(options.shareKeys) ? options.shareKeys : undefined
+        };
+
+        upsertRelayOutboxEntry({
+            id: contributionId,
+            subCode: String(subCode).trim().toUpperCase(),
+            questions: validQuestions,
+            options: entryOptions,
+            createdAt: Date.now(),
+            attempts: 0,
+            lastAttemptAt: 0
+        });
+
+        if (inFlightOutboxIds.has(contributionId)) {
+            return { success: false, inFlight: true, contributionId };
+        }
+        inFlightOutboxIds.add(contributionId);
+        try {
+            const result = await dispatchCommunityContribution(subCode, validQuestions, {
+                ...options,
+                ...entryOptions,
+                contributionId
+            });
+            if (result && result.success && String(result.mode).startsWith('relay')) {
+                removeRelayOutboxEntry(contributionId);
+                markReviewShareKeysAccepted(entryOptions.shareKey, entryOptions.shareKeys);
+            }
+            return result;
+        } catch (err) {
+            if (err && err.nonRetryable) {
+                removeRelayOutboxEntry(contributionId);
+            } else {
+                const list = readRelayOutbox().map(item =>
+                    item.id === contributionId
+                        ? { ...item, attempts: (item.attempts || 0) + 1, lastAttemptAt: Date.now() }
+                        : item
+                );
+                writeRelayOutbox(list);
+            }
+            throw err;
+        } finally {
+            inFlightOutboxIds.delete(contributionId);
+        }
+    }
+
+    async function flushRelayOutbox(opts = {}) {
+        if (!isAutoCommunityShareEnabled()) return { flushed: 0, skipped: 'opt_out' };
+
+        // Move any pending debounced in-memory batches into durable outbox before flushing
+        Object.keys(pendingContributionBatches).forEach(code => {
+            if (pendingContributionTimers[code]) {
+                clearTimeout(pendingContributionTimers[code]);
+                delete pendingContributionTimers[code];
+            }
+            const batchMap = pendingContributionBatches[code];
+            const batchOpts = pendingContributionOptions[code] || {};
+            delete pendingContributionBatches[code];
+            delete pendingContributionOptions[code];
+            if (!batchMap || batchMap.size === 0 || !isValidCommunitySubjectCode(code)) return;
+            const qs = filterShareableQuestions(Array.from(batchMap.values()));
+            if (qs.length === 0) return;
+            const cid = buildCompactContributionId(`${batchOpts.source || 'batch'}-${code}`, `${code}:${qs.length}:${qs[0]?.qNorm || ''}`);
+            upsertRelayOutboxEntry({
+                id: cid,
+                subCode: String(code).trim().toUpperCase(),
+                questions: qs,
+                options: {
+                    source: batchOpts.source || 'auto_harvester',
+                    evidenceType: batchOpts.evidenceType || (batchOpts.source === 'review_screen' ? 'moodle_review' : 'community_report'),
+                    subjectName: batchOpts.subjectName || undefined
+                },
+                createdAt: Date.now(),
+                attempts: 0,
+                lastAttemptAt: 0
+            });
+        });
+
+        const entries = readRelayOutbox();
+        if (entries.length === 0) return { flushed: 0 };
+
+        let flushedCount = 0;
+        for (const entry of entries) {
+            if (!isAutoCommunityShareEnabled()) break;
+            if (!isValidCommunitySubjectCode(entry.subCode) || isCourseRelayShareBlocked(entry.subCode)) {
+                removeRelayOutboxEntry(entry.id);
+                continue;
+            }
+            if (inFlightOutboxIds.has(entry.id)) continue;
+            inFlightOutboxIds.add(entry.id);
+            try {
+                const res = await dispatchCommunityContribution(entry.subCode, entry.questions, {
+                    ...(entry.options || {}),
+                    contributionId: entry.id,
+                    isUnload: Boolean(opts.isUnload)
+                });
+                if (res && res.success && String(res.mode).startsWith('relay')) {
+                    removeRelayOutboxEntry(entry.id);
+                    markReviewShareKeysAccepted(entry.options?.shareKey, entry.options?.shareKeys);
+                    flushedCount += 1;
+                }
+            } catch (err) {
+                if (err && err.nonRetryable) {
+                    removeRelayOutboxEntry(entry.id);
+                } else {
+                    const updated = readRelayOutbox().map(item =>
+                        item.id === entry.id
+                            ? { ...item, attempts: (item.attempts || 0) + 1, lastAttemptAt: Date.now() }
+                            : item
+                    );
+                    writeRelayOutbox(updated);
+                }
+            } finally {
+                inFlightOutboxIds.delete(entry.id);
+            }
+        }
+        return { flushed: flushedCount };
+    }
+
+    function bindRelayFlushLifecycle() {
+        if (typeof window === 'undefined' || window.__amaesRelayLifecycleBound) return;
+        window.__amaesRelayLifecycleBound = true;
+        window.addEventListener('pagehide', () => {
+            if (isAutoCommunityShareEnabled()) {
+                flushRelayOutbox({ isUnload: true }).catch(() => {});
+            }
+        });
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden' && isAutoCommunityShareEnabled()) {
+                    flushRelayOutbox({ isUnload: true }).catch(() => {});
+                }
+            });
+        }
+    }
 
     function queueCommunityContribution(subCode, questions, options = {}) {
-        if (!questions || questions.length === 0) return;
-        const validQuestions = questions.filter(q => {
-            if (!q) return false;
-            const hasAns = Boolean(q.ansRaw || q.answer || q.correctAnswer);
-            const hasElim = q.evidenceType === 'moodle_review_elimination' && Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0;
-            if (!hasAns && !hasElim) return false;
-            // Guard: Never contribute composite comma-separated answers or unmapped match parent questions
-            const ansText = String(q.ansRaw || q.answer || q.correctAnswer || '').trim();
-            if (q.questionType === 'match' && ansText.includes(',')) return false;
-            return true;
-        });
+        bindRelayFlushLifecycle();
+        if (!isAutoCommunityShareEnabled()) return;
+        if (!isValidCommunitySubjectCode(subCode)) return;
+        const validQuestions = filterShareableQuestions(questions);
         if (validQuestions.length === 0) return;
 
         if (!pendingContributionBatches[subCode]) {
             pendingContributionBatches[subCode] = new Map();
         }
+        pendingContributionOptions[subCode] = { ...(pendingContributionOptions[subCode] || {}), ...options };
 
         validQuestions.forEach(q => {
             const key = (typeof getQuestionIdentity === 'function' ? getQuestionIdentity(q) : null) ||
@@ -1748,7 +2117,13 @@
             clearTimeout(pendingContributionTimers[subCode]);
         }
 
-        // Ultra-fast 2-second debounce: catches simultaneous page discoveries and shares immediately
+        if (options.immediate) {
+            flushCommunityContributions(subCode, options)
+                .catch(error => logDebug(`Community contribution flush note: ${error.message}`));
+            return;
+        }
+
+        // Fast 2-second debounce for background deltas; pagehide/visibilitychange flushes immediately if navigating
         pendingContributionTimers[subCode] = setTimeout(() => {
             flushCommunityContributions(subCode, options)
                 .catch(error => logDebug(`Community contribution queue note: ${error.message}`));
@@ -1761,31 +2136,24 @@
             delete pendingContributionTimers[subCode];
         }
         const batchMap = pendingContributionBatches[subCode];
+        const savedOpts = pendingContributionOptions[subCode] || {};
+        delete pendingContributionBatches[subCode];
+        delete pendingContributionOptions[subCode];
+        if (!isAutoCommunityShareEnabled() || !isValidCommunitySubjectCode(subCode)) return;
         if (!batchMap || batchMap.size === 0) return;
         const questionsToFlush = Array.from(batchMap.values());
-        delete pendingContributionBatches[subCode];
-        return dispatchCommunityContribution(subCode, questionsToFlush, options);
+        return submitCommunityContributionNow(subCode, questionsToFlush, { ...savedOpts, ...options });
     }
 
     // Dispatch Community Contribution silently in background
     async function dispatchCommunityContribution(subCode, questions, options = {}) {
+        if (!isAutoCommunityShareEnabled()) return { success: false, skipped: 'opt_out' };
+        if (!isValidCommunitySubjectCode(subCode)) return { success: false, skipped: 'invalid_subject' };
         if (!questions || questions.length === 0) return;
-        const validQuestions = questions.filter(q => {
-            const raw = (q.ansRaw || q.answer || q.correctAnswer || '').trim();
-            const hasReviewElimination = q.evidenceType === 'moodle_review_elimination' &&
-                Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0;
-            if (!raw) return hasReviewElimination;
-            // Proven Wrong Guard: If answer was confirmed wrong/eliminated, NEVER share it!
-            const norm = normalizeChoice(raw);
-            const wrongList = Array.isArray(q.wrongAnswers) ? q.wrongAnswers : [];
-            const isProvenWrong = wrongList.some(w => {
-                const wNorm = typeof w === 'string' ? normalizeChoice(w) : (w.norm || normalizeChoice(w.text || ''));
-                return wNorm === norm || unscriptDigits(wNorm) === unscriptDigits(norm);
-            });
-            return !isProvenWrong;
-        });
+        const validQuestions = filterShareableQuestions(questions);
         if (validQuestions.length === 0) return;
-        const contributionId = options.contributionId || `contribution-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const rawCid = options.contributionId || buildCompactContributionId(`${options.source || 'contrib'}-${subCode}`, `${Date.now()}-${Math.random()}`);
+        const contributionId = String(rawCid).slice(0, 96);
         const evidenceType = options.evidenceType || (options.source === 'review_screen' ? 'moodle_review' : 'community_report');
 
         const detectedCourse = (typeof detectCourseInfo === 'function') ? detectCourseInfo() : null;
@@ -1808,6 +2176,8 @@
             questions: validQuestions.map(q => ({
                 question: q.qRaw || q.question || "",
                 answer: q.ansRaw || q.answer || "",
+                ...(Array.isArray(q.answers) && q.answers.length > 0 ? { answers: q.answers } : {}),
+                ...(typeof q.isMultiChoice === 'boolean' ? { isMultiChoice: q.isMultiChoice } : {}),
                 choices: q.choices || [],
                 wrongAnswers: Array.isArray(q.wrongAnswers) ? q.wrongAnswers.map(w => typeof w === 'string' ? w : w.text) : [],
                 wrongAnswerEvidence: Boolean(q.wrongAnswerEvidence || q.evidenceType === 'moodle_review_elimination'),
@@ -1822,9 +2192,43 @@
 
         logDebug(`Dispatching ${validQuestions.length} answer/evidence records to community relay...`);
 
+        function buildRelayError(status, rawText) {
+            let parsed = {};
+            try {
+                parsed = JSON.parse(rawText || '{}') || {};
+            } catch (_) {}
+
+            if (status === 426) {
+                const reqVer = parsed.minimumVersion || parsed.minVersion || 'the latest version';
+                showToast(`Update AMAES Toolkit to v${reqVer} to share answers.`, 7000);
+                setLog(`Toolkit update required before community sharing. <a href="${SCRIPT_RAW_URL}" target="_blank">Install update</a>.`, "var(--accent-amber)");
+                const err = new Error('Update required before community sharing.');
+                err.status = 426;
+                return err;
+            }
+            if (status === 403 && parsed.code === 'course_reviewability_restricted') {
+                cacheCourseRelayRestriction(subCode);
+                const err = new Error(parsed.error || `Answer sharing is restricted for ${subCode}.`);
+                err.status = 403;
+                err.code = 'course_reviewability_restricted';
+                err.nonRetryable = true;
+                return err;
+            }
+            if (status === 400) {
+                const err = new Error(parsed.error || 'Community relay rejected malformed submission (400).');
+                err.status = 400;
+                err.nonRetryable = true;
+                return err;
+            }
+            const err = new Error(parsed.error || `Community relay rejected the submission (${status}).`);
+            err.status = status;
+            return err;
+        }
+
         if (communityRelayUrl) {
             const gmReq = (typeof GM_xmlhttpRequest !== 'undefined') ? GM_xmlhttpRequest :
                           (typeof GM !== 'undefined' && GM.xmlHttpRequest) ? GM.xmlHttpRequest : null;
+            const serializedBody = JSON.stringify(payload);
 
             if (gmReq) {
                 return new Promise((resolve, reject) => {
@@ -1836,14 +2240,14 @@
                             'Content-Type': 'application/json',
                             'X-AMAES-Client-Version': SCRIPT_VERSION.replace(/^v/i, '')
                         },
-                        data: JSON.stringify(payload),
+                        data: serializedBody,
                         onload: (res) => {
                             if (res.status >= 200 && res.status < 300) {
                                 showToast(`Auto-shared ${validQuestions.length} answer/evidence records to Global Database!`);
                                 setLog(`Shared <b>${validQuestions.length}</b> evidence records to Global Database via relay.`, "var(--accent-green)");
-                                resolve({ success: true, mode: 'relay_gm', count: validQuestions.length });
+                                resolve({ success: true, mode: 'relay_gm', count: validQuestions.length, contributionId });
                             } else {
-                                reject(new Error(`Community relay rejected the submission (${res.status}).`));
+                                reject(buildRelayError(res.status, res.responseText || ''));
                             }
                         },
                         onerror: (err) => {
@@ -1855,27 +2259,28 @@
                     });
                 });
             } else {
-                const resp = await fetch(communityRelayUrl, {
+                const bodyBytes = typeof TextEncoder !== 'undefined'
+                    ? new TextEncoder().encode(serializedBody).length
+                    : serializedBody.length;
+                const fetchInit = {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         'X-AMAES-Client-Version': SCRIPT_VERSION.replace(/^v/i, '')
                     },
-                    body: JSON.stringify(payload)
-                });
-                if (resp.status === 426) {
-                    const update = await resp.json().catch(() => ({}));
-                    showToast(`Update AMAES Toolkit to v${update.minimumVersion || 'the latest version'} to share answers.`, 7000);
-                    setLog(`Toolkit update required before community sharing. <a href="${SCRIPT_RAW_URL}" target="_blank">Install update</a>.`, "var(--accent-amber)");
-                    throw new Error('Update required before community sharing.');
+                    body: serializedBody
+                };
+                if (bodyBytes < 60 * 1024) {
+                    fetchInit.keepalive = true;
                 }
+                const resp = await fetch(communityRelayUrl, fetchInit);
                 if (!resp.ok) {
-                    const result = await resp.json().catch(() => ({}));
-                    throw new Error(result.error || `Community relay rejected the submission (${resp.status}).`);
+                    const errText = await resp.text().catch(() => '');
+                    throw buildRelayError(resp.status, errText);
                 }
                 showToast(`Auto-shared ${validQuestions.length} answer/evidence records to Global Database!`);
                 setLog(`Shared <b>${validQuestions.length}</b> evidence records to Global Database via relay.`, "var(--accent-green)");
-                return { success: true, mode: 'relay', count: validQuestions.length };
+                return { success: true, mode: 'relay', count: validQuestions.length, contributionId };
             }
         }
 
@@ -2071,7 +2476,12 @@
 
         if (allQuestions.length > 0) {
             mergeAnswersIntoCache(subCode, allQuestions, 'Grades-Harvester');
-            flushCommunityContributions(subCode, { source: 'grades_harvester' }).catch(() => {});
+            if (isAutoCommunityShareEnabled() && isValidCommunitySubjectCode(subCode)) {
+                submitCommunityContributionNow(subCode, allQuestions, {
+                    source: 'review_screen',
+                    evidenceType: 'moodle_review'
+                }).catch(() => {});
+            }
             return { success: true, count: totalHarvested, quizzes: completedQuizzes.length, subCode };
         }
 
@@ -2215,7 +2625,12 @@
 
             if (allQuestions.length > 0) {
                 mergeAnswersIntoCache(subCode, allQuestions, 'Batch-Course-Harvester');
-                flushCommunityContributions(subCode, { source: 'batch_course_harvester' }).catch(() => {});
+                if (isAutoCommunityShareEnabled() && isValidCommunitySubjectCode(subCode)) {
+                    submitCommunityContributionNow(subCode, allQuestions, {
+                        source: 'review_screen',
+                        evidenceType: 'moodle_review'
+                    }).catch(() => {});
+                }
                 setLog(`Auto-Harvest Complete: Saved <b>${totalHarvested} verified answers</b> from ${reviewUrlsToHarvest.length} review(s) into <b>${escapeHtml(subCode)}</b>.`, "var(--accent-green)");
                 showToast(`Auto-Harvest: Saved ${totalHarvested} verified answers into ${subCode} database!`, 4000);
 
@@ -2383,7 +2798,7 @@
         if (queList.length === 0) return;
 
         const courseInfo = detectCourseInfo();
-        const subCode = (harvestedData && harvestedData.subjectCode) ? harvestedData.subjectCode : (courseInfo.subjectCode || 'CS6301');
+        const subCode = (harvestedData && harvestedData.subjectCode) ? harvestedData.subjectCode : (courseInfo.subjectCode || 'GENERAL');
         const cachedDb = getCachedAnswers(subCode);
         const autoShareEnabled = localStorage.getItem('amaes_auto_community_share') !== 'false';
         const autoPushEnabled = localStorage.getItem('amaes_auto_push_github') === 'true' && Boolean(localStorage.getItem('amaes_github_token'));
@@ -2438,7 +2853,7 @@
                     const formulationBox = que.querySelector('.formulation, .content');
                     if (formulationBox) {
                         outcomeBox = document.createElement('div');
-                        outcomeBox.className = 'outcome clearfix';
+                        outcomeBox.className = 'outcome clearfix amaes-review-outcome-box';
                         formulationBox.appendChild(outcomeBox);
                     }
                 }
@@ -2618,10 +3033,12 @@
             let ansText = (harvestedItem && harvestedItem.ansRaw) || (dbEntry && (dbEntry.ansRaw || dbEntry.answer)) || '';
 
             // Check choice rows directly for checkmarks (Moodle review ground truth!)
-            const choiceRows = que.querySelectorAll('.answer div.r0, .answer div.r1, .answer div[class*="r"], .answer fieldset > div, .answer li, .answer tr, .answer label, .answer > div');
+            const choiceRows = que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer fieldset > div, .answer li, .answer tr, .answer > label');
             const checkmarkedTexts = [];
             choiceRows.forEach(row => {
-                const label = row.querySelector('label') || row;
+                if (row.matches && row.matches('.specificfeedback, .generalfeedback, .numpartscorrect, [class*="amaes-"]')) return;
+                if (row.querySelector('.drop, .dropzone, span.droptarget, input[type="text"], select') && !row.querySelector('input[type="radio"], input[type="checkbox"]')) return;
+                const label = row.querySelector('[data-region="answer-label"], label') || row;
                 let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
                 if (!text) return;
                 if (hasChoiceCheckmark(row) || hasChoiceCheckmark(label)) {
@@ -2631,39 +3048,62 @@
                 }
             });
 
-            if (checkmarkedTexts.length > 0) {
-                ansText = checkmarkedTexts.join(', ');
-            }
-
-            // If question scored full marks but ansText wasn't in cache, extract directly from live DOM!
-            if (!ansText && isFullMark) {
-                const textInput = que.querySelector('input[type="text"], textarea, .form-control');
-                if (textInput && (textInput.value || textInput.getAttribute('value'))) {
-                    ansText = (textInput.value || textInput.getAttribute('value')).trim();
-                }
-                const checked = que.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked, input[checked], [aria-checked="true"], .answer div.selected, .answer div.correct, .answer [class*="selected"], .answer [class*="checked"]');
-                if (!ansText && checked) {
-                    const lbl = checked.closest('label') || checked.closest('div.r0, div.r1, [class*="r"]') || checked.parentElement;
-                    if (lbl) ansText = cleanDOMToAI(lbl).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                }
-                const selected = que.querySelector('select');
-                if (!ansText && selected && selected.selectedIndex >= 0) {
-                    const opt = selected.options[selected.selectedIndex];
-                    if (opt && opt.value && !opt.text.toLowerCase().includes('choose')) {
-                        ansText = opt.text.trim();
-                    }
-                }
-            }
-
-            // Extract explicit right answer from outcome if present
-            if (rightElem && !checkmarkedTexts.length) {
+            // Extract explicit right answer from outcome first so complete .rightanswer keys take precedence over partial checkmarks
+            let explicitRightText = '';
+            if (rightElem) {
                 let raw = cleanDOMToAI(rightElem);
                 raw = raw.replace(/^The correct answers? (is|are):?\s*['"]?/i, '').replace(/['"]?\s*$/i, '').trim();
                 if (raw && typeof unwrapSentenceWrappedAnswer === 'function') {
                     raw = unwrapSentenceWrappedAnswer(raw, qData.qText);
                 }
                 if (raw) {
-                    ansText = raw;
+                    explicitRightText = raw;
+                }
+            }
+
+            if (explicitRightText) {
+                ansText = explicitRightText;
+            } else if (checkmarkedTexts.length > 0) {
+                const existingParts = ansText
+                    ? (typeof splitMultiBlankAnswersSafe === 'function' ? splitMultiBlankAnswersSafe(ansText) : ansText.split(/[\n,;]+/)).map(p => normalizeChoice(p)).filter(Boolean)
+                    : [];
+                const allCheckmarkedPresent = existingParts.length > checkmarkedTexts.length &&
+                    checkmarkedTexts.every(c => existingParts.includes(normalizeChoice(c)));
+                if (!allCheckmarkedPresent) {
+                    ansText = checkmarkedTexts.join(', ');
+                }
+            }
+
+            // If question scored full marks but ansText wasn't in cache, extract directly from live DOM!
+            if (!ansText && isFullMark) {
+                const textInputs = Array.from(que.querySelectorAll('input[type="text"], textarea, input.form-control')).map(i => (i.value || i.getAttribute('value') || '').trim()).filter(Boolean);
+                if (textInputs.length > 0) {
+                    ansText = textInputs.length === 1 ? textInputs[0] : textInputs.join(', ');
+                }
+                const checkedList = Array.from(que.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked, input[checked], [aria-checked="true"], .answer div.selected, .answer div.correct, .answer [class*="selected"], .answer [class*="checked"]'));
+                if (!ansText && checkedList.length > 0) {
+                    const resolved = checkedList.map(checked => {
+                        const row = checked.closest('.answer > div, .answer div.r0, .answer div.r1, .answer fieldset > div, .answer li, .answer tr') || checked.closest('div.r0, div.r1, li, tr');
+                        const lbl = (row && row.querySelector('[data-region="answer-label"], label')) || checked.closest('label') || row || checked.parentElement;
+                        return lbl ? cleanDOMToAI(lbl).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim() : '';
+                    }).filter(Boolean);
+                    if (resolved.length > 0) ansText = Array.from(new Set(resolved)).join(', ');
+                }
+                const selectValues = Array.from(que.querySelectorAll('select')).map(sel => {
+                    const opt = sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+                    return (opt && opt.value && !opt.text.toLowerCase().includes('choose')) ? opt.text.trim() : '';
+                }).filter(Boolean);
+                if (!ansText && selectValues.length > 0) {
+                    ansText = selectValues.length === 1 ? selectValues[0] : selectValues.join(', ');
+                }
+                const placedDrops = Array.from(que.querySelectorAll('.drop, .dropzone, span.droptarget')).map(dz => {
+                    const rawDrop = cleanDOMToAI(dz).trim();
+                    const blankColon = rawDrop.match(/^\[Blank\s*\d+:\s*([^\]]+)\]$/i);
+                    const cleaned = (blankColon ? blankColon[1] : rawDrop.replace(/^\[Blank\s*\d+\]$/i, '')).trim();
+                    return (cleaned && !/^\[Blank/i.test(cleaned)) ? cleaned : '';
+                }).filter(Boolean);
+                if (!ansText && placedDrops.length > 0) {
+                    ansText = placedDrops.length === 1 ? placedDrops[0] : placedDrops.join(', ');
                 }
             }
 
@@ -2673,7 +3113,9 @@
             // Detect any selected choice that was marked wrong (red cross or zero mark)
             const crossedTexts = [];
             choiceRows.forEach(row => {
-                const label = row.querySelector('label') || row;
+                if (row.matches && row.matches('.specificfeedback, .generalfeedback, .numpartscorrect, [class*="amaes-"]')) return;
+                if (row.querySelector('.drop, .dropzone, span.droptarget, input[type="text"], select') && !row.querySelector('input[type="radio"], input[type="checkbox"]')) return;
+                const label = row.querySelector('[data-region="answer-label"], label') || row;
                 let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
                 if (!text) return;
                 if (hasChoiceCross(row) || hasChoiceCross(label)) {
@@ -2685,7 +3127,8 @@
             if (isZeroMark) {
                 const checkedInputs = que.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked, input[checked], [aria-checked="true"], .answer div.selected, .answer label.selected');
                 checkedInputs.forEach(inp => {
-                    const label = inp.closest('label') || inp.closest('div.r0, div.r1, [class*="r"]') || inp.parentElement;
+                    const row = inp.closest('.answer > div, .answer div.r0, .answer div.r1, .answer fieldset > div, .answer li, .answer tr') || inp.closest('div.r0, div.r1, li, tr');
+                    const label = (row && row.querySelector('[data-region="answer-label"], label')) || inp.closest('label') || row || inp.parentElement;
                     let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
                     if (text && !crossedTexts.some(c => normalizeChoice(c) === normalizeChoice(text))) {
                         crossedTexts.push(text);
@@ -2886,11 +3329,14 @@
                     const formulationBox = que.querySelector('.formulation, .content');
                     if (formulationBox) {
                         outcomeBox = document.createElement('div');
-                        outcomeBox.className = 'outcome clearfix';
+                        outcomeBox.className = 'outcome clearfix amaes-review-outcome-box';
                         formulationBox.appendChild(outcomeBox);
                     }
                 }
                 if (outcomeBox) {
+                    if (outcomeBox.classList && !outcomeBox.classList.contains('amaes-review-outcome-box')) {
+                        outcomeBox.classList.add('amaes-review-outcome-box');
+                    }
                     let banner = outcomeBox.querySelector('.amaes-review-outcome-banner');
                     if (!banner) {
                         banner = document.createElement('div');
@@ -2962,11 +3408,14 @@
                     const formulationBox = que.querySelector('.formulation, .content');
                     if (formulationBox) {
                         outcomeBox = document.createElement('div');
-                        outcomeBox.className = 'outcome clearfix';
+                        outcomeBox.className = 'outcome clearfix amaes-review-outcome-box';
                         formulationBox.appendChild(outcomeBox);
                     }
                 }
                 if (outcomeBox) {
+                    if (outcomeBox.classList && !outcomeBox.classList.contains('amaes-review-outcome-box')) {
+                        outcomeBox.classList.add('amaes-review-outcome-box');
+                    }
                     let banner = outcomeBox.querySelector('.amaes-review-outcome-banner');
                     if (!banner) {
                         banner = document.createElement('div');
@@ -3014,7 +3463,7 @@
                 if (wrongList.length > 0) {
                     const choiceRows = que.querySelectorAll('.answer > div, .answer > tr, .answer li');
                     choiceRows.forEach(row => {
-                        const label = row.querySelector('label') || row;
+                        const label = row.querySelector('[data-region="answer-label"], label') || row;
                         const rowText = normalizeChoice(cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim());
                         const isThisWrong = wrongList.some(w => {
                             const wText = typeof w === 'string' ? normalizeChoice(w) : normalizeChoice(w.text || '');
@@ -3085,7 +3534,12 @@
         }).join('|');
         const markedChoices = Array.from(que.querySelectorAll('.answer [class*="correct" i], .answer [class*="incorrect" i], .answer .fa-check, .answer .fa-times'))
             .filter(el => !el.closest('[class*="amaes-"]') && !(el.className && typeof el.className === 'string' && el.className.includes('amaes-')))
-            .map(el => `${el.className || ''}:${normalizeText(el.innerText || '')}`)
+            .map(el => {
+                const clone = el.cloneNode(true);
+                clone.querySelectorAll('[class*="amaes-"]').forEach(inj => inj.remove());
+                const cleanCls = String(el.className || '').split(/\s+/).filter(c => c && !c.includes('amaes-')).join(' ');
+                return `${cleanCls}:${normalizeText(clone.innerText || clone.textContent || '')}`;
+            })
             .join('|');
         return `${qText}::${feedback}::${inputs}::${markedChoices}`;
     }
@@ -3122,10 +3576,19 @@
             return;
         }
 
+        // Compute question signature BEFORE harvesting/marking so unchanged DOM short-circuits immediately
+        const questionSignature = Array.from(document.querySelectorAll('.que'))
+            .map(getReviewQuestionStateSignature)
+            .filter(Boolean)
+            .join('|');
+        const processingKey = `${attemptId}:${questionSignature}`;
+        if (lastProcessedReviewAttempt === processingKey) return;
+
         const harvested = harvestReviewAnswers();
 
         // Non-Reviewable Assessment Guard: If feedback and marks are hidden, pause auto-harvesting
         if (harvested && harvested.unreviewable) {
+            lastProcessedReviewAttempt = processingKey;
             let banner = document.getElementById('amaes-unreviewable-page-banner');
             if (!banner) {
                 banner = document.createElement('div');
@@ -3146,20 +3609,9 @@
             return;
         }
 
-        // MutationObserver may see the review page before Moodle finishes
-        // inserting all questions. Include the question signature in the guard
-        // so a later multi-question DOM is harvested too.
-        const questionSignature = Array.from(document.querySelectorAll('.que'))
-            .map(getReviewQuestionStateSignature)
-            .filter(Boolean)
-            .join('|');
-        const processingKey = `${attemptId}:${questionSignature}`;
-
-        // Always inject visual markers for questions on review page
-        injectReviewQuestionMarkers(harvested);
-
         if (!harvested || !harvested.success ||
             (harvested.harvestedCount === 0 && (harvested.eliminatedCount || 0) === 0)) {
+            injectReviewQuestionMarkers(harvested);
             const retryKey = `amaes_review_retry_${attemptId}`;
             const retryCount = Number(sessionStorage.getItem(retryKey) || '0');
             if (retryCount < 5) {
@@ -3173,8 +3625,6 @@
             return;
         }
         sessionStorage.removeItem(`amaes_review_retry_${attemptId}`);
-
-        if (lastProcessedReviewAttempt === processingKey) return;
         lastProcessedReviewAttempt = processingKey;
 
         // Inject Reviewable Assessment Status Badge
@@ -3288,17 +3738,18 @@
         // Re-highlight choices so newly deduced or eliminated choices display updated badges
         highlightQuizAnswers(getCachedAnswers(harvested.subjectCode), false);
 
-        // Update markers with fresh cache state
+        // Single-pass marker injection with fresh cache state
         injectReviewQuestionMarkers(harvested);
 
-        const autoShareEnabled = localStorage.getItem('amaes_auto_community_share') !== 'false';
+        const autoShareEnabled = isAutoCommunityShareEnabled();
+        const canShareSubject = isValidCommunitySubjectCode(harvested.subjectCode);
         const hasNewDiscoveries = Boolean(cacheRes && (cacheRes.added > 0 || cacheRes.confirmed > 0 || cacheRes.eliminated > 0 || cacheRes.conflicts > 0));
 
         if (hasNewDiscoveries) {
             const newTotal = (cacheRes.added || 0) + (cacheRes.confirmed || 0);
-            if (autoShareEnabled) {
-                setLog(`<b>Quiz Review Checked:</b> Extracted <b>${harvested.harvestedCount}</b> verified answers (${newTotal} updated) & <b>${harvested.eliminatedCount || 0}</b> wrong choices for <b>${harvested.subjectCode}</b>. Sharing queued.`, "var(--accent-green)");
-                showToast(`Review Checked: ${newTotal > 0 ? `Collected ${newTotal} verified answer${newTotal > 1 ? 's' : ''}` : `${cacheRes.eliminated} wrong choice${cacheRes.eliminated > 1 ? 's' : ''} eliminated`}; sharing queued.`, 4000);
+            if (autoShareEnabled && canShareSubject) {
+                setLog(`<b>Quiz Review Checked:</b> Extracted <b>${harvested.harvestedCount}</b> verified answers (${newTotal} updated) & <b>${harvested.eliminatedCount || 0}</b> wrong choices for <b>${harvested.subjectCode}</b>. Sharing immediately.`, "var(--accent-green)");
+                showToast(`Review Checked: ${newTotal > 0 ? `Collected ${newTotal} verified answer${newTotal > 1 ? 's' : ''}` : `${cacheRes.eliminated} wrong choice${cacheRes.eliminated > 1 ? 's' : ''} eliminated`}; sharing now.`, 4000);
             } else {
                 setLog(`<b>Quiz Review Checked:</b> Extracted <b>${harvested.harvestedCount}</b> verified answers (${newTotal} updated) for <b>${harvested.subjectCode}</b> (Saved to Local DB, sharing is OFF).`, "var(--accent-blue)");
                 showToast(`Review Checked: ${newTotal > 0 ? `Collected ${newTotal} verified answer${newTotal > 1 ? 's' : ''}` : `${cacheRes.eliminated} wrong choice${cacheRes.eliminated > 1 ? 's' : ''} eliminated`} & saved locally!`, 4000);
@@ -3334,9 +3785,8 @@
             }, 1000);
         }
 
-        // 3. Auto-share review evidence. Persist deduplication keys only after relay acceptance,
-        // so a failed request can be retried on the next review visit.
-        if (autoShareEnabled && (harvested.harvestedCount > 0 || (harvested.eliminatedCount || 0) > 0)) {
+        // 3. Auto-share review evidence immediately via durable outbox (no 1200ms timer delay).
+        if (autoShareEnabled && canShareSubject && (harvested.harvestedCount > 0 || (harvested.eliminatedCount || 0) > 0)) {
             let sharedKeys = [];
             try {
                 sharedKeys = JSON.parse(localStorage.getItem(shareKey) || sessionStorage.getItem(shareKey) || '[]');
@@ -3355,35 +3805,23 @@
             if (pendingQuestions.length > 0) {
                 const pendingKeys = pendingQuestions.map(getReviewShareKey);
                 pendingKeys.forEach(key => pendingReviewShares.add(key));
-                setTimeout(async () => {
-                    try {
-                        const result = await dispatchCommunityContribution(harvested.subjectCode, pendingQuestions, {
-                            source: 'review_screen',
-                            evidenceType: 'moodle_review',
-                            contributionId: `review-${processingKey}`
-                        });
-                        if (!result || !result.success || !String(result.mode).startsWith('relay')) {
-                            throw new Error('The relay did not confirm receipt.');
-                        }
-                        let acceptedKeys = [];
-                        try {
-                            acceptedKeys = JSON.parse(localStorage.getItem(shareKey) || sessionStorage.getItem(shareKey) || '[]');
-                            if (!Array.isArray(acceptedKeys)) acceptedKeys = [];
-                        } catch (e) {
-                            acceptedKeys = [];
-                        }
-                        const acceptedSet = new Set(acceptedKeys);
-                        pendingKeys.forEach(key => acceptedSet.add(key));
-                        const serializedKeys = JSON.stringify(Array.from(acceptedSet));
-                        localStorage.setItem(shareKey, serializedKeys);
-                        sessionStorage.setItem(shareKey, serializedKeys);
-                    } catch (err) {
-                        logDebug(`Review community share failed; it can be retried on the next review visit: ${err.message}`);
-                        setLog(`Review evidence was saved locally but not confirmed by the community relay: ${err.message}`, "var(--accent-amber)");
-                    } finally {
-                        pendingKeys.forEach(key => pendingReviewShares.delete(key));
+                const compactCid = buildCompactContributionId(`review-${attemptId}`, processingKey);
+                submitCommunityContributionNow(harvested.subjectCode, pendingQuestions, {
+                    source: 'review_screen',
+                    evidenceType: 'moodle_review',
+                    contributionId: compactCid,
+                    shareKey,
+                    shareKeys: pendingKeys
+                }).then((result) => {
+                    if (!result || (!result.success && !result.inFlight && !result.skipped)) {
+                        throw new Error('The relay did not confirm receipt.');
                     }
-                }, 1200);
+                }).catch((err) => {
+                    logDebug(`Review community share failed; queued in outbox for retry: ${err.message}`);
+                    setLog(`Review evidence was saved locally and queued in outbox for relay confirmation: ${err.message}`, "var(--accent-amber)");
+                }).finally(() => {
+                    pendingKeys.forEach(key => pendingReviewShares.delete(key));
+                });
             }
         }
     }

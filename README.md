@@ -18,14 +18,22 @@
 </p>
 
 <p align="center">
-  <a href="https://study-tool-amaes.pages.dev/"><strong>Open Official Web Installer &amp; Status Portal: https://study-tool-amaes.pages.dev</strong></a>
+  <a href="https://study-tool-amaes.pages.dev/"><strong>Open Official Web Installer &amp; Status Portal: https://study-tool-amaes.pages.dev</strong></a> ·
+  <a href="https://study-tool-amaes.pages.dev/dashboard"><strong>Answer Lookup Dashboard</strong></a>
 </p>
 
-> [!WARNING]
-> **Migration Notice — Old Userscript &amp; Legacy Mirrors Are Discontinued:** The legacy Violentmonkey/Tampermonkey userscript (`Acads-Tools/amaes-toolkit`), Greasy Fork listing, `acads-tools.github.io`, and `amaestoolkit.pages.dev` are **stale, dead, and no longer maintained**. Always use **[https://study-tool-amaes.pages.dev/](https://study-tool-amaes.pages.dev/)** and **[Study-Tool/amaes](https://github.com/Study-Tool/amaes)** for the active extension and updated answer archive.
+**AMAES Toolkit** (also known as **AMAES Moodle Toolkit** and **AMAOEd Toolkit**) is the actively maintained, free ($0), source-available Manifest V3 browser extension for AMA Online Education Moodle portals (`semestral.amaes.com` and `semestralexam.amaes.com`). Its canonical home is **[https://study-tool-amaes.pages.dev/](https://study-tool-amaes.pages.dev/)**, with live subject search on the **[Answer Lookup Dashboard](https://study-tool-amaes.pages.dev/dashboard)** and source code hosted at **[https://github.com/Study-Tool/amaes](https://github.com/Study-Tool/amaes)**.
 
-> [!IMPORTANT]
-> **Compatibility Notice:** AMAES Toolkit is now a standalone **Manifest V3 (MV3) Browser Extension** for **Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (v109+)**. No userscript manager (Violentmonkey or Tampermonkey) is required. Version **0.1.9** is the active release; install or update anytime from **[https://study-tool-amaes.pages.dev/](https://study-tool-amaes.pages.dev/)** or **[Study-Tool/amaes Releases](https://github.com/Study-Tool/amaes/releases)**. Dynamic version checks and announcements are fetched via the Cloudflare relay (`/v1/config`).
+<a id="migration--version-status"></a>
+
+## Migration &amp; Version Status
+
+AMAES Toolkit moved from a legacy userscript to a standalone **Manifest V3 (MV3) browser extension** (`v0.1.9`, no Violentmonkey or Tampermonkey required). Dynamic version checks and announcements are fetched via the Cloudflare relay (`/v1/config`).
+
+| Distribution | Status | Supported Platforms &amp; Sources | Canonical Links |
+| :--- | :--- | :--- | :--- |
+| **Official MV3 Browser Extension** | **Active (`v0.1.9`)** | Standalone MV3 extension for **Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (v109+)**; syncs **54 courses** and **13,309 total question entries (11,435 verified)** | [Official Installer](https://study-tool-amaes.pages.dev/) · [Answer Lookup Dashboard](https://study-tool-amaes.pages.dev/dashboard) · [Study-Tool/amaes](https://github.com/Study-Tool/amaes) · [Study-Tool/database](https://github.com/Study-Tool/database) |
+| **Legacy Userscript** | **Retired / Unmaintained** | Deprecated Violentmonkey / Tampermonkey userscript and stale mirrors (`Acads-Tools/amaes-toolkit`, Greasy Fork listing, `acads-tools.github.io`, `amaestoolkit.pages.dev`) | Do not use for updates; migrate to [study-tool-amaes.pages.dev](https://study-tool-amaes.pages.dev/) |
 
 ---
 
@@ -38,6 +46,7 @@
 ---
 
 ## Table of Contents
+* [Migration &amp; Version Status](#migration--version-status)
 * [Prerequisites &amp; Supported Environment](#prerequisites--supported-environment)
 * [Key Features](#features)
 * [Usage &amp; Features Deep-Dive](#usage--features-deep-dive)
@@ -116,7 +125,7 @@ Before installing, ensure your environment meets the following specifications:
 * **Fast Account Switcher &amp; Encrypted Setup Transfer:** Optionally save Moodle profiles locally for quick switching, or transfer selected settings, profiles, and AI keys between browsers using a one-time browser-encrypted transfer code.
 
 ### 6. Privacy-Safe Community Synchronization
-* **Automatic Course Bank Loading:** Fetches verified questions for your active subject from [`Study-Tool/database`](https://github.com/Study-Tool/database) upon opening Moodle.
+* **Automatic Course Bank Loading:** Fetches verified questions across **54 archived courses** (**13,309 total question entries**, including **11,435 verified**) from [`Study-Tool/database`](https://github.com/Study-Tool/database) upon opening Moodle, or browse subjects anytime on the **[Answer Lookup Dashboard](https://study-tool-amaes.pages.dev/dashboard)**.
 * **Consensus-Driven Question Sharing:** Confirmed review answers and 100%-score attempts are pooled anonymously via the Cloudflare relay and synced daily to the public archive.
 * **Privacy by Default:** Student names, student IDs, email addresses, grades, and Moodle session tokens are never collected for telemetry, community answers, or study services.
 
@@ -315,6 +324,12 @@ Privacy is the foundational design requirement of AMAES Toolkit:
 ## Frequently Asked Questions
 
 <details>
+<summary><b>Is AMAES Toolkit discontinued?</b></summary>
+<br>
+<b>No.</b> AMAES Toolkit (also known as AMAES Moodle Toolkit and AMAOEd Toolkit) is actively maintained at <b>v0.1.9</b> as a free ($0), source-available Manifest V3 browser extension for Chrome, Edge, Brave, Opera, and Firefox. Only the legacy Violentmonkey/Tampermonkey userscript (<code>Acads-Tools/amaes-toolkit</code>, Greasy Fork, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code>) was retired. Always install from <a href="https://study-tool-amaes.pages.dev/">study-tool-amaes.pages.dev</a>, browse questions on the <a href="https://study-tool-amaes.pages.dev/dashboard">Answer Lookup Dashboard</a>, and follow source updates at <a href="https://github.com/Study-Tool/amaes">Study-Tool/amaes</a>.
+</details>
+
+<details>
 <summary><b>Are acads-tools.github.io, amaestoolkit.pages.dev, or the Greasy Fork userscript still active?</b></summary>
 <br>
 <b>No.</b> The legacy Violentmonkey/Tampermonkey userscript, Greasy Fork entry, <code>Acads-Tools/amaes-toolkit</code>, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> are discontinued, stale, and no longer maintained. Use <a href="https://study-tool-amaes.pages.dev/">study-tool-amaes.pages.dev</a> and <a href="https://github.com/Study-Tool/amaes">Study-Tool/amaes</a> for the current MV3 browser extension.
@@ -378,4 +393,4 @@ Licensed under **[PolyForm Noncommercial License 1.0.0](LICENSE)** (`Required No
 
 ---
 
-**Links:** [GitHub Repository](https://github.com/Study-Tool/amaes) • [Install &amp; Status Portal](https://study-tool-amaes.pages.dev/) • [Question Database](https://github.com/Study-Tool/database) • [Releases](https://github.com/Study-Tool/amaes/releases) • [Terms of Use](docs/TERMS.md) • [PolyForm Noncommercial 1.0.0](LICENSE) • [Report a Bug / Request Feature](https://github.com/Study-Tool/amaes/issues)
+**Links:** [GitHub Repository](https://github.com/Study-Tool/amaes) • [Install &amp; Status Portal](https://study-tool-amaes.pages.dev/) • [Answer Lookup Dashboard](https://study-tool-amaes.pages.dev/dashboard) • [Question Database](https://github.com/Study-Tool/database) • [Releases](https://github.com/Study-Tool/amaes/releases) • [Terms of Use](docs/TERMS.md) • [PolyForm Noncommercial 1.0.0](LICENSE) • [Report a Bug / Request Feature](https://github.com/Study-Tool/amaes/issues)

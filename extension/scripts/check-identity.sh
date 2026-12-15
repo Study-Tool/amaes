@@ -10,6 +10,7 @@ ALL_CANDIDATES=(
   "$ROOT_DIR/extension/utils"
   "$ROOT_DIR/extension/wxt.config.ts"
   "$ROOT_DIR/portal/index.html"
+  "$ROOT_DIR/portal/install.html"
   "$ROOT_DIR/portal/site.js"
   "$ROOT_DIR/portal/site.css"
   "$ROOT_DIR/portal/dashboard.html"

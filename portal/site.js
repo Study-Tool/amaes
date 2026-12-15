@@ -2,7 +2,47 @@
   'use strict';
 
   const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
+  const DB_README_RAW_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/README.md';
   let latestVersion = '0.1.9';
+
+  // Theme toggle (default: dark, toggleable to light)
+  const THEME_STORAGE_KEY = 'amaes_portal_theme';
+  function applyPortalTheme(theme) {
+    const resolved = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', resolved);
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+      btn.textContent = resolved === 'light' ? 'Dark Mode' : 'Light Mode';
+      btn.setAttribute('aria-pressed', resolved === 'light' ? 'true' : 'false');
+    });
+  }
+
+  let savedTheme = 'dark';
+  try {
+    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+  } catch (_) {}
+  applyPortalTheme(savedTheme);
+
+  document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch (_) {}
+      applyPortalTheme(next);
+    });
+  });
+
+  // Keep internal navigation clickable when previewing portal HTML locally via file://
+  if (window.location.protocol === 'file:') {
+    document.querySelectorAll('a[href]').forEach(function (anchor) {
+      const rawHref = anchor.getAttribute('href');
+      if (rawHref === '/') anchor.setAttribute('href', 'index.html');
+      else if (rawHref === '/install') anchor.setAttribute('href', 'install.html');
+      else if (rawHref === '/courses' || rawHref === '/courses/') anchor.setAttribute('href', 'courses/index.html');
+      else if (rawHref === '/dashboard') anchor.setAttribute('href', 'dashboard.html');
+      else if (rawHref && rawHref.startsWith('/#')) anchor.setAttribute('href', `index.html${rawHref.slice(1)}`);
+    });
+  }
 
   function getDownloadMeta(browser, version) {
     const cleanVer = String(version || '0.1.0').replace(/^v/i, '');
@@ -34,7 +74,7 @@
         filename,
         label: `Download AMAES Toolkit v${cleanVer} for Firefox`,
         extPage: 'about:debugging#/runtime/this-firefox',
-        steps: '<strong>Firefox:</strong> Click <strong>Copy Extensions URL</strong> above, paste it into your address bar, click <strong>Load Temporary Add-on...</strong>, and pick <code>manifest.json</code> inside the extracted folder (or load the <code>.zip</code> directly).'
+        steps: '<strong>Firefox:</strong> Click <strong>Copy Extensions URL</strong> above, paste it into your address bar, click <strong>Load Temporary Add-on...</strong>, and pick <code>manifest.json</code> inside the extracted folder. <em>Note: temporary Firefox add-ons unload when Firefox closes; Chrome, Edge, and Brave keep the unpacked extension across restarts.</em>'
       };
     }
     return {
@@ -144,7 +184,7 @@
     if (browserStep) browserStep.classList.add('completed');
     if (installStep) installStep.classList.add('completed');
     if (checkResult) {
-      checkResult.style.color = '#86efac';
+      checkResult.style.color = 'var(--status-ok)';
       checkResult.textContent = `AMAES Toolkit v${detectedVersion} detected!`;
     }
     renderVersionStatus();
@@ -259,7 +299,7 @@
       if (!detectFromPageMarker()) {
         setTimeout(function () {
           if (!detectFromPageMarker() && checkResult) {
-            checkResult.style.color = '#fbbf24';
+            checkResult.style.color = 'var(--status-warn)';
             checkResult.textContent = 'AMAES Toolkit not detected yet — load the unpacked folder and refresh this page.';
           }
         }, 200);
@@ -283,7 +323,7 @@
       if (heroVersionBadge) heroVersionBadge.textContent = `v${latestVersion}`;
       if (relayHealthBadge) {
         relayHealthBadge.textContent = 'Online';
-        relayHealthBadge.style.color = '#86efac';
+        relayHealthBadge.style.color = 'var(--status-ok)';
       }
       if (heroAnnouncement && cfg.announcement) {
         heroAnnouncement.textContent = cfg.announcement;
@@ -309,9 +349,51 @@
       if (releaseVersionEl) releaseVersionEl.textContent = 'v0.1.0';
       if (relayHealthBadge) {
         relayHealthBadge.textContent = 'Offline';
-        relayHealthBadge.style.color = '#fbbf24';
+        relayHealthBadge.style.color = 'var(--status-warn)';
       }
     });
+
+  // Fetch live course & verified answer counts from Study-Tool/database README
+  const liveCourseEls = document.querySelectorAll('[data-live-courses]');
+  const liveVerifiedEls = document.querySelectorAll('[data-live-verified]');
+  if (liveCourseEls.length > 0 || liveVerifiedEls.length > 0) {
+    fetch(DB_README_RAW_URL, { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('Database README unavailable');
+        return res.text();
+      })
+      .then(function (markdown) {
+        const rowRegex = /^\|\s*`([A-Z0-9_-]+)`\s*\|[^|]+\|\s*\*\*([0-9,]+)\*\*\s*\|/gm;
+        const seenCourses = new Set();
+        let verifiedTotal = 0;
+        let match;
+        while ((match = rowRegex.exec(markdown)) !== null) {
+          const code = match[1];
+          const count = parseInt(String(match[2]).replace(/,/g, ''), 10);
+          if (!seenCourses.has(code)) {
+            seenCourses.add(code);
+            if (Number.isFinite(count) && count >= 0) {
+              verifiedTotal += count;
+            }
+          }
+        }
+        if (seenCourses.size > 0) {
+          const formattedCourses = seenCourses.size.toLocaleString();
+          liveCourseEls.forEach(function (el) {
+            el.textContent = formattedCourses;
+          });
+        }
+        if (verifiedTotal > 0) {
+          const formattedVerified = verifiedTotal.toLocaleString();
+          liveVerifiedEls.forEach(function (el) {
+            el.textContent = formattedVerified;
+          });
+        }
+      })
+      .catch(function () {
+        // Keep static fallback counts rendered in HTML
+      });
+  }
 
   // Smooth scroll without leaving hash clutter
   document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {

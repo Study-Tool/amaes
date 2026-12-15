@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AMAOEd &amp; AMAES Moodle Courses — Verified Answer Directory | AMAES Toolkit</title>
+  <meta name="description" content="Browse 54 AMAOEd and AMAES Moodle courses with 11,431 verified answers (12,951 total entries). Free, searchable study directory powered by AMAES Toolkit.">
+  <meta name="keywords" content="AMAOEd courses, AMAES Moodle answers, IT6205A, CS6204, ITE6200, GE6101, AMAES answer bank, AMAES Toolkit">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://study-tool-amaes.pages.dev/courses/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AMAES Toolkit">
+  <meta property="og:url" content="https://study-tool-amaes.pages.dev/courses/">
+  <meta property="og:title" content="AMAOEd &amp; AMAES Moodle Courses — Verified Answer Directory | AMAES Toolkit">
+  <meta property="og:description" content="Browse 54 AMAOEd and AMAES Moodle courses with 11,431 verified answers (12,951 total entries). Free, searchable study directory powered by AMAES Toolkit.">
+  <meta property="og:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="AMAOEd &amp; AMAES Moodle Courses — Verified Answer Directory | AMAES Toolkit">
+  <meta name="twitter:description" content="Browse 54 AMAOEd and AMAES Moodle courses with 11,431 verified answers (12,951 total entries). Free, searchable study directory powered by AMAES Toolkit.">
+  <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
+  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
+  <link rel="stylesheet" href="../site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "AMAES Toolkit",
+          "item": "https://study-tool-amaes.pages.dev/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Courses",
+          "item": "https://study-tool-amaes.pages.dev/courses/"
+        }
+      ]
+    },
+    {
+      "@type": "CollectionPage",
+      "url": "https://study-tool-amaes.pages.dev/courses/",
+      "name": "AMAOEd & AMAES Moodle Courses — Verified Answer Directory | AMAES Toolkit",
+      "description": "Browse 54 AMAOEd and AMAES Moodle courses with 11,431 verified answers (12,951 total entries). Free, searchable study directory powered by AMAES Toolkit.",
+      "isPartOf": {
+        "@id": "https://study-tool-amaes.pages.dev/#website"
+      }
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" data-local-href="../index.html"><img src="../assets/amaes-toolkit-logo.png" alt="" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <nav class="top-links" aria-label="Site links">
+      <a class="github-link" href="/" data-local-href="../index.html">Home</a>
+      <a class="github-link nav-cta" href="/install" data-local-href="../install.html">Install</a>
+      <a class="github-link active" href="/courses/" data-local-href="index.html" aria-current="page">Courses</a>
+      <a class="github-link" href="/#terms" data-local-href="../index.html#terms">Disclaimer</a>
+      <a class="github-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Database</a>
+      <button class="theme-toggle-btn" type="button" data-theme-toggle>Light Mode</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="courses-hero">
+      <div class="eyebrow">Free Study Directory · 54 Courses · 11,431 Verified Answers</div>
+      <h1>Browse AMAOEd &amp; AMAES Courses</h1>
+      <p>Search by subject code or course name and click any card to view and search answers—no login or install required. Want automatic highlighting inside Moodle? <a class="inline-text-link" href="/install" data-local-href="../install.html">Install the browser extension</a>.</p>
+
+      <aside class="always-disclaimer" aria-label="Important Disclaimer">
+        <div class="always-disclaimer-head">
+          <span class="disclaimer-pill">IMPORTANT DISCLAIMER</span>
+          <a href="/#terms" data-local-href="../index.html#terms">Full Terms</a>
+        </div>
+        <p>
+          <strong>Unofficial, independent study archive.</strong> Not affiliated with, endorsed by, or operated by AMA Education System (AMAES), ACLC, or Moodle. Use strictly where permitted by your institution.
+        </p>
+      </aside>
+
+      <div class="big-search-wrap">
+        <input id="dirSearchInput" type="search" placeholder="Search courses by code or title (e.g. IT6205A, Information Assurance, CS6204, Calculus)..." autocomplete="off" aria-label="Search courses">
+        <button id="dirClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
+      </div>
+
+      <div class="dept-tabs" id="dirDeptTabs" role="tablist" aria-label="Filter courses by department">
+        <button type="button" class="dept-tab active" data-dept="all">All (54)</button>
+        <button type="button" class="dept-tab" data-dept="it">IT / ITE</button>
+        <button type="button" class="dept-tab" data-dept="cs">CS / COMP</button>
+        <button type="button" class="dept-tab" data-dept="ge">General Ed</button>
+        <button type="button" class="dept-tab" data-dept="math">Math &amp; Science</button>
+        <button type="button" class="dept-tab" data-dept="other">PE / NSTP / Other</button>
+      </div>
+    </section>
+
+    <section class="course-card-grid" id="courseCardGrid" aria-label="Course directory">
+      <a class="course-card" href="/courses/other/bamm6301" data-local-href="other/bamm6301.html" data-dept="other" data-search="bamm6301 bamm6301 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">BAMM6301</span>
+        <span class="course-count-pill">59 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/comp6103" data-local-href="cs/comp6103.html" data-dept="cs" data-search="comp6103 comp6103 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">COMP6103</span>
+        <span class="course-count-pill">535 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/cs6200" data-local-href="cs/cs6200.html" data-dept="cs" data-search="cs6200 cs6200 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6200</span>
+        <span class="course-count-pill">17 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/cs6201" data-local-href="cs/cs6201.html" data-dept="cs" data-search="cs6201 cs6201 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6201</span>
+        <span class="course-count-pill">98 study guide</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/cs6203" data-local-href="cs/cs6203.html" data-dept="cs" data-search="cs6203 cs6203 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6203</span>
+        <span class="course-count-pill">215 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/computer-architecture-and-organization-cs6204" data-local-href="cs/computer-architecture-and-organization-cs6204.html" data-dept="cs" data-search="cs6204 computer architecture and organization cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6204</span>
+        <span class="course-count-pill">184 verified</span>
+      </div>
+      <p class="course-card-title">Computer Architecture and Organization</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/automata-theory-and-formal-languages-cs6205" data-local-href="cs/automata-theory-and-formal-languages-cs6205.html" data-dept="cs" data-search="cs6205 automata theory and formal languages cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6205</span>
+        <span class="course-count-pill">322 verified</span>
+      </div>
+      <p class="course-card-title">Automata Theory and Formal Languages</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/principles-of-operating-systems-cs6206" data-local-href="cs/principles-of-operating-systems-cs6206.html" data-dept="cs" data-search="cs6206 principles of operating systems cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6206</span>
+        <span class="course-count-pill">189 verified</span>
+      </div>
+      <p class="course-card-title">Principles of Operating Systems</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/cs6207" data-local-href="cs/cs6207.html" data-dept="cs" data-search="cs6207 cs6207 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6207</span>
+        <span class="course-count-pill">56 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/software-engineering-1-cs6209" data-local-href="cs/software-engineering-1-cs6209.html" data-dept="cs" data-search="cs6209 software engineering 1 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6209</span>
+        <span class="course-count-pill">220 verified</span>
+      </div>
+      <p class="course-card-title">Software Engineering 1</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/logic-design-and-digital-computer-circuits-cs6301" data-local-href="cs/logic-design-and-digital-computer-circuits-cs6301.html" data-dept="cs" data-search="cs6301 logic design and digital computer circuits cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6301</span>
+        <span class="course-count-pill">374 verified</span>
+      </div>
+      <p class="course-card-title">Logic Design and Digital Computer Circuits</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/cs6303" data-local-href="cs/cs6303.html" data-dept="cs" data-search="cs6303 cs6303 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6303</span>
+        <span class="course-count-pill">262 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/cs6304" data-local-href="cs/cs6304.html" data-dept="cs" data-search="cs6304 cs6304 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6304</span>
+        <span class="course-count-pill">145 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/cs6305" data-local-href="cs/cs6305.html" data-dept="cs" data-search="cs6305 cs6305 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6305</span>
+        <span class="course-count-pill">94 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/cs6398" data-local-href="cs/cs6398.html" data-dept="cs" data-search="cs6398 cs6398 cs / comp">
+      <div class="course-card-top">
+        <span class="course-code-tag">CS6398</span>
+        <span class="course-count-pill">285 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/euthenics-1-ethns6101" data-local-href="ge/euthenics-1-ethns6101.html" data-dept="ge" data-search="ethns6101 euthenics 1 general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">ETHNS6101</span>
+        <span class="course-count-pill">47 verified</span>
+      </div>
+      <p class="course-card-title">Euthenics 1</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/fili6201" data-local-href="ge/fili6201.html" data-dept="ge" data-search="fili6201 fili6201 general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">FILI6201</span>
+        <span class="course-count-pill">149 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/fili6301" data-local-href="ge/fili6301.html" data-dept="ge" data-search="fili6301 fili6301 general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">FILI6301</span>
+        <span class="course-count-pill">211 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/readings-in-philippine-history-ge6101" data-local-href="ge/readings-in-philippine-history-ge6101.html" data-dept="ge" data-search="ge6101 readings in philippine history general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">GE6101</span>
+        <span class="course-count-pill">109 verified</span>
+      </div>
+      <p class="course-card-title">Readings in Philippine History</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/mathematics-in-the-modern-world-ge6103" data-local-href="ge/mathematics-in-the-modern-world-ge6103.html" data-dept="ge" data-search="ge6103 mathematics in the modern world general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">GE6103</span>
+        <span class="course-count-pill">137 verified</span>
+      </div>
+      <p class="course-card-title">Mathematics in the Modern World</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/science-technology-and-society-ge6106" data-local-href="ge/science-technology-and-society-ge6106.html" data-dept="ge" data-search="ge6106 science, technology and society general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">GE6106</span>
+        <span class="course-count-pill">95 verified</span>
+      </div>
+      <p class="course-card-title">Science, Technology and Society</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/art-appreciation-ge6115" data-local-href="ge/art-appreciation-ge6115.html" data-dept="ge" data-search="ge6115 art appreciation general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">GE6115</span>
+        <span class="course-count-pill">154 verified</span>
+      </div>
+      <p class="course-card-title">Art Appreciation</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/ge6116" data-local-href="ge/ge6116.html" data-dept="ge" data-search="ge6116 ge6116 general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">GE6116</span>
+        <span class="course-count-pill">202 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/ge/gender-and-society-ge6301" data-local-href="ge/gender-and-society-ge6301.html" data-dept="ge" data-search="ge6301 gender and society general ed">
+      <div class="course-card-top">
+        <span class="course-code-tag">GE6301</span>
+        <span class="course-count-pill">18 verified</span>
+      </div>
+      <p class="course-card-title">Gender and Society</p>
+      <div class="course-card-foot">General Ed · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/hms6301" data-local-href="other/hms6301.html" data-dept="other" data-search="hms6301 hms6301 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">HMS6301</span>
+        <span class="course-count-pill">10 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/it5262" data-local-href="it/it5262.html" data-dept="it" data-search="it5262 it5262 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT5262</span>
+        <span class="course-count-pill">399 study guide</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/it6200" data-local-href="it/it6200.html" data-dept="it" data-search="it6200 it6200 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6200</span>
+        <span class="course-count-pill">444 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/data-structures-and-algorithm-analysis-it6201b" data-local-href="it/data-structures-and-algorithm-analysis-it6201b.html" data-dept="it" data-search="it6201b data structures and algorithm analysis it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6201B</span>
+        <span class="course-count-pill">533 verified</span>
+      </div>
+      <p class="course-card-title">Data Structures and Algorithm Analysis</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/data-structures-and-algorithms-it6202" data-local-href="it/data-structures-and-algorithms-it6202.html" data-dept="it" data-search="it6202 data structures and algorithms it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6202</span>
+        <span class="course-count-pill">295 verified</span>
+      </div>
+      <p class="course-card-title">Data Structures and Algorithms</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/information-assurance-and-security-1-it6205a" data-local-href="it/information-assurance-and-security-1-it6205a.html" data-dept="it" data-search="it6205a information assurance and security 1 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6205A</span>
+        <span class="course-count-pill">430 verified</span>
+      </div>
+      <p class="course-card-title">Information Assurance and Security 1</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/information-assurance-and-security-2-it6206" data-local-href="it/information-assurance-and-security-2-it6206.html" data-dept="it" data-search="it6206 information assurance and security 2 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6206</span>
+        <span class="course-count-pill">135 verified</span>
+      </div>
+      <p class="course-card-title">Information Assurance and Security 2</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/system-integration-and-architecture-1-it6208" data-local-href="it/system-integration-and-architecture-1-it6208.html" data-dept="it" data-search="it6208 system integration and architecture 1 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6208</span>
+        <span class="course-count-pill">159 verified</span>
+      </div>
+      <p class="course-card-title">System Integration and Architecture 1</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/introduction-to-multimedia-it6209" data-local-href="it/introduction-to-multimedia-it6209.html" data-dept="it" data-search="it6209 introduction to multimedia it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6209</span>
+        <span class="course-count-pill">551 verified</span>
+      </div>
+      <p class="course-card-title">Introduction to Multimedia</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/data-communications-and-networking-3-it6224b" data-local-href="it/data-communications-and-networking-3-it6224b.html" data-dept="it" data-search="it6224b data communications and networking 3 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6224B</span>
+        <span class="course-count-pill">552 verified</span>
+      </div>
+      <p class="course-card-title">Data Communications and Networking 3</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/network-security-it6310" data-local-href="it/network-security-it6310.html" data-dept="it" data-search="it6310 network security it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6310</span>
+        <span class="course-count-pill">216 verified</span>
+      </div>
+      <p class="course-card-title">Network Security</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/it6314" data-local-href="it/it6314.html" data-dept="it" data-search="it6314 it6314 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6314</span>
+        <span class="course-count-pill">210 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/mobile-application-development-it6322a" data-local-href="it/mobile-application-development-it6322a.html" data-dept="it" data-search="it6322a mobile application development it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6322A</span>
+        <span class="course-count-pill">100 verified</span>
+      </div>
+      <p class="course-card-title">Mobile Application Development</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/human-computer-interaction-it6323a" data-local-href="it/human-computer-interaction-it6323a.html" data-dept="it" data-search="it6323a human computer interaction it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6323A</span>
+        <span class="course-count-pill">101 verified</span>
+      </div>
+      <p class="course-card-title">Human Computer Interaction</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/application-development-and-emerging-technology-ite6200" data-local-href="it/application-development-and-emerging-technology-ite6200.html" data-dept="it" data-search="ite6200 application development and emerging technology it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">ITE6200</span>
+        <span class="course-count-pill">710 verified</span>
+      </div>
+      <p class="course-card-title">Application Development and Emerging Technology</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/data-structures-and-algorithm-analysis-ite6201" data-local-href="it/data-structures-and-algorithm-analysis-ite6201.html" data-dept="it" data-search="ite6201 data structures and algorithm analysis it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">ITE6201</span>
+        <span class="course-count-pill">417 verified</span>
+      </div>
+      <p class="course-card-title">Data Structures and Algorithm Analysis</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/ite6202" data-local-href="it/ite6202.html" data-dept="it" data-search="ite6202 ite6202 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">ITE6202</span>
+        <span class="course-count-pill">555 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/ite6208" data-local-href="it/ite6208.html" data-dept="it" data-search="ite6208 ite6208 it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">ITE6208</span>
+        <span class="course-count-pill">155 study guide</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/technopreneurship-ite6301" data-local-href="it/technopreneurship-ite6301.html" data-dept="it" data-search="ite6301 technopreneurship it / ite">
+      <div class="course-card-top">
+        <span class="course-code-tag">ITE6301</span>
+        <span class="course-count-pill">223 verified</span>
+      </div>
+      <p class="course-card-title">Technopreneurship</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/math/calculus-1-math6100" data-local-href="math/calculus-1-math6100.html" data-dept="math" data-search="math6100 calculus 1 math &amp; science">
+      <div class="course-card-top">
+        <span class="course-code-tag">MATH6100</span>
+        <span class="course-count-pill">57 verified</span>
+      </div>
+      <p class="course-card-title">Calculus 1</p>
+      <div class="course-card-foot">Math &amp; Science · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/math/math6200" data-local-href="math/math6200.html" data-dept="math" data-search="math6200 math6200 math &amp; science">
+      <div class="course-card-top">
+        <span class="course-code-tag">MATH6200</span>
+        <span class="course-count-pill">274 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">Math &amp; Science · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/mktg6256" data-local-href="other/mktg6256.html" data-dept="other" data-search="mktg6256 mktg6256 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">MKTG6256</span>
+        <span class="course-count-pill">49 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/math/nsci6100" data-local-href="math/nsci6100.html" data-dept="math" data-search="nsci6100 nsci6100 math &amp; science">
+      <div class="course-card-top">
+        <span class="course-code-tag">NSCI6100</span>
+        <span class="course-count-pill">206 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">Math &amp; Science · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/national-service-training-program-1-nstp6101" data-local-href="other/national-service-training-program-1-nstp6101.html" data-dept="other" data-search="nstp6101 national service training program 1 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">NSTP6101</span>
+        <span class="course-count-pill">129 verified</span>
+      </div>
+      <p class="course-card-title">National Service Training Program 1</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/national-service-training-program-2-nstp6102" data-local-href="other/national-service-training-program-2-nstp6102.html" data-dept="other" data-search="nstp6102 national service training program 2 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">NSTP6102</span>
+        <span class="course-count-pill">217 verified</span>
+      </div>
+      <p class="course-card-title">National Service Training Program 2</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/ofad6303a" data-local-href="other/ofad6303a.html" data-dept="other" data-search="ofad6303a ofad6303a pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">OFAD6303A</span>
+        <span class="course-count-pill">22 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/phyed6102" data-local-href="other/phyed6102.html" data-dept="other" data-search="phyed6102 phyed6102 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">PHYED6102</span>
+        <span class="course-count-pill">47 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/phyed6104" data-local-href="other/phyed6104.html" data-dept="other" data-search="phyed6104 phyed6104 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">PHYED6104</span>
+        <span class="course-count-pill">50 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/phyed6105" data-local-href="other/phyed6105.html" data-dept="other" data-search="phyed6105 phyed6105 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">PHYED6105</span>
+        <span class="course-count-pill">358 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/other/phyed6200" data-local-href="other/phyed6200.html" data-dept="other" data-search="phyed6200 phyed6200 pe / nstp / other">
+      <div class="course-card-top">
+        <span class="course-code-tag">PHYED6200</span>
+        <span class="course-count-pill">302 verified</span>
+      </div>
+      <p class="course-card-title">Verified Moodle Course Bank</p>
+      <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
+    </a>
+    </section>
+
+    <div id="dirEmptyState" class="empty-state" hidden>No courses matched your search. Try another subject code or switch department filter to All.</div>
+  </main>
+
+  <footer>
+    <span>AMAES Toolkit · PolyForm Noncommercial 1.0.0 · No personal tracking</span>
+    <span class="footer-links">· <a href="/" data-local-href="../index.html">Home</a> · <a href="/install" data-local-href="../install.html">Install</a> · <a href="/dashboard" data-local-href="../dashboard.html">Live Lookup &amp; Status</a> · <a href="/#terms" data-local-href="../index.html#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Database Repo</a></span>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      const THEME_KEY = 'amaes_portal_theme';
+      function applyTheme(theme) {
+        const resolved = theme === 'light' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', resolved);
+        document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+          btn.textContent = resolved === 'light' ? 'Dark Mode' : 'Light Mode';
+          btn.setAttribute('aria-pressed', resolved === 'light' ? 'true' : 'false');
+        });
+      }
+      let saved = 'dark';
+      try { saved = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (_) {}
+      applyTheme(saved);
+      document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+          try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+          applyTheme(next);
+        });
+      });
+
+      if (window.location.protocol === 'file:') {
+        document.querySelectorAll('a[data-local-href]').forEach(function (a) {
+          a.setAttribute('href', a.getAttribute('data-local-href'));
+        });
+      }
+
+      const searchInput = document.getElementById('dirSearchInput');
+      const clearBtn = document.getElementById('dirClearBtn');
+      const emptyEl = document.getElementById('dirEmptyState');
+      const cards = Array.from(document.querySelectorAll('#courseCardGrid .course-card'));
+      let activeDept = 'all';
+
+      function filterCourses() {
+        const q = searchInput.value.trim().toLowerCase();
+        clearBtn.hidden = !q;
+        let shown = 0;
+        for (let i = 0; i < cards.length; i += 1) {
+          const card = cards[i];
+          const deptMatch = activeDept === 'all' || card.getAttribute('data-dept') === activeDept;
+          const textMatch = !q || (card.getAttribute('data-search') || '').indexOf(q) !== -1;
+          const visible = deptMatch && textMatch;
+          card.hidden = !visible;
+          if (visible) shown += 1;
+        }
+        emptyEl.hidden = shown > 0;
+      }
+
+      searchInput.addEventListener('input', filterCourses);
+      clearBtn.addEventListener('click', function () {
+        searchInput.value = '';
+        filterCourses();
+        searchInput.focus();
+      });
+
+      document.getElementById('dirDeptTabs').addEventListener('click', function (e) {
+        const tab = e.target.closest('.dept-tab');
+        if (!tab) return;
+        activeDept = tab.getAttribute('data-dept') || 'all';
+        document.querySelectorAll('#dirDeptTabs .dept-tab').forEach(function (t) {
+          t.classList.toggle('active', t === tab);
+        });
+        filterCourses();
+      });
+    }());
+  </script>
+</body>
+</html>

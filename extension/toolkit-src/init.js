@@ -8,7 +8,8 @@
             logDebug("User not logged in; skipping UI mounting.");
             return;
         }
-        if (!(await verifyClientCompatibility())) return;
+        if (typeof checkPreloadedClientCompatibility === 'function' && !checkPreloadedClientCompatibility()) return;
+        verifyClientCompatibility().catch(() => true);
 
         checkPendingUpdateInstallation();
         setupPendingUpdateFocusListener();
@@ -39,7 +40,13 @@
         }
 
         startCapabilityTips();
+        if (typeof bindRelayFlushLifecycle === 'function') {
+            bindRelayFlushLifecycle();
+        }
         setupQuizAutomation();
+        if (typeof flushRelayOutbox === 'function') {
+            flushRelayOutbox().catch(() => {});
+        }
         setupQuizKeyboardShortcuts();
 
         try {
@@ -121,11 +128,13 @@
             } catch (_) {}
         }
 
-        if (checkIsQuizViewPage() || checkIsQuizSummaryPage()) {
-            promoteAttemptEvidenceFromScore();
-            setTimeout(() => {
-                try { promoteAttemptEvidenceFromScore(); } catch (_) {}
-            }, 800);
+        if (checkIsQuizViewPage()) {
+            const promotedOk = promoteAttemptEvidenceFromScore();
+            if (!promotedOk) {
+                setTimeout(() => {
+                    try { promoteAttemptEvidenceFromScore(); } catch (_) {}
+                }, 800);
+            }
         }
 
         if (checkIsQuizViewPage()) {

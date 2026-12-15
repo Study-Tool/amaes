@@ -877,12 +877,12 @@
         if (!isTermsAcknowledged()) return;
         if (!checkIsQuizPage()) return;
 
+        if (typeof bindRelayFlushLifecycle === 'function') {
+            bindRelayFlushLifecycle();
+        }
         injectQuestionCopyButtons();
         injectQuestionTopToolbars();
         handleQuizReviewPageLoad();
-        if (checkIsReviewPage()) {
-            injectReviewQuestionMarkers();
-        }
 
         if (checkIsQuizAttemptPage()) {
             isWaitingForUserAnswer = false;
@@ -958,9 +958,6 @@
                 injectQuestionCopyButtons();
                 injectQuestionTopToolbars();
                 handleQuizReviewPageLoad();
-                if (checkIsReviewPage()) {
-                    injectReviewQuestionMarkers();
-                }
                 if (checkIsQuizAttemptPage()) {
                     setupQuizAnswerListeners();
                 }
@@ -969,6 +966,18 @@
 
         const target = document.querySelector('#region-main, .course-content, body');
         if (target) {
+            if (typeof activeQuizAutomationObserver !== 'undefined' && activeQuizAutomationObserver) {
+                try { activeQuizAutomationObserver.disconnect(); } catch (_) {}
+            }
+            if (typeof window !== 'undefined' && window.__amaesQuizAutomationObserver) {
+                try { window.__amaesQuizAutomationObserver.disconnect(); } catch (_) {}
+            }
             observer.observe(target, { childList: true, subtree: true });
+            if (typeof activeQuizAutomationObserver !== 'undefined') {
+                activeQuizAutomationObserver = observer;
+            }
+            if (typeof window !== 'undefined') {
+                window.__amaesQuizAutomationObserver = observer;
+            }
         }
     }

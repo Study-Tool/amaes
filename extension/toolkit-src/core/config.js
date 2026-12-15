@@ -205,11 +205,37 @@
 
     function showCompatibilityBlock(reason, minimumVersion = null) {
         const required = minimumVersion || 'the latest supported version';
+        try {
+            shouldStop = true;
+            if (typeof autoQuizMode !== 'undefined') autoQuizMode = false;
+            if (typeof pageLoadSolverTimer !== 'undefined' && pageLoadSolverTimer) {
+                clearTimeout(pageLoadSolverTimer);
+                pageLoadSolverTimer = null;
+            }
+            if (typeof autoNextTimer !== 'undefined' && autoNextTimer) {
+                clearTimeout(autoNextTimer);
+                autoNextTimer = null;
+            }
+            if (typeof summaryAutoSubmitTimer !== 'undefined' && summaryAutoSubmitTimer) {
+                clearTimeout(summaryAutoSubmitTimer);
+                clearInterval(summaryAutoSubmitTimer);
+                summaryAutoSubmitTimer = null;
+            }
+            if (typeof activeQuizAutomationObserver !== 'undefined' && activeQuizAutomationObserver) {
+                activeQuizAutomationObserver.disconnect();
+                activeQuizAutomationObserver = null;
+            }
+            if (typeof window !== 'undefined' && window.__amaesQuizAutomationObserver) {
+                window.__amaesQuizAutomationObserver.disconnect();
+                window.__amaesQuizAutomationObserver = null;
+            }
+        } catch (_) {}
         document.getElementById('amaes-compat-banner')?.remove();
 
         // Close and remove any open toolkit panels, modals, quick info, settings, and HUDs
         const toolkitSelectors = [
             '#amaes-panel',
+            '#amaes-toolkit-panel',
             '#amaes-welcome-modal',
             '#amaes-gemini-modal',
             '#amaes-contribute-modal',
@@ -243,10 +269,43 @@
         }
     }
 
+    function checkPreloadedClientCompatibility() {
+        let cachedMin = null;
+        try {
+            cachedMin = localStorage.getItem('amaes_cached_min_version');
+            const clientCmp = compareVersions(CLIENT_VERSION, '1.0.0');
+            if (cachedMin && clientCmp !== null && clientCmp < 0 && /^v?[1-9]\d*\./i.test(cachedMin.trim())) {
+                localStorage.removeItem('amaes_cached_min_version');
+                cachedMin = null;
+            }
+        } catch (_) {}
+
+        let preloadedMin = null;
+        try {
+            const preloaded = (typeof globalThis !== 'undefined' && globalThis.__AMAES_REMOTE_CONFIG__)
+                ? globalThis.__AMAES_REMOTE_CONFIG__
+                : null;
+            if (preloaded && typeof preloaded === 'object') {
+                preloadedMin = preloaded.minVersion || preloaded.minimumVersion || null;
+            }
+        } catch (_) {}
+
+        const requiredMin = preloadedMin || cachedMin;
+        if (requiredMin) {
+            const comparison = compareVersions(CLIENT_VERSION, requiredMin);
+            if (comparison !== null && comparison < 0) {
+                showCompatibilityBlock('version', requiredMin);
+                return false;
+            }
+        }
+        return true;
+    }
+
     async function verifyClientCompatibility() {
         try {
             const cachedMin = localStorage.getItem('amaes_cached_min_version');
-            if (cachedMin && /^v?[1-9]\d*\./i.test(cachedMin.trim())) {
+            const clientCmp = compareVersions(CLIENT_VERSION, '1.0.0');
+            if (cachedMin && clientCmp !== null && clientCmp < 0 && /^v?[1-9]\d*\./i.test(cachedMin.trim())) {
                 localStorage.removeItem('amaes_cached_min_version');
             }
         } catch (_) {}
@@ -262,7 +321,7 @@
             });
             if (!response.ok) throw new Error(`Compatibility endpoint returned ${response.status}`);
             const policy = await response.json();
-            const minimum = policy.minimumVersion;
+            const minimum = policy.minimumVersion || policy.minVersion;
             if (minimum) {
                 try {
                     localStorage.setItem('amaes_cached_min_version', String(minimum).trim());
@@ -590,6 +649,7 @@
 
     let isRunning = false;
     let shouldStop = false;
+    let activeQuizAutomationObserver = null;
 
     // Bundled Extension Asset Loader (fallback to portal CDN)
     const TOOLKIT_LOGO_URL = (typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.getURL === 'function')
