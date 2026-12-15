@@ -12,8 +12,40 @@ const DATA_DIR = process.env.DATABASE_DATA_DIR
   : path.join(ROOT_DIR, 'database', 'data');
 const COURSES_DIR = path.join(PORTAL_DIR, 'courses');
 const SITEMAP_PATH = path.join(PORTAL_DIR, 'sitemap.xml');
+const REDIRECTS_PATH = path.join(PORTAL_DIR, '_redirects');
 const SITE_BASE = 'https://study-tool-amaes.pages.dev';
 const FALLBACK_DATE = '2026-12-15';
+
+// Official AMAOEd / AMAES subject titles used when a course JSON only stores the code.
+const COURSE_TITLE_MAP = {
+  BAMM6301: 'International Business and Trade',
+  COMP6103: 'Current Trends and Issues in Computing',
+  CS6200: 'Human-Computer Interaction',
+  CS6201: 'Discrete Structures 2',
+  CS6203: 'Object-Oriented Programming',
+  CS6207: 'Programming Languages',
+  CS6303: 'Load Testing',
+  CS6304: 'Modeling and Simulation',
+  CS6305: 'CS Practicum',
+  CS6398: 'CS Design Project 1',
+  FILI6201: 'Kritikal na Pagbasa, Pagsulat at Pagsasalita',
+  FILI6301: 'Pagsasaling Pampanitikan',
+  GE6116: 'Science, Technology and Society',
+  HMS6301: 'Hotel and Restaurant Business',
+  IT5262: 'Information Assurance and Security',
+  IT6200: 'Introduction to Human-Computer Interaction',
+  IT6314: 'Web Application Development 1',
+  ITE6202: 'Social and Professional Issues',
+  ITE6208: 'Systems Integration and Architecture',
+  MATH6200: 'Data Analysis',
+  MKTG6256: 'Pricing Strategy',
+  NSCI6100: 'Calculus-Based Physics 1',
+  OFAD6303A: 'Events Management',
+  PHYED6102: 'Rhythmic Activities',
+  PHYED6104: 'Team Sports',
+  PHYED6105: 'Physical Fitness and Wellness',
+  PHYED6200: 'Team Sports'
+};
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -114,7 +146,6 @@ function renderCoursePage(course) {
     const ansText = escapeHtml(q.answer);
     const badgeClass = q.verified ? 'qa-badge is-verified' : 'qa-badge';
     const badgeLabel = q.verified ? 'Verified' : 'Study Guide';
-    const searchBlob = escapeHtml(`${q.question} ${q.answer}`.toLowerCase());
 
     let choicesHtml = '';
     if (q.choices.length > 1) {
@@ -125,7 +156,7 @@ function renderCoursePage(course) {
       choicesHtml = `<details class="qa-choices-details"><summary>Show choices (${q.choices.length})</summary><div class="qa-choices">${choicePills}</div></details>`;
     }
 
-    return `<article class="qa-card" data-search="${searchBlob}">
+    return `<article class="qa-card">
       <div class="qa-card-top">
         <span class="qa-num">#${index + 1}</span>
         <div class="qa-badges"><span class="${badgeClass}">${badgeLabel}</span></div>
@@ -232,6 +263,14 @@ ${jsonLd}
       ${qaCardsHtml}
     </section>
 
+    <div id="qaLoadMoreWrap" class="qa-load-more-wrap" hidden>
+      <span id="qaLoadMoreInfo" class="qa-load-more-info"></span>
+      <div class="qa-load-more-actions">
+        <button type="button" id="qaLoadMoreBtn" class="button outline compact-btn">Show 100 more</button>
+        <button type="button" id="qaShowAllBtn" class="button outline compact-btn">Show all</button>
+      </div>
+    </div>
+
     <div id="noMatchState" class="empty-state" hidden>No questions matched your search. Try fewer keywords.</div>
   </main>
 
@@ -275,31 +314,86 @@ ${jsonLd}
       const clearBtn = document.getElementById('clearSearchBtn');
       const countEl = document.getElementById('qaMatchCount');
       const noMatch = document.getElementById('noMatchState');
+      const loadMoreWrap = document.getElementById('qaLoadMoreWrap');
+      const loadMoreInfo = document.getElementById('qaLoadMoreInfo');
+      const loadMoreBtn = document.getElementById('qaLoadMoreBtn');
+      const showAllBtn = document.getElementById('qaShowAllBtn');
       const cards = Array.from(document.querySelectorAll('#qaList .qa-card'));
       const total = cards.length;
+      const PAGE_SIZE = 100;
+      let searchIndex = null;
+      let visibleLimit = PAGE_SIZE;
+      let debounceTimer = null;
 
-      function applyFilter() {
-        const q = searchInput.value.trim().toLowerCase();
-        clearBtn.hidden = !q;
-        let shown = 0;
-        for (let i = 0; i < cards.length; i += 1) {
-          const card = cards[i];
-          const hit = !q || (card.getAttribute('data-search') || '').indexOf(q) !== -1;
-          card.hidden = !hit;
-          if (hit) shown += 1;
+      function ensureSearchIndex() {
+        if (searchIndex) return searchIndex;
+        searchIndex = new Array(total);
+        for (let i = 0; i < total; i += 1) {
+          const qEl = cards[i].querySelector('.qa-question');
+          const aEl = cards[i].querySelector('.qa-answer-text');
+          const text = ((qEl ? qEl.textContent : '') + ' ' + (aEl ? aEl.textContent : '')).toLowerCase();
+          searchIndex[i] = text;
         }
-        countEl.textContent = q
-          ? shown.toLocaleString() + ' of ' + total.toLocaleString() + ' matches'
-          : total.toLocaleString() + ' questions';
-        noMatch.hidden = shown > 0;
+        return searchIndex;
       }
 
-      searchInput.addEventListener('input', applyFilter);
+      function applyFilter(resetLimit) {
+        if (resetLimit) visibleLimit = PAGE_SIZE;
+        const q = searchInput.value.trim().toLowerCase();
+        clearBtn.hidden = !q;
+        const idx = q ? ensureSearchIndex() : null;
+        let matched = 0;
+        let rendered = 0;
+        for (let i = 0; i < total; i += 1) {
+          const hit = !q || idx[i].indexOf(q) !== -1;
+          if (hit) {
+            matched += 1;
+            const show = rendered < visibleLimit;
+            cards[i].hidden = !show;
+            if (show) rendered += 1;
+          } else {
+            cards[i].hidden = true;
+          }
+        }
+        countEl.textContent = q
+          ? matched.toLocaleString() + ' of ' + total.toLocaleString() + ' matches'
+          : total.toLocaleString() + ' questions';
+        noMatch.hidden = matched > 0;
+        const remaining = matched - rendered;
+        if (remaining > 0) {
+          loadMoreWrap.hidden = false;
+          loadMoreInfo.textContent = 'Showing ' + rendered.toLocaleString() + ' of ' + matched.toLocaleString() + (q ? ' matching questions' : ' questions');
+          loadMoreBtn.textContent = 'Show ' + Math.min(PAGE_SIZE, remaining).toLocaleString() + ' more';
+          showAllBtn.textContent = 'Show all (' + matched.toLocaleString() + ')';
+        } else {
+          loadMoreWrap.hidden = true;
+        }
+      }
+
+      searchInput.addEventListener('input', function () {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(function () { applyFilter(true); }, 120);
+      });
       clearBtn.addEventListener('click', function () {
+        clearTimeout(debounceTimer);
         searchInput.value = '';
-        applyFilter();
+        applyFilter(true);
         searchInput.focus();
       });
+      loadMoreBtn.addEventListener('click', function () {
+        visibleLimit += PAGE_SIZE;
+        applyFilter(false);
+      });
+      showAllBtn.addEventListener('click', function () {
+        visibleLimit = total;
+        applyFilter(false);
+      });
+
+      const initialQuery = new URLSearchParams(window.location.search).get('q');
+      if (initialQuery) {
+        searchInput.value = initialQuery;
+      }
+      applyFilter(true);
 
       document.getElementById('qaList').addEventListener('click', function (e) {
         const btn = e.target.closest('.qa-copy-btn');
@@ -565,6 +659,20 @@ ${items}
 `;
 }
 
+function buildRedirects(courses) {
+  const lines = [
+    '# Permanent 301 redirects from code-only course URLs to descriptive SEO slugs'
+  ];
+  for (const c of courses) {
+    const codeSlug = slugify(c.code);
+    const oldPath = `/courses/${c.dept.slug}/${codeSlug}`;
+    if (oldPath !== c.canonicalPath) {
+      lines.push(`${oldPath} ${c.canonicalPath} 301`);
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 function main() {
   if (!fs.existsSync(DATA_DIR)) {
     throw new Error(`Database data directory not found: ${DATA_DIR}`);
@@ -583,7 +691,10 @@ function main() {
     if (raw.answerSharingDisabled) continue;
 
     const code = String(raw.subjectCode || path.basename(file, '.json')).trim().toUpperCase();
-    const title = String(raw.subjectName || code).trim();
+    const rawName = String(raw.subjectName || '').trim();
+    const title = (rawName && rawName.toUpperCase() !== code)
+      ? rawName
+      : (COURSE_TITLE_MAP[code] || code);
     const dept = classifyDept(code);
     const slug = buildCourseSlug(code, title);
     const updatedDate = raw.updatedAt ? String(raw.updatedAt).slice(0, 10) : '';
@@ -645,8 +756,9 @@ function main() {
     'utf8'
   );
   fs.writeFileSync(SITEMAP_PATH, buildSitemap(courses), 'utf8');
+  fs.writeFileSync(REDIRECTS_PATH, buildRedirects(courses), 'utf8');
 
-  console.log(`Generated ${courses.length} course pages (${totalVerified.toLocaleString()} verified / ${totalQuestions.toLocaleString()} total questions) and updated sitemap.xml.`);
+  console.log(`Generated ${courses.length} course pages (${totalVerified.toLocaleString()} verified / ${totalQuestions.toLocaleString()} total questions), sitemap.xml, and _redirects.`);
 }
 
 main();

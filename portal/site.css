@@ -1289,10 +1289,36 @@ video {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 11px;
+  contain-intrinsic-size: auto 160px;
+  content-visibility: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 16px 18px;
+}
+
+.qa-load-more-wrap {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 14px 18px;
+}
+
+.qa-load-more-info {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.qa-load-more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .qa-card-top {

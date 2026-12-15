@@ -45,9 +45,9 @@ jobs:
           DATABASE_DATA_DIR="${{ github.workspace }}/_database/data" \
             node extension/scripts/generate-course-pages.mjs
           rm -rf "${{ github.workspace }}/_database"
-          if [ -n "$(git status --porcelain portal/courses portal/sitemap.xml)" ]; then
+          if [ -n "$(git status --porcelain portal/courses portal/sitemap.xml portal/_redirects)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git status -s portal/courses portal/sitemap.xml
+            git status -s portal/courses portal/sitemap.xml portal/_redirects
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No course data changes detected; skipping commit and Cloudflare Pages deploy."
@@ -64,7 +64,7 @@ jobs:
         run: |
           git config user.name "RealGoodStudent"
           git config user.email "357379015+RealGoodStudent@users.noreply.github.com"
-          git add -A portal/courses portal/sitemap.xml
+          git add -A portal/courses portal/sitemap.xml portal/_redirects
           git commit -m "chore(portal): sync daily course pages and sitemap $(date -u +%Y-%m-%d)"
           git pull --rebase origin main
           git push origin main

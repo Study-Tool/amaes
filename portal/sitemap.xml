@@ -25,31 +25,31 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/other/bamm6301</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/other/international-business-and-trade-bamm6301</loc>
     <lastmod>2026-10-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/comp6103</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/current-trends-and-issues-in-computing-comp6103</loc>
     <lastmod>2026-12-09</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs6200</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/human-computer-interaction-cs6200</loc>
     <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs6201</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/discrete-structures-2-cs6201</loc>
     <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs6203</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/object-oriented-programming-cs6203</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -73,7 +73,7 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs6207</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/programming-languages-cs6207</loc>
     <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -91,25 +91,25 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs6303</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/load-testing-cs6303</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs6304</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/modeling-and-simulation-cs6304</loc>
     <lastmod>2026-12-10</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs6305</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs-practicum-cs6305</loc>
     <lastmod>2026-12-09</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs6398</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/cs/cs-design-project-1-cs6398</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -121,13 +121,13 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/ge/fili6201</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/ge/kritikal-na-pagbasa-pagsulat-at-pagsasalita-fili6201</loc>
     <lastmod>2026-10-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/ge/fili6301</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/ge/pagsasaling-pampanitikan-fili6301</loc>
     <lastmod>2026-10-17</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -157,7 +157,7 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/ge/ge6116</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/ge/science-technology-and-society-ge6116</loc>
     <lastmod>2026-12-09</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -169,19 +169,19 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/other/hms6301</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/other/hotel-and-restaurant-business-hms6301</loc>
     <lastmod>2026-10-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/it/it5262</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/it/information-assurance-and-security-it5262</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/it/it6200</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/it/introduction-to-human-computer-interaction-it6200</loc>
     <lastmod>2026-12-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -235,7 +235,7 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/it/it6314</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/it/web-application-development-1-it6314</loc>
     <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -265,13 +265,13 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/it/ite6202</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/it/social-and-professional-issues-ite6202</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/it/ite6208</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/it/systems-integration-and-architecture-ite6208</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -289,19 +289,19 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/math/math6200</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/math/data-analysis-math6200</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/other/mktg6256</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/other/pricing-strategy-mktg6256</loc>
     <lastmod>2026-10-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/math/nsci6100</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/math/calculus-based-physics-1-nsci6100</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
@@ -319,31 +319,31 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/other/ofad6303a</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/other/events-management-ofad6303a</loc>
     <lastmod>2026-10-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/other/phyed6102</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/other/rhythmic-activities-phyed6102</loc>
     <lastmod>2026-10-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/other/phyed6104</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/other/team-sports-phyed6104</loc>
     <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/other/phyed6105</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/other/physical-fitness-and-wellness-phyed6105</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://study-tool-amaes.pages.dev/courses/other/phyed6200</loc>
+    <loc>https://study-tool-amaes.pages.dev/courses/other/team-sports-phyed6200</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
