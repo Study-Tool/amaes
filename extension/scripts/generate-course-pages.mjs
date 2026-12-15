@@ -7,11 +7,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 const PORTAL_DIR = path.join(ROOT_DIR, 'portal');
-const DATA_DIR = path.join(ROOT_DIR, 'database', 'data');
+const DATA_DIR = process.env.DATABASE_DATA_DIR
+  ? path.resolve(process.env.DATABASE_DATA_DIR)
+  : path.join(ROOT_DIR, 'database', 'data');
 const COURSES_DIR = path.join(PORTAL_DIR, 'courses');
 const SITEMAP_PATH = path.join(PORTAL_DIR, 'sitemap.xml');
 const SITE_BASE = 'https://study-tool-amaes.pages.dev';
-const TODAY = new Date().toISOString().slice(0, 10);
+const FALLBACK_DATE = '2026-12-15';
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -535,22 +537,24 @@ ${jsonLd}
 }
 
 function buildSitemap(courses) {
+  const dated = courses.map((c) => c.updatedDate).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  const latestDate = dated.length > 0 ? dated[dated.length - 1] : FALLBACK_DATE;
   const staticUrls = [
-    { loc: `${SITE_BASE}/`, priority: '1.0', changefreq: 'weekly' },
-    { loc: `${SITE_BASE}/install`, priority: '0.9', changefreq: 'weekly' },
-    { loc: `${SITE_BASE}/courses/`, priority: '0.9', changefreq: 'daily' },
-    { loc: `${SITE_BASE}/dashboard`, priority: '0.7', changefreq: 'weekly' }
+    { loc: `${SITE_BASE}/`, lastmod: latestDate, priority: '1.0', changefreq: 'weekly' },
+    { loc: `${SITE_BASE}/install`, lastmod: latestDate, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${SITE_BASE}/courses/`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
+    { loc: `${SITE_BASE}/dashboard`, lastmod: latestDate, priority: '0.7', changefreq: 'weekly' }
   ];
   const courseUrls = courses.map((c) => ({
     loc: `${SITE_BASE}${c.canonicalPath}`,
-    lastmod: c.updatedDate || TODAY,
+    lastmod: c.updatedDate || latestDate,
     priority: '0.8',
     changefreq: 'daily'
   }));
   const all = [...staticUrls, ...courseUrls];
   const items = all.map((entry) => `  <url>
     <loc>${escapeHtml(entry.loc)}</loc>
-    <lastmod>${escapeHtml(entry.lastmod || TODAY)}</lastmod>
+    <lastmod>${escapeHtml(entry.lastmod || latestDate)}</lastmod>
     <changefreq>${entry.changefreq}</changefreq>
     <priority>${entry.priority}</priority>
   </url>`).join('\n');
@@ -582,7 +586,7 @@ function main() {
     const title = String(raw.subjectName || code).trim();
     const dept = classifyDept(code);
     const slug = buildCourseSlug(code, title);
-    const updatedDate = raw.updatedAt ? String(raw.updatedAt).slice(0, 10) : TODAY;
+    const updatedDate = raw.updatedAt ? String(raw.updatedAt).slice(0, 10) : '';
 
     const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
     const seenQ = new Set();
