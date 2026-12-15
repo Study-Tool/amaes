@@ -3,7 +3,7 @@
 
   const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
   const DB_README_RAW_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/README.md';
-  let latestVersion = '0.1.9';
+  let latestVersion = '0.1.10';
 
   // Theme toggle (default: dark, toggleable to light)
   const THEME_STORAGE_KEY = 'amaes_portal_theme';

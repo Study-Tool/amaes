@@ -116,7 +116,7 @@
           <div class="status-chip">
             <span>Extension:</span>
             <strong id="extDetectedText">Not installed</strong>
-            <span id="dashVersionBadge" class="status-meta">v0.1.9</span>
+            <span id="dashVersionBadge" class="status-meta">v0.1.10</span>
             <span id="minVerBadge" class="status-meta" hidden>min v0.1.0</span>
           </div>
           <button id="refreshBtn" type="button" class="status-refresh-btn">Refresh</button>
@@ -675,10 +675,10 @@
           const cfg = await res.json();
           dot.className = 'status-dot-sm is-ok';
           statusText.textContent = 'Service Online';
-          document.getElementById('dashVersionBadge').textContent = 'v' + (cfg.latestVersion || '0.1.9');
+          document.getElementById('dashVersionBadge').textContent = 'v' + (cfg.latestVersion || '0.1.10');
           document.getElementById('minVerBadge').textContent = 'min v' + (cfg.minVersion || '0.1.0');
           if (cfg.links && cfg.links.database) document.getElementById('repoBtn').href = cfg.links.database;
-          appendLog('Service check OK (' + ms + ' ms) — latest v' + (cfg.latestVersion || '0.1.9'), 'is-ok');
+          appendLog('Service check OK (' + ms + ' ms) — latest v' + (cfg.latestVersion || '0.1.10'), 'is-ok');
         } catch (err) {
           dot.className = 'status-dot-sm is-err';
           statusText.textContent = 'Service Unreachable';

@@ -491,7 +491,7 @@
         return false;
     }
 
-    const SCRIPT_RAW_URL = "https://study-tool-amaes.pages.dev/#install-step";
+    const SCRIPT_RAW_URL = "https://study-tool-amaes.pages.dev/install";
     const GITHUB_REPO_URL = "https://github.com/Study-Tool/amaes";
     const WEBSITE_URL = "https://study-tool-amaes.pages.dev/";
 

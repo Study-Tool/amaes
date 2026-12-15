@@ -23,7 +23,7 @@ export function bootToolkit(gmApi) {
 
 // --- core/config.js ---
 
-    const SCRIPT_VERSION = "v0.1.9";
+    const SCRIPT_VERSION = "v0.1.10";
     const CLIENT_VERSION = SCRIPT_VERSION.replace(/^v/i, '');
     const COMMUNITY_RELAY_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
     const ANSWER_DB_SCHEMA_VERSION = 2;
@@ -513,7 +513,7 @@ export function bootToolkit(gmApi) {
         return false;
     }
 
-    const SCRIPT_RAW_URL = "https://study-tool-amaes.pages.dev/#install-step";
+    const SCRIPT_RAW_URL = "https://study-tool-amaes.pages.dev/install";
     const GITHUB_REPO_URL = "https://github.com/Study-Tool/amaes";
     const WEBSITE_URL = "https://study-tool-amaes.pages.dev/";
 

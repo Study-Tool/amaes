@@ -36,7 +36,7 @@ describe('getDynamicConfig', () => {
             repo: 'https://codeberg.org/new-org/amaes-toolkit',
             database: 'https://codeberg.org/new-org/database',
             mirror: 'https://gitlab.com/new-org/amaes-toolkit',
-            extension: 'https://study-tool-amaes.pages.dev/#install-step',
+            extension: 'https://study-tool-amaes.pages.dev/install',
             logo: 'https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png',
           },
           flags: { autoQuiz: true, aiSolver: false },

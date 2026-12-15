@@ -32,14 +32,14 @@ export const CONFIG_TTL_MS = 5 * 60 * 1000;
 
 export const DEFAULT_REMOTE_CONFIG: RemoteConfig = {
   minVersion: '0.1.0',
-  latestVersion: '0.1.9',
+  latestVersion: '0.1.10',
   links: {
     homepage: 'https://study-tool-amaes.pages.dev/',
     support: 'https://github.com/Study-Tool/amaes/issues',
     repo: 'https://github.com/Study-Tool/amaes',
     database: 'https://github.com/Study-Tool/database',
     mirror: '',
-    extension: 'https://study-tool-amaes.pages.dev/#install-step',
+    extension: 'https://study-tool-amaes.pages.dev/install',
     logo: 'https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png',
   },
   flags: {},
