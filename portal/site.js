@@ -2,17 +2,29 @@
   'use strict';
 
   const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
-  const DB_README_RAW_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/README.md';
-  let latestVersion = '0.1.10';
+  const versionMeta = document.querySelector('meta[name="amaes-version"]');
+  const rootMeta = document.querySelector('meta[name="amaes-root"]');
+  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.10').trim();
+  const REL_ROOT = (rootMeta && rootMeta.getAttribute('content') || '.').replace(/\/+$/, '');
+  let latestVersion = BUILD_VERSION;
 
-  // Theme toggle (default: dark, toggleable to light)
+  function resolvePortalPath(subpath) {
+    const clean = String(subpath || '').replace(/^\/+/, '');
+    if (window.location.protocol === 'file:') {
+      return `${REL_ROOT}/${clean}`;
+    }
+    return `/${clean}`;
+  }
+
+  // 1. Theme toggle (default: dark, toggleable to light)
   const THEME_STORAGE_KEY = 'amaes_portal_theme';
   function applyPortalTheme(theme) {
     const resolved = theme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', resolved);
     document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
-      btn.textContent = resolved === 'light' ? 'Dark Mode' : 'Light Mode';
+      btn.textContent = resolved === 'light' ? 'Dark' : 'Light';
       btn.setAttribute('aria-pressed', resolved === 'light' ? 'true' : 'false');
+      btn.setAttribute('aria-label', resolved === 'light' ? 'Switch to dark mode' : 'Switch to light mode');
     });
   }
 
@@ -32,20 +44,105 @@
     });
   });
 
-  // Keep internal navigation clickable when previewing portal HTML locally via file://
+  // 2. Unified mobile navigation drawer
+  const navToggle = document.querySelector('[data-nav-toggle]');
+  const siteNav = document.getElementById('site-nav');
+  if (navToggle && siteNav) {
+    const closeNav = function () {
+      siteNav.classList.remove('is-open');
+      navToggle.setAttribute('aria-expanded', 'false');
+    };
+    navToggle.addEventListener('click', function () {
+      const willOpen = !siteNav.classList.contains('is-open');
+      siteNav.classList.toggle('is-open', willOpen);
+      navToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+    siteNav.querySelectorAll('a').forEach(function (link) {
+      link.addEventListener('click', closeNav);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && siteNav.classList.contains('is-open')) {
+        closeNav();
+        navToggle.focus();
+      }
+    });
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 760 && siteNav.classList.contains('is-open')) {
+        closeNav();
+      }
+    }, { passive: true });
+  }
+
+  // 3. Local file:// preview link rewriting
   if (window.location.protocol === 'file:') {
+    document.querySelectorAll('a[data-local-href]').forEach(function (anchor) {
+      const localHref = anchor.getAttribute('data-local-href');
+      if (localHref) anchor.setAttribute('href', localHref);
+    });
     document.querySelectorAll('a[href]').forEach(function (anchor) {
+      if (anchor.hasAttribute('data-local-href')) return;
       const rawHref = anchor.getAttribute('href');
-      if (rawHref === '/') anchor.setAttribute('href', 'index.html');
-      else if (rawHref === '/install') anchor.setAttribute('href', 'install.html');
-      else if (rawHref === '/courses' || rawHref === '/courses/') anchor.setAttribute('href', 'courses/index.html');
-      else if (rawHref === '/dashboard') anchor.setAttribute('href', 'dashboard.html');
-      else if (rawHref && rawHref.startsWith('/#')) anchor.setAttribute('href', `index.html${rawHref.slice(1)}`);
+      if (rawHref === '/') anchor.setAttribute('href', `${REL_ROOT}/index.html`);
+      else if (rawHref === '/install') anchor.setAttribute('href', `${REL_ROOT}/install.html`);
+      else if (rawHref === '/courses' || rawHref === '/courses/') anchor.setAttribute('href', `${REL_ROOT}/courses/index.html`);
+      else if (rawHref === '/dashboard') anchor.setAttribute('href', `${REL_ROOT}/dashboard.html`);
+      else if (rawHref && rawHref.startsWith('/#')) anchor.setAttribute('href', `${REL_ROOT}/index.html${rawHref.slice(1)}`);
     });
   }
 
+  // 4. Lazy video preview loader (zero upfront MP4 download on mobile/saveData)
+  const lazyVideos = document.querySelectorAll('video[data-video-src]');
+  if (lazyVideos.length > 0) {
+    const saveData = Boolean(navigator.connection && navigator.connection.saveData);
+    const preferManualPlay = saveData || window.innerWidth <= 760;
+
+    lazyVideos.forEach(function (video) {
+      const src = video.getAttribute('data-video-src');
+      const stage = video.closest('.demo-stage');
+      const playBtn = stage ? stage.querySelector('[data-video-play]') : null;
+      let loaded = false;
+
+      function startVideo() {
+        if (!src) return;
+        if (!loaded) {
+          loaded = true;
+          const source = document.createElement('source');
+          source.src = src;
+          source.type = 'video/mp4';
+          video.appendChild(source);
+          video.load();
+        }
+        if (playBtn) playBtn.hidden = true;
+        const p = video.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function () {
+            if (playBtn) playBtn.hidden = false;
+          });
+        }
+      }
+
+      if (playBtn) {
+        playBtn.addEventListener('click', startVideo);
+      }
+
+      if (!preferManualPlay && 'IntersectionObserver' in window) {
+        const io = new IntersectionObserver(function (entries) {
+          for (let i = 0; i < entries.length; i += 1) {
+            if (entries[i].isIntersecting) {
+              io.disconnect();
+              startVideo();
+              break;
+            }
+          }
+        }, { rootMargin: '120px' });
+        io.observe(video);
+      }
+    });
+  }
+
+  // 5. Install page helpers
   function getDownloadMeta(browser, version) {
-    const cleanVer = String(version || '0.1.0').replace(/^v/i, '');
+    const cleanVer = String(version || BUILD_VERSION).replace(/^v/i, '');
     const isFirefox = browser === 'firefox';
     const target = isFirefox ? 'firefox' : 'chrome';
     const filename = `amaes-toolkit-${target}-v${cleanVer}.zip`;
@@ -56,7 +153,7 @@
         filename,
         label: `Download AMAES Toolkit v${cleanVer} for Chrome`,
         extPage: 'chrome://extensions',
-        steps: '<strong>Chrome &amp; Brave:</strong> Click <strong>Copy Extensions URL</strong> above, paste it into your address bar (<code>Ctrl+L</code> then <code>Ctrl+V</code>), turn <strong>Developer mode</strong> ON (top right), click <strong>Load unpacked</strong>, and select the extracted folder.'
+        steps: '<strong>Chrome, Brave &amp; Opera:</strong> Copy the Extensions link above and paste it into a new tab address bar. Turn <strong>Developer mode</strong> ON (top-right switch), click <strong>Load unpacked</strong>, and select the unzipped folder.'
       };
     }
     if (browser === 'edge') {
@@ -65,7 +162,7 @@
         filename,
         label: `Download AMAES Toolkit v${cleanVer} for Edge`,
         extPage: 'edge://extensions',
-        steps: '<strong>Edge:</strong> Click <strong>Copy Extensions URL</strong> above, paste it into your address bar (<code>Ctrl+L</code> then <code>Ctrl+V</code>), turn <strong>Developer mode</strong> ON, click <strong>Load unpacked</strong>, and select the extracted folder.'
+        steps: '<strong>Microsoft Edge:</strong> Copy the Extensions link above and paste it into a new tab address bar. Turn <strong>Developer mode</strong> ON, click <strong>Load unpacked</strong>, and select the unzipped folder.'
       };
     }
     if (isFirefox) {
@@ -74,7 +171,7 @@
         filename,
         label: `Download AMAES Toolkit v${cleanVer} for Firefox`,
         extPage: 'about:debugging#/runtime/this-firefox',
-        steps: '<strong>Firefox:</strong> Click <strong>Copy Extensions URL</strong> above, paste it into your address bar, click <strong>Load Temporary Add-on...</strong>, and pick <code>manifest.json</code> inside the extracted folder. <em>Note: temporary Firefox add-ons unload when Firefox closes; Chrome, Edge, and Brave keep the unpacked extension across restarts.</em>'
+        steps: '<strong>Firefox:</strong> Copy the link above and paste it into a new tab address bar. Click <strong>Load Temporary Add-on...</strong> and select <code>manifest.json</code> inside the unzipped folder. <em>Tip: Chrome, Edge, and Brave keep unpacked extensions saved after restart.</em>'
       };
     }
     return {
@@ -82,7 +179,7 @@
       filename,
       label: `Download AMAES Toolkit v${cleanVer} (.zip)`,
       extPage: 'chrome://extensions',
-      steps: 'Extract the downloaded archive, open your browser extensions page with Developer mode enabled, and choose <strong>Load unpacked</strong>.'
+      steps: 'Unzip the downloaded folder into Documents, open your browser extensions page, turn on Developer mode, and click <strong>Load unpacked</strong>.'
     };
   }
 
@@ -160,8 +257,8 @@
         if (inlineUpdateSteps) {
           const isFx = activeBrowser === 'firefox';
           inlineUpdateSteps.innerHTML = isFx
-            ? `<li>Click <strong>Download v${latestVersion}</strong> below.</li><li>Extract the files directly into your existing AMAES folder (where <code>manifest.json</code> lives) and replace all files.</li><li>Open <code>${cfg.extPage}</code> and click <strong>Reload</strong> (or <strong>Load Temporary Add-on</strong> &rarr; <code>manifest.json</code>).</li>`
-            : `<li>Click <strong>Download v${latestVersion}</strong> below.</li><li>Extract the files directly into your existing AMAES folder (where <code>manifest.json</code> lives) and replace all files so settings stay saved.</li><li>Open <code>${cfg.extPage}</code> and click <strong>Reload</strong> on AMAES Toolkit.</li>`;
+            ? `<li>Click <strong>Download v${latestVersion}</strong> below.</li><li>Unzip the files into your existing AMAES folder (replacing old files).</li><li>Open <code>${cfg.extPage}</code> and click <strong>Reload</strong> (or <strong>Load Temporary Add-on</strong> &rarr; <code>manifest.json</code>).</li>`
+            : `<li>Click <strong>Download v${latestVersion}</strong> below.</li><li>Unzip the files into your existing AMAES folder (replacing old files so settings stay saved).</li><li>Open <code>${cfg.extPage}</code> and click <strong>Reload</strong> on AMAES Toolkit.</li>`;
         }
         if (inlineCopyExtBtn) {
           inlineCopyExtBtn.textContent = `Copy ${cfg.extPage}`;
@@ -185,7 +282,7 @@
     if (installStep) installStep.classList.add('completed');
     if (checkResult) {
       checkResult.style.color = 'var(--status-ok)';
-      checkResult.textContent = `AMAES Toolkit v${detectedVersion} detected!`;
+      checkResult.textContent = `AMAES Toolkit v${detectedVersion} detected.`;
     }
     renderVersionStatus();
   }
@@ -236,21 +333,23 @@
     renderVersionStatus();
   }
 
-  const ua = navigator.userAgent.toLowerCase();
-  const detectedBrowser = ua.includes('edg/')
-    ? 'edge'
-    : ua.includes('firefox')
-    ? 'firefox'
-    : ua.includes('chrome') || ua.includes('chromium')
-    ? 'chrome'
-    : 'other';
+  if (document.querySelector('.browser-choice')) {
+    const ua = navigator.userAgent.toLowerCase();
+    const detectedBrowser = ua.includes('edg/')
+      ? 'edge'
+      : ua.includes('firefox')
+      ? 'firefox'
+      : ua.includes('chrome') || ua.includes('chromium')
+      ? 'chrome'
+      : 'other';
 
-  document.querySelectorAll('.browser-choice').forEach(function (button) {
-    button.addEventListener('click', function () {
-      chooseBrowser(button.dataset.browser);
+    document.querySelectorAll('.browser-choice').forEach(function (button) {
+      button.addEventListener('click', function () {
+        chooseBrowser(button.dataset.browser);
+      });
     });
-  });
-  chooseBrowser(detectedBrowser);
+    chooseBrowser(detectedBrowser);
+  }
 
   if (copyExtUrlBtn && extPageUrlEl) {
     const copyCurrentExtUrl = function (onDone) {
@@ -272,14 +371,14 @@
     copyExtUrlBtn.addEventListener('click', function () {
       copyCurrentExtUrl(function () {
         if (copyExtUrlFeedback) {
-          copyExtUrlFeedback.textContent = 'Copied! Paste in address bar (Ctrl+L, Ctrl+V, Enter)';
+          copyExtUrlFeedback.textContent = 'Copied. Paste it into a new tab address bar and press Enter.';
         }
       });
     });
     if (inlineCopyExtBtn) {
       inlineCopyExtBtn.addEventListener('click', function () {
         copyCurrentExtUrl(function () {
-          inlineCopyExtBtn.textContent = 'Copied!';
+          inlineCopyExtBtn.textContent = 'Copied';
           setTimeout(function () {
             const cfg = getDownloadMeta(activeBrowser, latestVersion);
             inlineCopyExtBtn.textContent = `Copy ${cfg.extPage}`;
@@ -300,102 +399,186 @@
         setTimeout(function () {
           if (!detectFromPageMarker() && checkResult) {
             checkResult.style.color = 'var(--status-warn)';
-            checkResult.textContent = 'AMAES Toolkit not detected yet — load the unpacked folder and refresh this page.';
+            checkResult.textContent = 'Extension not detected yet — load the unzipped folder and refresh this page.';
           }
         }, 200);
       }
     });
   }
 
+  if (releaseVersionEl) {
+    releaseVersionEl.textContent = `v${BUILD_VERSION}`;
+  }
+
   window.addEventListener('load', function () {
     detectFromPageMarker();
   });
 
-  // Fetch dynamic links, latest version, and announcements from /v1/config
-  fetch(`${RELAY_BASE_URL}/v1/config`, { headers: { Accept: 'application/json' } })
-    .then(function (res) {
-      if (!res.ok) throw new Error('Config unavailable');
-      return res.json();
+  // 6. Live relay config (/v1/config with cache: 'no-cache', never downgrades to v0.1.0)
+  const needsRelayConfig = Boolean(
+    releaseVersionEl || heroVersionBadge || heroAnnouncement || relayHealthBadge || downloadLink
+  );
+  if (needsRelayConfig && window.location.protocol !== 'file:') {
+    fetch(`${RELAY_BASE_URL}/v1/config`, {
+      cache: 'no-cache',
+      headers: { Accept: 'application/json' }
     })
-    .then(function (cfg) {
-      latestVersion = cfg.latestVersion || '0.1.0';
-      if (releaseVersionEl) releaseVersionEl.textContent = `v${latestVersion}`;
-      if (heroVersionBadge) heroVersionBadge.textContent = `v${latestVersion}`;
-      if (relayHealthBadge) {
-        relayHealthBadge.textContent = 'Online';
-        relayHealthBadge.style.color = 'var(--status-ok)';
-      }
-      if (heroAnnouncement && cfg.announcement) {
-        heroAnnouncement.textContent = cfg.announcement;
-        heroAnnouncement.hidden = false;
-      }
-      const links = cfg.links || {};
-      const map = {
-        'top-database-link': links.database,
-        'top-repo-link': links.repo,
-        'about-database-link': links.database,
-        'footer-db-link': links.database,
-        'footer-repo-link': links.repo,
-        'footer-support-link': links.support
-      };
-      Object.entries(map).forEach(function ([id, url]) {
-        const el = document.getElementById(id);
-        if (el && url) el.href = url;
-      });
-      chooseBrowser(activeBrowser);
-      renderVersionStatus();
-    })
-    .catch(function () {
-      if (releaseVersionEl) releaseVersionEl.textContent = 'v0.1.0';
-      if (relayHealthBadge) {
-        relayHealthBadge.textContent = 'Offline';
-        relayHealthBadge.style.color = 'var(--status-warn)';
-      }
-    });
-
-  // Fetch live course & verified answer counts from Study-Tool/database README
-  const liveCourseEls = document.querySelectorAll('[data-live-courses]');
-  const liveVerifiedEls = document.querySelectorAll('[data-live-verified]');
-  if (liveCourseEls.length > 0 || liveVerifiedEls.length > 0) {
-    fetch(DB_README_RAW_URL, { cache: 'no-store' })
       .then(function (res) {
-        if (!res.ok) throw new Error('Database README unavailable');
-        return res.text();
+        if (!res.ok) throw new Error('Config unavailable');
+        return res.json();
       })
-      .then(function (markdown) {
-        const rowRegex = /^\|\s*`([A-Z0-9_-]+)`\s*\|[^|]+\|\s*\*\*([0-9,]+)\*\*\s*\|/gm;
-        const seenCourses = new Set();
-        let verifiedTotal = 0;
-        let match;
-        while ((match = rowRegex.exec(markdown)) !== null) {
-          const code = match[1];
-          const count = parseInt(String(match[2]).replace(/,/g, ''), 10);
-          if (!seenCourses.has(code)) {
-            seenCourses.add(code);
-            if (Number.isFinite(count) && count >= 0) {
-              verifiedTotal += count;
-            }
-          }
+      .then(function (cfg) {
+        latestVersion = cfg.latestVersion || BUILD_VERSION;
+        if (releaseVersionEl) releaseVersionEl.textContent = `v${latestVersion}`;
+        if (heroVersionBadge) heroVersionBadge.textContent = `v${latestVersion}`;
+        document.querySelectorAll('[data-live-version]').forEach(function (el) {
+          el.textContent = `v${latestVersion}`;
+        });
+        if (relayHealthBadge) {
+          relayHealthBadge.textContent = 'Online';
+          relayHealthBadge.style.color = 'var(--status-ok)';
         }
-        if (seenCourses.size > 0) {
-          const formattedCourses = seenCourses.size.toLocaleString();
-          liveCourseEls.forEach(function (el) {
-            el.textContent = formattedCourses;
-          });
+        if (heroAnnouncement && cfg.announcement) {
+          heroAnnouncement.textContent = cfg.announcement;
+          heroAnnouncement.hidden = false;
         }
-        if (verifiedTotal > 0) {
-          const formattedVerified = verifiedTotal.toLocaleString();
-          liveVerifiedEls.forEach(function (el) {
-            el.textContent = formattedVerified;
-          });
+        const links = cfg.links || {};
+        const map = {
+          'about-database-link': links.database,
+          'footer-db-link': links.database,
+          'footer-repo-link': links.repo,
+          'footer-support-link': links.support
+        };
+        Object.entries(map).forEach(function ([id, url]) {
+          const el = document.getElementById(id);
+          if (el && url) el.href = url;
+        });
+        if (document.querySelector('.browser-choice')) {
+          chooseBrowser(activeBrowser);
         }
+        renderVersionStatus();
       })
       .catch(function () {
-        // Keep static fallback counts rendered in HTML
+        if (releaseVersionEl) releaseVersionEl.textContent = `v${BUILD_VERSION}`;
+        if (relayHealthBadge) {
+          relayHealthBadge.textContent = 'Offline';
+          relayHealthBadge.style.color = 'var(--status-warn)';
+        }
       });
   }
 
-  // Smooth scroll without leaving hash clutter
+  // 7. Canonical same-origin manifest hydration + live GitHub freshness check
+  const liveCourseEls = document.querySelectorAll('[data-live-courses]');
+  const liveVerifiedEls = document.querySelectorAll('[data-live-verified]');
+  const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/manifest.json';
+
+  function applyManifestTotals(manifest) {
+    const totals = manifest && manifest.totals;
+    if (!totals) return;
+    if (Number.isFinite(totals.courses) && totals.courses > 0) {
+      const formattedCourses = totals.courses.toLocaleString();
+      liveCourseEls.forEach(function (el) {
+        el.textContent = formattedCourses;
+      });
+    }
+    if (Number.isFinite(totals.verifiedAnswers) && totals.verifiedAnswers > 0) {
+      const formattedVerified = totals.verifiedAnswers.toLocaleString();
+      liveVerifiedEls.forEach(function (el) {
+        el.textContent = formattedVerified;
+      });
+    }
+  }
+
+  if ((liveCourseEls.length > 0 || liveVerifiedEls.length > 0) && window.location.protocol !== 'file:') {
+    let localGeneratedAt = '';
+    fetch(resolvePortalPath('data/manifest.json'), {
+      cache: 'no-cache',
+      headers: { Accept: 'application/json' }
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error('Manifest unavailable');
+        return res.json();
+      })
+      .then(function (manifest) {
+        localGeneratedAt = String(manifest.generatedAt || '');
+        applyManifestTotals(manifest);
+      })
+      .catch(function () {})
+      .finally(function () {
+        fetch(REMOTE_MANIFEST_URL, { cache: 'no-cache' })
+          .then(function (res) {
+            return res.ok ? res.json() : null;
+          })
+          .then(function (remoteManifest) {
+            if (!remoteManifest || !remoteManifest.totals) return;
+            const remoteAt = String(remoteManifest.generatedAt || '');
+            if (!localGeneratedAt || (remoteAt && remoteAt > localGeneratedAt)) {
+              applyManifestTotals(remoteManifest);
+            }
+          })
+          .catch(function () {});
+      });
+  }
+
+  // 8. Non-intrusive live update detection when returning to an open tab
+  if (window.location.protocol !== 'file:') {
+    let initialBuildKey = null;
+    let lastCheckedAt = Date.now();
+    let updateBannerShown = false;
+
+    function fetchBuildKey() {
+      return fetch(resolvePortalPath('data/build-meta.json'), {
+        cache: 'no-cache',
+        headers: { Accept: 'application/json' }
+      })
+        .then(function (res) {
+          return res.ok ? res.json() : null;
+        })
+        .then(function (meta) {
+          if (!meta) return null;
+          return `${meta.portalBuildId || ''}|${meta.manifestGeneratedAt || ''}|${meta.latestVersion || ''}`;
+        })
+        .catch(function () {
+          return null;
+        });
+    }
+
+    function showUpdateNotice() {
+      if (updateBannerShown) return;
+      updateBannerShown = true;
+      const bar = document.createElement('div');
+      bar.className = 'portal-update-bar';
+      bar.setAttribute('role', 'status');
+      const text = document.createElement('span');
+      text.textContent = 'New answers or site updates are available.';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Refresh Page';
+      btn.addEventListener('click', function () {
+        window.location.reload();
+      });
+      bar.appendChild(text);
+      bar.appendChild(btn);
+      document.body.insertBefore(bar, document.body.firstChild);
+    }
+
+    fetchBuildKey().then(function (key) {
+      initialBuildKey = key;
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible' || !initialBuildKey || updateBannerShown) return;
+      if (Date.now() - lastCheckedAt < 60000) return;
+      lastCheckedAt = Date.now();
+      fetchBuildKey().then(function (nextKey) {
+        if (nextKey && nextKey !== initialBuildKey) {
+          showUpdateNotice();
+        }
+      });
+    });
+  }
+
+  // 9. Smooth scroll for in-page hash anchors
   document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
     anchor.addEventListener('click', function (e) {
       const target = document.querySelector(this.getAttribute('href'));
@@ -406,7 +589,7 @@
     });
   });
 
-  // QR Modal
+  // 10. QR Modal
   const qrLink = document.getElementById('qr-card-link');
   const qrModal = document.getElementById('qr-modal');
   const qrModalClose = document.getElementById('qr-modal-close');

@@ -1,0 +1,118 @@
+name: Build and Deploy Web Portal
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  repository_dispatch:
+    types: [database-updated]
+  push:
+    branches: [main]
+    paths:
+      - "portal/**"
+      - "extension/scripts/build-portal.mjs"
+      - "extension/scripts/generate-course-pages.mjs"
+      - "extension/package.json"
+      - ".github/workflows/deploy-portal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-portal
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Study-Tool/amaes
+        uses: actions/checkout@v4
+
+      - name: Checkout Study-Tool/database
+        uses: actions/checkout@v4
+        with:
+          repository: Study-Tool/database
+          path: database
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check if database or portal has new changes
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "Event '${{ github.event_name }}' always runs build and deploy."
+            exit 0
+          fi
+
+          node -e '
+            const fs = require("node:fs");
+            async function main() {
+              const dbManifest = JSON.parse(fs.readFileSync("./database/data/manifest.json", "utf8"));
+              const extPkg = JSON.parse(fs.readFileSync("./extension/package.json", "utf8"));
+              const desiredManifestAt = String(dbManifest.generatedAt || "");
+              const desiredVersion = String(extPkg.version || "");
+
+              let live = null;
+              try {
+                const res = await fetch("https://study-tool-amaes.pages.dev/data/build-meta.json", {
+                  headers: { "Cache-Control": "no-cache" }
+                });
+                if (res.ok) live = await res.json();
+              } catch (_) {}
+
+              if (
+                live &&
+                live.manifestGeneratedAt === desiredManifestAt &&
+                live.latestVersion === desiredVersion
+              ) {
+                console.log(`No new changes (manifest=${desiredManifestAt}, version=${desiredVersion}). Skipping rebuild and deploy.`);
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, "should_deploy=false\n");
+              } else {
+                console.log(`New data detected (live=${live ? live.manifestGeneratedAt + "/" + live.latestVersion : "none"} -> repo=${desiredManifestAt}/${desiredVersion}). Proceeding.`);
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, "should_deploy=true\n");
+              }
+            }
+            main().catch((err) => {
+              console.error(err);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "should_deploy=true\n");
+            });
+          '
+
+      - name: Install extension dependencies for asset minification
+        if: steps.check.outputs.should_deploy == 'true'
+        working-directory: extension
+        run: npm ci --ignore-scripts
+
+      - name: Build portal pages, manifests, and content-hashed bundles
+        if: steps.check.outputs.should_deploy == 'true'
+        env:
+          DATABASE_DATA_DIR: ./database/data
+          PORTAL_BUILD_ID: ${{ github.sha }}
+        run: node extension/scripts/build-portal.mjs
+
+      - name: Verify count parity across manifest and portal HTML
+        if: steps.check.outputs.should_deploy == 'true'
+        env:
+          DATABASE_DATA_DIR: ./database/data
+        run: node extension/scripts/build-portal.mjs --verify-only
+
+      - name: Run OPSEC identity check
+        if: steps.check.outputs.should_deploy == 'true'
+        run: bash extension/scripts/check-identity.sh
+
+      - name: Deploy portal to Cloudflare Pages
+        if: steps.check.outputs.should_deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Skipping deploy: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret is not set."
+            exit 0
+          fi
+          npx --yes wrangler@latest pages deploy portal --project-name=study-tool-amaes --branch=main

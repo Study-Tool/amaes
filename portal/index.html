@@ -3,29 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="AMAES Toolkit (AMAES Moodle Toolkit / AMAOEd Toolkit) is the free, actively maintained standalone browser extension for semestral.amaes.com and semestralexam.amaes.com. Official active successor to the retired userscript, backed by Study-Tool/amaes and a live community answer database.">
+  <meta name="description" content="AMAES Toolkit (AMAES Moodle Toolkit / AMAOEd Toolkit) is the free, actively maintained standalone browser extension and online answer directory for semestral.amaes.com and semestralexam.amaes.com. Official active successor to the retired userscript, backed by Study-Tool/amaes and a live community answer database.">
   <meta name="keywords" content="AMAES Toolkit, AMAES Moodle Toolkit, AMAOEd Toolkit, AMAES browser extension, semestral.amaes.com, semestralexam.amaes.com, AMAES answer database, Study-Tool/amaes, active successor to the retired userscript">
   <meta name="robots" content="index, follow">
+  <meta name="amaes-version" content="0.1.10">
+  <meta name="amaes-root" content=".">
   <link rel="canonical" href="https://study-tool-amaes.pages.dev/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://study-tool-amaes.pages.dev/">
-  <meta property="og:title" content="AMAES Toolkit — Official Browser Extension for AMAOEd &amp; AMAES Moodle">
-  <meta property="og:description" content="Free standalone Manifest V3 browser extension for Chrome, Edge, Brave, Opera, and Firefox on semestral.amaes.com and semestralexam.amaes.com. Active successor to the retired userscript with a live verified answer archive.">
+  <meta property="og:title" content="AMAES Toolkit — Free Study Tool for AMAOEd &amp; AMAES Moodle">
+  <meta property="og:description" content="Free browser extension and searchable course answer directory for AMAOEd and AMAES Moodle (semestral.amaes.com and semestralexam.amaes.com). Active successor to the retired userscript.">
   <meta property="og:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png">
   <meta property="og:image:width" content="256">
   <meta property="og:image:height" content="256">
   <meta property="og:image:alt" content="AMAES Toolkit shield-terminal logo">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="AMAES Toolkit — Official Browser Extension for AMAOEd &amp; AMAES Moodle">
-  <meta name="twitter:description" content="Free standalone MV3 browser extension for AMAOEd and semestral.amaes.com Moodle portals. Active successor to the retired userscript.">
+  <meta name="twitter:title" content="AMAES Toolkit — Free Study Tool for AMAOEd &amp; AMAES Moodle">
+  <meta name="twitter:description" content="Free browser extension and searchable course answer directory for AMAOEd and semestral.amaes.com Moodle portals.">
   <meta name="twitter:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png">
   <meta name="twitter:image:alt" content="AMAES Toolkit shield-terminal logo">
-  <title>AMAES Toolkit — Official Browser Extension for AMAOEd &amp; AMAES Moodle</title>
+  <title>AMAES Toolkit — Free Study Tool for AMAOEd &amp; AMAES Moodle</title>
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="assets/site.bcd728bc.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -75,7 +77,7 @@
         "downloadUrl": "https://study-tool-amaes.pages.dev/install",
         "installUrl": "https://study-tool-amaes.pages.dev/install",
         "image": "https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png",
-        "screenshot": "https://study-tool-amaes.pages.dev/assets/amaes-toolkit-live-demo.gif",
+        "screenshot": "https://study-tool-amaes.pages.dev/assets/amaes-toolkit-live-demo-poster.webp",
         "license": "https://github.com/Study-Tool/amaes/blob/main/LICENSE",
         "author": {
           "@id": "https://study-tool-amaes.pages.dev/#organization"
@@ -90,12 +92,12 @@
         },
         "featureList": [
           "Verified answer highlighting and elimination guards on AMAOEd and AMAES Moodle quizzes",
-          "Anonymous community answer sync across 54+ courses and 11,400+ verified answers",
+          "Anonymous community answer sync across 54 courses and 11,431 verified answers",
           "Multi-provider AI assistant supporting Google Gemini, Claude, OpenAI, and OpenAI-compatible endpoints",
           "Grades harvester and local Study Library with AMAUOED and Jenny's Online study guides",
           "Autonomous quiz pilot and activity auto-marker with >= 80% completion safety guard"
         ],
-        "description": "AMAES Toolkit is the actively maintained, free standalone Manifest V3 browser extension for AMAOEd (semestral.amaes.com and semestralexam.amaes.com) Moodle portals. Official active successor replacing the retired legacy userscript.",
+        "description": "AMAES Toolkit is the actively maintained, free standalone browser extension and searchable answer archive for AMAOEd (semestral.amaes.com and semestralexam.amaes.com) Moodle portals. Official active successor replacing the retired legacy userscript.",
         "sameAs": [
           "https://github.com/Study-Tool/amaes",
           "https://github.com/Study-Tool/database"
@@ -105,7 +107,7 @@
         "@type": "WebPage",
         "@id": "https://study-tool-amaes.pages.dev/#webpage",
         "url": "https://study-tool-amaes.pages.dev/",
-        "name": "AMAES Toolkit — Official Browser Extension for AMAOEd & AMAES Moodle",
+        "name": "AMAES Toolkit — Free Study Tool for AMAOEd & AMAES Moodle",
         "isPartOf": {
           "@id": "https://study-tool-amaes.pages.dev/#website"
         },
@@ -125,7 +127,7 @@
             "name": "Is AMAES Toolkit discontinued? What happened to the old userscript?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. AMAES Toolkit is actively maintained at v0.1.10 as a standalone Manifest V3 browser extension at https://study-tool-amaes.pages.dev/ and https://github.com/Study-Tool/amaes. Only the legacy Violentmonkey/Tampermonkey userscript (Acads-Tools/amaes-toolkit) was retired and replaced by this extension."
+              "text": "No. AMAES Toolkit is actively maintained at v0.1.10 as a standalone browser extension at https://study-tool-amaes.pages.dev/ and https://github.com/Study-Tool/amaes. Only the legacy Violentmonkey/Tampermonkey userscript (Acads-Tools/amaes-toolkit) was retired and replaced by this extension."
             }
           },
           {
@@ -141,7 +143,7 @@
             "name": "Do I need Violentmonkey or Tampermonkey to use AMAES Toolkit?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. AMAES Toolkit is now a standalone Manifest V3 browser extension for Chrome, Edge, Brave, Opera, and Firefox. Download the ZIP from https://study-tool-amaes.pages.dev/install and load it directly in your browser without any third-party script manager."
+              "text": "No. AMAES Toolkit is now a standalone browser extension for Chrome, Edge, Brave, Opera, and Firefox. Download the ZIP from https://study-tool-amaes.pages.dev/install and load it directly in your browser without any third-party script manager."
             }
           },
           {
@@ -149,7 +151,7 @@
             "name": "Which browsers and AMAOEd Moodle portals are supported?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "AMAES Toolkit supports Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (109+) on Windows, macOS, and Linux, and works on semestral.amaes.com and semestralexam.amaes.com AMAOEd Moodle portals."
+              "text": "AMAES Toolkit supports Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (109+) on Windows, macOS, and Linux, and works on semestral.amaes.com and semestralexam.amaes.com AMAOEd Moodle portals. On mobile phones, students can search all 54 courses directly at https://study-tool-amaes.pages.dev/courses/."
             }
           },
           {
@@ -157,7 +159,7 @@
             "name": "Where can I browse or search the AMAES Moodle answer database?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "You can search verified course answers directly on https://study-tool-amaes.pages.dev/dashboard or browse the daily public archive at https://github.com/Study-Tool/database."
+              "text": "You can search verified course answers directly on https://study-tool-amaes.pages.dev/courses/ (no login or download needed), check live service status at https://study-tool-amaes.pages.dev/dashboard, or browse the daily public archive at https://github.com/Study-Tool/database."
             }
           }
         ]
@@ -168,47 +170,53 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/"><img src="assets/amaes-toolkit-logo.png" alt="" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
-    <nav class="top-links" aria-label="Site links">
-      <a class="github-link nav-cta" href="/install">Install</a>
-      <a class="github-link" href="/courses/">Courses</a>
-      <a class="github-link" href="#about">Features</a>
-      <a class="github-link" href="#terms">Disclaimer</a>
-      <a class="github-link" href="#faq">FAQ</a>
-      <a class="github-link" id="top-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">GitHub</a>
-      <button class="theme-toggle-btn" type="button" data-theme-toggle>Light Mode</button>
+    <a class="brand" href="/" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <nav class="top-links" id="site-nav" aria-label="Primary navigation">
+      <a class="github-link active" href="/" aria-current="page">Home</a>
+      <a class="github-link" href="/courses/">Find Answers</a>
+      <a class="github-link" href="/install">Get Extension</a>
+      <a class="github-link" href="#faq">Help &amp; Terms</a>
     </nav>
+    <div class="topbar-actions">
+      <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light</button>
+      <button class="nav-toggle-btn" type="button" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation menu">
+        <svg class="nav-icon-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        <svg class="nav-icon-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+        <span class="nav-toggle-label">Menu</span>
+      </button>
+    </div>
   </header>
 
   <main>
     <section class="landing-hero" aria-label="AMAES Toolkit Overview">
       <div class="landing-hero-copy">
-        <div class="eyebrow">Active MV3 Extension · Free &amp; Anonymous · AMAOEd Moodle</div>
+        <div class="eyebrow">Free &amp; Anonymous Study Tool · AMAOEd &amp; AMAES Moodle</div>
         <h1>
           <span>AMAES Toolkit</span>
           <span class="release-badge" id="hero-version-badge">v0.1.10</span>
         </h1>
         <p class="landing-lead">
-          The official standalone browser extension for <strong>AMAOEd &amp; AMAES Moodle</strong> (<code>semestral.amaes.com</code> &amp; <code>semestralexam.amaes.com</code>). When one student reviews a quiz, everyone gets the verified answer next time—with zero script manager required.
+          Highlight verified quiz answers automatically on your laptop for <strong>AMAOEd &amp; AMAES Moodle</strong> (<code>semestral.amaes.com</code> &amp; <code>semestralexam.amaes.com</code>), or search all <span data-live-courses>54</span> courses right on your phone—no login required.
         </p>
 
         <div class="landing-cta-row">
-          <a class="button primary landing-btn" href="/install">Install Extension (60s)</a>
-          <a class="button outline landing-btn" href="/courses/">Browse Courses &amp; Answers</a>
+          <a class="button primary landing-btn cta-install" href="/install">Get Free Extension (60s)</a>
+          <a class="button outline landing-btn cta-search" href="/courses/">Search Course Answers</a>
         </div>
+        <p class="mobile-ext-note">Browser extensions install on Windows, Mac, or Linux laptops. Tap <strong>Search Course Answers</strong> above to look up answers right on your phone.</p>
 
         <div class="live-stats-row" aria-label="Live archive statistics">
           <div class="demo-stat">
             <strong data-live-courses>54</strong>
-            <span>Active Courses</span>
+            <span>Courses</span>
           </div>
           <div class="demo-stat">
-            <strong data-live-verified>11,435</strong>
+            <strong data-live-verified>11,431</strong>
             <span>Verified Answers</span>
           </div>
           <div class="demo-stat">
             <strong id="relay-health-badge">Online</strong>
-            <span>Sync Service</span>
+            <span>Live Status</span>
           </div>
           <div class="demo-stat">
             <strong>$0</strong>
@@ -235,18 +243,17 @@
           <span class="demo-pill">Never auto-submits quizzes</span>
         </div>
         <div class="demo-stage">
-          <video autoplay muted loop playsinline preload="auto" poster="assets/amaes-toolkit-live-demo.gif" aria-label="AMAES Toolkit interface preview">
-            <source src="assets/amaes-toolkit-live-demo.mp4" type="video/mp4">
-          </video>
+          <video muted loop playsinline preload="none" width="634" height="720" poster="assets/amaes-toolkit-live-demo-poster.webp" data-video-src="assets/amaes-toolkit-live-demo.mp4" aria-label="AMAES Toolkit interface preview"></video>
+          <button type="button" class="demo-play-btn" data-video-play aria-label="Play interface preview video">Play preview</button>
         </div>
         <p class="muted">Works on Chrome, Edge, Brave, Opera, and Firefox (109+) · <a class="inline-text-link" href="/install">Go to 3-step install guide</a></p>
       </div>
     </section>
 
     <aside class="migration-notice" aria-label="Active extension status and legacy migration notice">
-      <div class="migration-badge">ACTIVE EXTENSION · SUCCESSOR TO LEGACY USERSCRIPT</div>
+      <div class="migration-badge">OFFICIAL ACTIVE SITE · REPLACES OLD USERSCRIPT</div>
       <div class="migration-copy">
-        <strong>AMAES Toolkit is actively maintained at <code>study-tool-amaes.pages.dev</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a>.</strong> Install in 60 seconds on the <a href="/install">Install page</a>—no Violentmonkey or Tampermonkey needed. (Only the older userscript <code>Acads-Tools/amaes-toolkit</code>, its Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> have been retired.)
+        <strong>AMAES Toolkit is actively maintained at <code>study-tool-amaes.pages.dev</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a>.</strong> Install directly from the <a href="/install">Get Extension page</a>—no Violentmonkey or Tampermonkey needed. (The older userscript <code>Acads-Tools/amaes-toolkit</code>, its Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> have been retired.)
       </div>
     </aside>
 
@@ -266,57 +273,57 @@
           <p>When you review a completed quiz, verified checkmarks are contributed automatically. Zero personal names, student IDs, or logins are ever collected.</p>
         </div>
         <div class="about-item">
-          <h3>Autonomous Background Pilot</h3>
-          <p>Runs hands-free across questions and pages. Automatically picks verified answers, resolves fallback study guides, and advances cleanly.</p>
+          <h3>Hands-Free Quiz Helper</h3>
+          <p>Automatically highlights verified answers, resolves fallback study guides, and advances through pages cleanly while never auto-submitting.</p>
         </div>
         <div class="about-item">
-          <h3>Multi-Provider AI</h3>
-          <p>Direct in-quiz AI solving via Google Gemini, Claude, OpenAI, and OpenAI-Compatible endpoints, with in-session caching, elimination guards, and configurable retries.</p>
+          <h3>Optional AI Support</h3>
+          <p>Connect your own Google Gemini, Claude, OpenAI, or OpenAI-compatible API key for direct in-quiz solving with built-in elimination guards.</p>
         </div>
         <div class="about-item">
-          <h3>Online Study Guides</h3>
-          <p>Integrates student study guides (AMAUOED &amp; Jenny's Online) directly into the Study Library with live course match indicators and fallback auto-picking.</p>
+          <h3>Built-In Study Guides</h3>
+          <p>Integrates student study guides (AMAUOED &amp; Jenny's Online) directly into the Study Library with live course match indicators.</p>
         </div>
         <div class="about-item">
-          <h3>1-Click Solving &amp; Shortcuts</h3>
-          <p>Auto-highlights correct choices on Moodle, with instant shortcuts like <kbd>C</kbd> to copy for AI, <kbd>V</kbd> to paste AI answers, and 1-click lecture completion.</p>
+          <h3>Quick Keyboard Shortcuts</h3>
+          <p>Auto-highlights correct choices on Moodle, with instant shortcuts like <kbd>C</kbd> to copy for AI, <kbd>V</kbd> to paste answers, and 1-click lecture completion.</p>
         </div>
       </div>
 
       <div class="entity-comparison" aria-label="Legacy userscript vs official extension comparison">
         <div class="entity-comparison-header">
-          <h3>Legacy Userscript vs. Official Extension</h3>
-          <span class="entity-stats-note"><span data-live-courses>54</span> courses · <span data-live-verified>11,435</span> verified answers synced daily from Study-Tool/database</span>
+          <h3>Old Userscript vs. New Browser Extension</h3>
+          <span class="entity-stats-note"><span data-live-courses>54</span> courses · <span data-live-verified>11,431</span> verified answers synced daily</span>
         </div>
         <div class="comparison-table-wrap">
           <table class="comparison-table">
             <thead>
               <tr>
                 <th>Attribute</th>
-                <th>Official MV3 Browser Extension (Active)</th>
+                <th>Official Browser Extension (Active)</th>
                 <th>Legacy Userscript (Retired)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>Runtime</td>
-                <td>Standalone MV3 extension (Chrome, Edge, Brave, Opera, Firefox 109+)</td>
-                <td>Required Violentmonkey or Tampermonkey</td>
+                <td>How It Runs</td>
+                <td data-label="Official Browser Extension (Active)">Standalone browser extension (Chrome, Edge, Brave, Opera, Firefox 109+)</td>
+                <td data-label="Legacy Userscript (Retired)">Required Violentmonkey or Tampermonkey</td>
               </tr>
               <tr>
                 <td>Official Home</td>
-                <td><code>study-tool-amaes.pages.dev</code> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a></td>
-                <td><code>Acads-Tools/amaes-toolkit</code>, Greasy Fork, <code>amaestoolkit.pages.dev</code></td>
+                <td data-label="Official Browser Extension (Active)"><code>study-tool-amaes.pages.dev</code> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a></td>
+                <td data-label="Legacy Userscript (Retired)"><code>Acads-Tools/amaes-toolkit</code>, Greasy Fork, <code>amaestoolkit.pages.dev</code></td>
               </tr>
               <tr>
-                <td>Answer Database</td>
-                <td>Live sync with <a href="/dashboard">/dashboard</a> &amp; <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Study-Tool/database</a> (<span data-live-courses>54</span> courses, <span data-live-verified>11,435</span> verified)</td>
-                <td>Unmaintained static legacy mirror</td>
+                <td>Answer Directory</td>
+                <td data-label="Official Browser Extension (Active)">Searchable at <a href="/courses/">Find Answers</a> &amp; <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Study-Tool/database</a> (<span data-live-courses>54</span> courses, <span data-live-verified>11,431</span> verified)</td>
+                <td data-label="Legacy Userscript (Retired)">Unmaintained static legacy mirror</td>
               </tr>
               <tr>
-                <td>AI &amp; Automation</td>
-                <td>Multi-provider AI (Gemini, Claude, OpenAI, OpenAI-compatible), autonomous pilot, grades harvester, activity auto-marker</td>
-                <td>Legacy userscript UI only; no further updates</td>
+                <td>Features &amp; Updates</td>
+                <td data-label="Official Browser Extension (Active)">Multi-provider AI, hands-free helper, grades harvester, activity auto-marker, daily answer sync</td>
+                <td data-label="Legacy Userscript (Retired)">Old userscript UI only; no further updates</td>
               </tr>
             </tbody>
           </table>
@@ -324,8 +331,8 @@
       </div>
 
       <div class="about-footer-action dual-footer-actions">
-        <a class="button primary" href="/install">Install Extension</a>
-        <a class="button secondary" id="about-database-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Browse Public Answer Archive</a>
+        <a class="button primary" href="/install">Get Extension</a>
+        <a class="button secondary" href="/courses/">Find Course Answers</a>
       </div>
     </section>
 
@@ -355,28 +362,28 @@
     </section>
 
     <section class="about-card faq-card" id="faq" aria-label="Frequently Asked Questions">
-      <div class="card-kicker">MIGRATION &amp; FAQ</div>
+      <div class="card-kicker">HELP &amp; FAQ</div>
       <h2>Frequently Asked Questions</h2>
       <div class="faq-list">
         <div class="about-item">
+          <h3>Can I use this on my phone?</h3>
+          <p><strong>Yes, for looking up answers.</strong> Open <a href="/courses/">Find Answers</a> to search all <strong data-live-courses>54</strong> courses and <strong data-live-verified>11,431</strong> verified answers directly in your phone browser. To auto-highlight answers inside Moodle quizzes, install the extension on a Windows, Mac, or Linux laptop.</p>
+        </div>
+        <div class="about-item">
           <h3>Is AMAES Toolkit discontinued? What happened to the old userscript?</h3>
-          <p><strong>No.</strong> AMAES Toolkit is actively maintained at <code>v0.1.10</code> as a standalone Manifest V3 browser extension at <code>https://study-tool-amaes.pages.dev/</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">https://github.com/Study-Tool/amaes</a>. Only the legacy Violentmonkey/Tampermonkey userscript (<code>Acads-Tools/amaes-toolkit</code>) was retired and replaced by this extension.</p>
+          <p><strong>No.</strong> AMAES Toolkit is actively maintained at <code data-live-version>v0.1.10</code> as a standalone browser extension at <code>https://study-tool-amaes.pages.dev/</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">https://github.com/Study-Tool/amaes</a>. Only the legacy Violentmonkey/Tampermonkey userscript (<code>Acads-Tools/amaes-toolkit</code>) was retired and replaced by this extension.</p>
         </div>
         <div class="about-item">
           <h3>Are acads-tools.github.io, amaestoolkit.pages.dev, and the Greasy Fork userscript still active?</h3>
-          <p><strong>No.</strong> The legacy Violentmonkey/Tampermonkey userscript, Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> are retired and no longer receive updates. The official actively maintained successor is the standalone browser extension at <code>https://study-tool-amaes.pages.dev/</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">https://github.com/Study-Tool/amaes</a>.</p>
+          <p><strong>No.</strong> The legacy Violentmonkey/Tampermonkey userscript, Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> are retired and no longer receive updates. Use <code>https://study-tool-amaes.pages.dev/</code> instead.</p>
         </div>
         <div class="about-item">
           <h3>Do I need Violentmonkey or Tampermonkey to use AMAES Toolkit?</h3>
-          <p><strong>No.</strong> AMAES Toolkit is now a standalone Manifest V3 browser extension for Chrome, Edge, Brave, Opera, and Firefox. Download the ZIP from the <a href="/install">Install page</a> and load it directly in your browser without any third-party script manager.</p>
-        </div>
-        <div class="about-item">
-          <h3>Which browsers and AMAOEd Moodle portals are supported?</h3>
-          <p>AMAES Toolkit supports Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (109+) on Windows, macOS, and Linux, and works on <code>semestral.amaes.com</code> and <code>semestralexam.amaes.com</code> AMAOEd Moodle portals.</p>
+          <p><strong>No.</strong> AMAES Toolkit is now a standalone browser extension for Chrome, Edge, Brave, Opera, and Firefox. Download the ZIP from the <a href="/install">Get Extension page</a> and load it directly in your browser without any script manager.</p>
         </div>
         <div class="about-item">
           <h3>Where can I browse or search the AMAES Moodle answer database?</h3>
-          <p>You can search verified course answers directly on <a href="/dashboard">https://study-tool-amaes.pages.dev/dashboard</a> or browse the daily public archive at <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">https://github.com/Study-Tool/database</a>, covering <strong data-live-courses>54</strong> courses and <strong data-live-verified>11,435</strong> verified answers.</p>
+          <p>Search verified course answers directly on <a href="/courses/">Find Answers</a> (covering <strong data-live-courses>54</strong> courses and <strong data-live-verified>11,431</strong> verified answers), check <a href="/dashboard">Service Status</a>, or inspect the raw archive at <a id="about-database-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Study-Tool/database</a>.</p>
         </div>
       </div>
     </section>
@@ -386,11 +393,11 @@
       <div class="qr-compact-row">
         <div class="qr-compact-info">
           <h2>Share AMAES Toolkit with classmates</h2>
-          <p>Scan with your phone to open <code>study-tool-amaes.pages.dev</code>, or click the QR code to maximize and download.</p>
+          <p>Scan with your phone to open <code>study-tool-amaes.pages.dev</code>, or tap the QR code to enlarge and download.</p>
         </div>
-        <a class="qr-download-link" id="qr-card-link" href="assets/amaes-toolkit-qr.png" download="amaes-toolkit-qr.png" title="Click to maximize full screen and download QR code">
+        <a class="qr-download-link" id="qr-card-link" href="assets/amaes-toolkit-qr.png" download="amaes-toolkit-qr.png" title="Tap to enlarge and download QR code">
           <div class="qr-image-wrapper">
-            <img src="assets/amaes-toolkit-qr.png" alt="Scan QR code to open https://study-tool-amaes.pages.dev/" width="90" height="90">
+            <img src="assets/amaes-toolkit-qr.svg" alt="Scan QR code to open https://study-tool-amaes.pages.dev/" width="90" height="90">
             <div class="qr-hover-overlay">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="15 3 21 3 21 9"/>
@@ -398,7 +405,7 @@
                 <line x1="21" y1="3" x2="14" y2="10"/>
                 <line x1="3" y1="21" x2="10" y2="14"/>
               </svg>
-              <span>Maximize</span>
+              <span>Enlarge</span>
             </div>
           </div>
         </a>
@@ -407,8 +414,8 @@
   </main>
 
   <footer>
-    <span>Privacy-first extension · no personal tracking</span>
-    <span class="footer-links">· <a href="/install">Install</a> · <a href="#about">Features</a> · <a href="#terms">Terms &amp; Disclaimer</a> · <a href="#faq">FAQ</a> · <a href="/dashboard">Dashboard</a> · <a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Database Repo</a> · <a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Repo</a> · <a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Support</a></span>
+    <span>AMAES Toolkit · Free &amp; anonymous study archive</span>
+    <span class="footer-links">· <a href="/courses/">Find Answers</a> · <a href="/install">Get Extension</a> · <a href="#about">How It Works</a> · <a href="#terms">Terms &amp; Disclaimer</a> · <a href="#faq">FAQ</a> · <a href="/dashboard">Service Status</a> · <a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a> · <a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
   </footer>
 
   <div class="qr-modal-backdrop" id="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
@@ -416,7 +423,7 @@
       <button class="qr-modal-close" id="qr-modal-close" type="button" aria-label="Close fullscreen QR view">&times;</button>
       <div class="qr-modal-card">
         <div class="qr-modal-image-wrapper">
-          <img src="assets/amaes-toolkit-qr.png" alt="Scan QR code to open https://study-tool-amaes.pages.dev/" width="320" height="320" class="qr-modal-img">
+          <img src="assets/amaes-toolkit-qr.svg" alt="Scan QR code to open https://study-tool-amaes.pages.dev/" width="320" height="320" class="qr-modal-img">
         </div>
         <div class="qr-modal-content">
           <h2 id="qr-modal-title">AMAES Toolkit</h2>
@@ -431,6 +438,6 @@
       </div>
     </div>
   </div>
-  <script src="site.js"></script>
+  <script src="assets/site.3085e926.js" defer></script>
 </body>
 </html>

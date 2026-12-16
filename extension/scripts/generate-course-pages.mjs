@@ -7,17 +7,14 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 const PORTAL_DIR = path.join(ROOT_DIR, 'portal');
-const DATA_DIR = process.env.DATABASE_DATA_DIR
+const DEFAULT_DATA_DIR = process.env.DATABASE_DATA_DIR
   ? path.resolve(process.env.DATABASE_DATA_DIR)
   : path.join(ROOT_DIR, 'database', 'data');
-const COURSES_DIR = path.join(PORTAL_DIR, 'courses');
-const SITEMAP_PATH = path.join(PORTAL_DIR, 'sitemap.xml');
-const REDIRECTS_PATH = path.join(PORTAL_DIR, '_redirects');
 const SITE_BASE = 'https://study-tool-amaes.pages.dev';
 const FALLBACK_DATE = '2026-12-15';
 
 // Official AMAOEd / AMAES subject titles used when a course JSON only stores the code.
-const COURSE_TITLE_MAP = {
+export const COURSE_TITLE_MAP = {
   BAMM6301: 'International Business and Trade',
   COMP6103: 'Current Trends and Issues in Computing',
   CS6200: 'Human-Computer Interaction',
@@ -47,7 +44,7 @@ const COURSE_TITLE_MAP = {
   PHYED6200: 'Team Sports'
 };
 
-function escapeHtml(value) {
+export function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -56,7 +53,7 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function slugify(value) {
+export function slugify(value) {
   return String(value || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -64,7 +61,7 @@ function slugify(value) {
     .replace(/-{2,}/g, '-');
 }
 
-function classifyDept(code) {
+export function classifyDept(code) {
   const upper = String(code || '').toUpperCase();
   if (/^ITE?/.test(upper)) return { slug: 'it', label: 'IT / ITE' };
   if (/^(CS|COMP)/.test(upper)) return { slug: 'cs', label: 'CS / COMP' };
@@ -73,7 +70,7 @@ function classifyDept(code) {
   return { slug: 'other', label: 'PE / NSTP / Other' };
 }
 
-function getAnswerText(q) {
+export function getAnswerText(q) {
   if (!q || typeof q !== 'object') return '';
   if (typeof q.answer === 'string' && q.answer.trim()) return q.answer.trim();
   if (Array.isArray(q.answers) && q.answers.length > 0) {
@@ -82,7 +79,7 @@ function getAnswerText(q) {
   return '';
 }
 
-function dedupeChoices(rawChoices) {
+export function dedupeChoices(rawChoices) {
   if (!Array.isArray(rawChoices) || rawChoices.length === 0) return [];
   const seen = new Set();
   const out = [];
@@ -97,7 +94,7 @@ function dedupeChoices(rawChoices) {
   return out.slice(0, 6);
 }
 
-function buildCourseSlug(code, title) {
+export function buildCourseSlug(code, title) {
   const codeSlug = slugify(code);
   const titleSlug = slugify(title);
   if (!titleSlug || titleSlug === codeSlug) return codeSlug;
@@ -105,19 +102,141 @@ function buildCourseSlug(code, title) {
   return `${titleSlug}-${codeSlug}`;
 }
 
+function safeJsonForScriptTag(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function themeInitScript() {
   return `<script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>`;
 }
 
-function renderCoursePage(course) {
+function renderUnifiedHeader({ rootRel, coursesRel, activeSection }) {
+  const isHome = activeSection === 'home';
+  const isCourses = activeSection === 'courses';
+  const isInstall = activeSection === 'install';
+  const logoSrc = `${rootRel}assets/amaes-toolkit-logo.png`;
+  return `<header class="topbar">
+    <a class="brand" href="/" data-local-href="${rootRel}index.html" aria-label="AMAES Toolkit home"><img src="${logoSrc}" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <nav class="top-links" id="site-nav" aria-label="Primary navigation">
+      <a class="github-link${isHome ? ' active' : ''}" href="/" data-local-href="${rootRel}index.html"${isHome ? ' aria-current="page"' : ''}>Home</a>
+      <a class="github-link${isCourses ? ' active' : ''}" href="/courses/" data-local-href="${coursesRel}"${isCourses ? ' aria-current="page"' : ''}>Find Answers</a>
+      <a class="github-link${isInstall ? ' active' : ''}" href="/install" data-local-href="${rootRel}install.html"${isInstall ? ' aria-current="page"' : ''}>Get Extension</a>
+      <a class="github-link" href="/#faq" data-local-href="${rootRel}index.html#faq">Help &amp; Terms</a>
+    </nav>
+    <div class="topbar-actions">
+      <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light Mode</button>
+      <button class="nav-toggle-btn" type="button" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation menu">
+        <svg class="nav-icon-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        <svg class="nav-icon-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+        <span class="nav-toggle-label">Menu</span>
+      </button>
+    </div>
+  </header>`;
+}
+
+export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
+  if (!fs.existsSync(dataDir)) {
+    throw new Error(`Database data directory not found: ${dataDir}`);
+  }
+
+  const files = fs.readdirSync(dataDir)
+    .filter((f) => f.endsWith('.json') && f !== 'manifest.json')
+    .sort();
+
+  const courses = [];
+  let totalVerified = 0;
+  let totalQuestions = 0;
+  let totalRaw = 0;
+
+  for (const file of files) {
+    const fullPath = path.join(dataDir, file);
+    const rawText = fs.readFileSync(fullPath, 'utf8');
+    const raw = JSON.parse(rawText);
+    if (raw.answerSharingDisabled) continue;
+
+    const code = String(raw.subjectCode || path.basename(file, '.json')).trim().toUpperCase();
+    const rawName = String(raw.subjectName || '').trim();
+    const title = (rawName && rawName.toUpperCase() !== code)
+      ? rawName
+      : (COURSE_TITLE_MAP[code] || code);
+    const dept = classifyDept(code);
+    const slug = buildCourseSlug(code, title);
+    const updatedAt = raw.updatedAt ? String(raw.updatedAt) : '';
+    const updatedDate = updatedAt ? updatedAt.slice(0, 10) : '';
+
+    const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
+    const seenQ = new Set();
+    const questions = [];
+    let verifiedCount = 0;
+
+    for (const q of rawQuestions) {
+      const qText = String(q && q.question ? q.question : '').trim();
+      const ansText = getAnswerText(q);
+      if (!qText || !ansText) continue;
+      const dedupeKey = qText.toLowerCase().replace(/\s+/g, ' ');
+      if (seenQ.has(dedupeKey)) continue;
+      seenQ.add(dedupeKey);
+      const isVerified = q.verified !== false;
+      if (isVerified) verifiedCount += 1;
+      const entry = {
+        question: qText,
+        answer: ansText,
+        verified: isVerified,
+        choices: dedupeChoices(q.choices)
+      };
+      if (q.confirmations && Number(q.confirmations) > 1) {
+        entry.confirmations = Number(q.confirmations);
+      }
+      questions.push(entry);
+    }
+
+    if (questions.length === 0) continue;
+
+    // Sort verified questions first, then alphabetical for deterministic output
+    questions.sort((a, b) => {
+      if (a.verified !== b.verified) return a.verified ? -1 : 1;
+      return a.question.localeCompare(b.question);
+    });
+
+    courses.push({
+      code,
+      title,
+      dept,
+      slug,
+      updatedAt,
+      updatedDate,
+      verifiedCount,
+      studyGuideCount: questions.length - verifiedCount,
+      rawCount: rawQuestions.length,
+      questions,
+      canonicalPath: `/courses/${dept.slug}/${slug}`,
+      relativeFromCoursesIndex: `${dept.slug}/${slug}.html`
+    });
+    totalVerified += verifiedCount;
+    totalQuestions += questions.length;
+    totalRaw += rawQuestions.length;
+  }
+
+  return { courses, totalVerified, totalQuestions, totalRaw };
+}
+
+function renderCoursePage(course, assets, latestVersion) {
   const displayTitle = course.title !== course.code
     ? `${course.code} — ${course.title}`
     : `${course.code} Moodle Course Answers`;
   const pageTitle = `${displayTitle} | AMAES Toolkit`;
   const canonicalUrl = `${SITE_BASE}${course.canonicalPath}`;
-  const verifiedLabel = course.verifiedCount > 0
+  const unverifiedCount = course.questions.length - course.verifiedCount;
+  const verifiedLabel = course.verifiedCount > 0 && unverifiedCount > 0
+    ? `${course.verifiedCount.toLocaleString()} verified · ${unverifiedCount.toLocaleString()} unverified`
+    : course.verifiedCount > 0
     ? `${course.verifiedCount.toLocaleString()} verified answers`
-    : `${course.questions.length.toLocaleString()} study guide entries`;
+    : `${course.questions.length.toLocaleString()} unverified answers`;
   const metaDesc = `Browse and search ${verifiedLabel} for ${displayTitle} (AMAOEd / semestral.amaes.com Moodle). Free, anonymous study archive powered by AMAES Toolkit.`;
 
   const jsonLd = JSON.stringify({
@@ -127,7 +246,7 @@ function renderCoursePage(course) {
         '@type': 'BreadcrumbList',
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'AMAES Toolkit', item: `${SITE_BASE}/` },
-          { '@type': 'ListItem', position: 2, name: 'Courses', item: `${SITE_BASE}/courses/` },
+          { '@type': 'ListItem', position: 2, name: 'Find Answers', item: `${SITE_BASE}/courses/` },
           { '@type': 'ListItem', position: 3, name: course.code, item: canonicalUrl }
         ]
       },
@@ -141,11 +260,13 @@ function renderCoursePage(course) {
     ]
   }, null, 2);
 
+  // Render every question directly in crawlable HTML for full word-for-word SEO indexing
+  // (CSS content-visibility: auto keeps mobile scrolling fast without hiding content from Googlebot).
   const qaCardsHtml = course.questions.map((q, index) => {
     const qText = escapeHtml(q.question);
     const ansText = escapeHtml(q.answer);
-    const badgeClass = q.verified ? 'qa-badge is-verified' : 'qa-badge';
-    const badgeLabel = q.verified ? 'Verified' : 'Study Guide';
+    const badgeClass = q.verified ? 'qa-badge is-verified' : 'qa-badge is-unverified';
+    const badgeLabel = q.verified ? 'Verified' : 'Unverified';
 
     let choicesHtml = '';
     if (q.choices.length > 1) {
@@ -181,6 +302,8 @@ function renderCoursePage(course) {
   <meta name="description" content="${escapeHtml(metaDesc)}">
   <meta name="keywords" content="${escapeHtml(`${course.code}, ${course.title}, ${course.code} answers, AMAOEd ${course.code}, AMAES Toolkit, semestral.amaes.com`)}">
   <meta name="robots" content="index, follow">
+  <meta name="amaes-version" content="${escapeHtml(latestVersion)}">
+  <meta name="amaes-root" content="../..">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="AMAES Toolkit">
@@ -193,23 +316,13 @@ function renderCoursePage(course) {
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <link rel="icon" type="image/png" href="../../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
-  <link rel="stylesheet" href="../../site.css">
+  <link rel="stylesheet" href="../../${assets.siteCss}">
   <script type="application/ld+json">
 ${jsonLd}
   </script>
 </head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="/" data-local-href="../../index.html"><img src="../../assets/amaes-toolkit-logo.png" alt="" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
-    <nav class="top-links" aria-label="Site links">
-      <a class="github-link" href="/" data-local-href="../../index.html">Home</a>
-      <a class="github-link nav-cta" href="/install" data-local-href="../../install.html">Install</a>
-      <a class="github-link active" href="/courses/" data-local-href="../index.html">Courses</a>
-      <a class="github-link" href="/#terms" data-local-href="../../index.html#terms">Disclaimer</a>
-      <a class="github-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Database</a>
-      <button class="theme-toggle-btn" type="button" data-theme-toggle>Light Mode</button>
-    </nav>
-  </header>
+<body data-page="course-detail" data-course-code="${escapeHtml(course.code)}" data-canonical-url="${escapeHtml(canonicalUrl)}" data-total-questions="${course.questions.length}">
+  ${renderUnifiedHeader({ rootRel: '../../', coursesRel: '../index.html', activeSection: 'courses' })}
 
   <main>
     <section class="course-page-header">
@@ -218,7 +331,7 @@ ${jsonLd}
           <nav class="course-breadcrumbs" aria-label="Breadcrumb">
             <a href="/" data-local-href="../../index.html">Home</a>
             <span aria-hidden="true">/</span>
-            <a href="/courses/" data-local-href="../index.html">Courses</a>
+            <a href="/courses/" data-local-href="../index.html">Find Answers</a>
             <span aria-hidden="true">/</span>
             <span>${escapeHtml(course.dept.label)}</span>
             <span aria-hidden="true">/</span>
@@ -244,15 +357,15 @@ ${jsonLd}
       </aside>
 
       <div class="extension-upsell">
-        <p><strong>Want these answers highlighted automatically inside Moodle?</strong> Install the free AMAES Toolkit extension in 60 seconds.</p>
-        <a class="button primary compact-btn" href="/install" data-local-href="../../install.html">Install Extension</a>
+        <p><strong>Using a laptop?</strong> Get the free browser extension to highlight answers automatically inside Moodle quizzes.</p>
+        <a class="button primary compact-btn" href="/install" data-local-href="../../install.html">Get Extension</a>
       </div>
     </section>
 
     <div class="sticky-qa-search">
       <div class="sticky-qa-inner">
         <div class="big-search-wrap">
-          <input id="courseQaSearch" type="search" placeholder="Search any question or answer in ${escapeHtml(course.code)}..." autocomplete="off" aria-label="Search questions in ${escapeHtml(course.code)}">
+          <input id="courseQaSearch" type="search" placeholder="Search questions in ${escapeHtml(course.code)}..." autocomplete="off" aria-label="Search questions in ${escapeHtml(course.code)}">
           <button id="clearSearchBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
         <span id="qaMatchCount" class="qa-match-count">${course.questions.length.toLocaleString()} questions</span>
@@ -263,180 +376,25 @@ ${jsonLd}
       ${qaCardsHtml}
     </section>
 
-    <div id="qaLoadMoreWrap" class="qa-load-more-wrap" hidden>
-      <span id="qaLoadMoreInfo" class="qa-load-more-info"></span>
-      <div class="qa-load-more-actions">
-        <button type="button" id="qaLoadMoreBtn" class="button outline compact-btn">Show 100 more</button>
-        <button type="button" id="qaShowAllBtn" class="button outline compact-btn">Show all</button>
-      </div>
-    </div>
-
     <div id="noMatchState" class="empty-state" hidden>No questions matched your search. Try fewer keywords.</div>
   </main>
 
   <button type="button" id="backToTopBtn" class="back-to-top-btn" hidden>Back to top</button>
 
   <footer>
-    <span>AMAES Toolkit · PolyForm Noncommercial 1.0.0 · No personal tracking</span>
-    <span class="footer-links">· <a href="/" data-local-href="../../index.html">Home</a> · <a href="/courses/" data-local-href="../index.html">All Courses</a> · <a href="/install" data-local-href="../../install.html">Install</a> · <a href="/#terms" data-local-href="../../index.html#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database/blob/main/data/${encodeURIComponent(course.code)}.json" target="_blank" rel="noreferrer">Source JSON</a></span>
+    <span>AMAES Toolkit · Free &amp; anonymous study archive</span>
+    <span class="footer-links">· <a href="/" data-local-href="../../index.html">Home</a> · <a href="/courses/" data-local-href="../index.html">Find Answers</a> · <a href="/install" data-local-href="../../install.html">Get Extension</a> · <a href="/dashboard" data-local-href="../../dashboard.html">Service Status</a> · <a href="/#terms" data-local-href="../../index.html#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database/blob/main/data/${encodeURIComponent(course.code)}.json" target="_blank" rel="noreferrer">Raw Database</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
   </footer>
-
-  <script>
-    (function () {
-      'use strict';
-      const THEME_KEY = 'amaes_portal_theme';
-      function applyTheme(theme) {
-        const resolved = theme === 'light' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', resolved);
-        document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
-          btn.textContent = resolved === 'light' ? 'Dark Mode' : 'Light Mode';
-          btn.setAttribute('aria-pressed', resolved === 'light' ? 'true' : 'false');
-        });
-      }
-      let saved = 'dark';
-      try { saved = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (_) {}
-      applyTheme(saved);
-      document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-          try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
-          applyTheme(next);
-        });
-      });
-
-      if (window.location.protocol === 'file:') {
-        document.querySelectorAll('a[data-local-href]').forEach(function (a) {
-          a.setAttribute('href', a.getAttribute('data-local-href'));
-        });
-      }
-
-      const searchInput = document.getElementById('courseQaSearch');
-      const clearBtn = document.getElementById('clearSearchBtn');
-      const countEl = document.getElementById('qaMatchCount');
-      const noMatch = document.getElementById('noMatchState');
-      const loadMoreWrap = document.getElementById('qaLoadMoreWrap');
-      const loadMoreInfo = document.getElementById('qaLoadMoreInfo');
-      const loadMoreBtn = document.getElementById('qaLoadMoreBtn');
-      const showAllBtn = document.getElementById('qaShowAllBtn');
-      const cards = Array.from(document.querySelectorAll('#qaList .qa-card'));
-      const total = cards.length;
-      const PAGE_SIZE = 100;
-      let searchIndex = null;
-      let visibleLimit = PAGE_SIZE;
-      let debounceTimer = null;
-
-      function ensureSearchIndex() {
-        if (searchIndex) return searchIndex;
-        searchIndex = new Array(total);
-        for (let i = 0; i < total; i += 1) {
-          const qEl = cards[i].querySelector('.qa-question');
-          const aEl = cards[i].querySelector('.qa-answer-text');
-          const text = ((qEl ? qEl.textContent : '') + ' ' + (aEl ? aEl.textContent : '')).toLowerCase();
-          searchIndex[i] = text;
-        }
-        return searchIndex;
-      }
-
-      function applyFilter(resetLimit) {
-        if (resetLimit) visibleLimit = PAGE_SIZE;
-        const q = searchInput.value.trim().toLowerCase();
-        clearBtn.hidden = !q;
-        const idx = q ? ensureSearchIndex() : null;
-        let matched = 0;
-        let rendered = 0;
-        for (let i = 0; i < total; i += 1) {
-          const hit = !q || idx[i].indexOf(q) !== -1;
-          if (hit) {
-            matched += 1;
-            const show = rendered < visibleLimit;
-            cards[i].hidden = !show;
-            if (show) rendered += 1;
-          } else {
-            cards[i].hidden = true;
-          }
-        }
-        countEl.textContent = q
-          ? matched.toLocaleString() + ' of ' + total.toLocaleString() + ' matches'
-          : total.toLocaleString() + ' questions';
-        noMatch.hidden = matched > 0;
-        const remaining = matched - rendered;
-        if (remaining > 0) {
-          loadMoreWrap.hidden = false;
-          loadMoreInfo.textContent = 'Showing ' + rendered.toLocaleString() + ' of ' + matched.toLocaleString() + (q ? ' matching questions' : ' questions');
-          loadMoreBtn.textContent = 'Show ' + Math.min(PAGE_SIZE, remaining).toLocaleString() + ' more';
-          showAllBtn.textContent = 'Show all (' + matched.toLocaleString() + ')';
-        } else {
-          loadMoreWrap.hidden = true;
-        }
-      }
-
-      searchInput.addEventListener('input', function () {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(function () { applyFilter(true); }, 120);
-      });
-      clearBtn.addEventListener('click', function () {
-        clearTimeout(debounceTimer);
-        searchInput.value = '';
-        applyFilter(true);
-        searchInput.focus();
-      });
-      loadMoreBtn.addEventListener('click', function () {
-        visibleLimit += PAGE_SIZE;
-        applyFilter(false);
-      });
-      showAllBtn.addEventListener('click', function () {
-        visibleLimit = total;
-        applyFilter(false);
-      });
-
-      const initialQuery = new URLSearchParams(window.location.search).get('q');
-      if (initialQuery) {
-        searchInput.value = initialQuery;
-      }
-      applyFilter(true);
-
-      document.getElementById('qaList').addEventListener('click', function (e) {
-        const btn = e.target.closest('.qa-copy-btn');
-        if (!btn) return;
-        const text = btn.getAttribute('data-copy') || '';
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(function () {
-            btn.textContent = 'Copied';
-            setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
-          }).catch(function () {});
-        }
-      });
-
-      const copyPageBtn = document.getElementById('copyPageLinkBtn');
-      if (copyPageBtn) {
-        copyPageBtn.addEventListener('click', function () {
-          const shareUrl = '${canonicalUrl}';
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(shareUrl).then(function () {
-              copyPageBtn.textContent = 'Link Copied';
-              setTimeout(function () { copyPageBtn.textContent = 'Copy Link'; }, 1500);
-            }).catch(function () {});
-          }
-        });
-      }
-
-      const topBtn = document.getElementById('backToTopBtn');
-      window.addEventListener('scroll', function () {
-        topBtn.hidden = window.scrollY < 420;
-      }, { passive: true });
-      topBtn.addEventListener('click', function () {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    }());
-  </script>
+  <script src="../../${assets.siteJs}" defer></script>
+  <script src="../../${assets.coursesJs}" defer></script>
 </body>
 </html>
 `;
 }
 
-function renderCoursesIndex(courses, totalVerified, totalQuestions) {
+function renderCoursesIndex(courses, totalVerified, totalQuestions, assets, latestVersion) {
   const canonicalUrl = `${SITE_BASE}/courses/`;
-  const pageTitle = 'AMAOEd & AMAES Moodle Courses — Verified Answer Directory | AMAES Toolkit';
+  const pageTitle = 'Find AMAOEd & AMAES Course Answers — Study Directory | AMAES Toolkit';
   const metaDesc = `Browse ${courses.length} AMAOEd and AMAES Moodle courses with ${totalVerified.toLocaleString()} verified answers (${totalQuestions.toLocaleString()} total entries). Free, searchable study directory powered by AMAES Toolkit.`;
 
   const jsonLd = JSON.stringify({
@@ -446,7 +404,7 @@ function renderCoursesIndex(courses, totalVerified, totalQuestions) {
         '@type': 'BreadcrumbList',
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'AMAES Toolkit', item: `${SITE_BASE}/` },
-          { '@type': 'ListItem', position: 2, name: 'Courses', item: canonicalUrl }
+          { '@type': 'ListItem', position: 2, name: 'Find Answers', item: canonicalUrl }
         ]
       },
       {
@@ -461,11 +419,14 @@ function renderCoursesIndex(courses, totalVerified, totalQuestions) {
 
   const cardsHtml = courses.map((course) => {
     const label = course.title !== course.code ? course.title : 'Verified Moodle Course Bank';
-    const badge = course.verifiedCount > 0
+    const unverifiedCount = course.questions.length - course.verifiedCount;
+    const badge = course.verifiedCount > 0 && unverifiedCount > 0
+      ? `${course.verifiedCount.toLocaleString()} verified · ${unverifiedCount.toLocaleString()} unverified`
+      : course.verifiedCount > 0
       ? `${course.verifiedCount.toLocaleString()} verified`
-      : `${course.questions.length.toLocaleString()} study guide`;
+      : `${course.questions.length.toLocaleString()} unverified`;
     const searchBlob = escapeHtml(`${course.code} ${course.title} ${course.dept.label}`.toLowerCase());
-    return `<a class="course-card" href="${escapeHtml(course.canonicalPath)}" data-local-href="${escapeHtml(course.relativeFromCoursesIndex)}" data-dept="${escapeHtml(course.dept.slug)}" data-search="${searchBlob}">
+    return `<a class="course-card" href="${escapeHtml(course.canonicalPath)}" data-local-href="${escapeHtml(course.relativeFromCoursesIndex)}" data-code="${escapeHtml(course.code)}" data-dept="${escapeHtml(course.dept.slug)}" data-search="${searchBlob}">
       <div class="course-card-top">
         <span class="course-code-tag">${escapeHtml(course.code)}</span>
         <span class="course-count-pill">${escapeHtml(badge)}</span>
@@ -484,6 +445,8 @@ function renderCoursesIndex(courses, totalVerified, totalQuestions) {
   <meta name="description" content="${escapeHtml(metaDesc)}">
   <meta name="keywords" content="AMAOEd courses, AMAES Moodle answers, IT6205A, CS6204, ITE6200, GE6101, AMAES answer bank, AMAES Toolkit">
   <meta name="robots" content="index, follow">
+  <meta name="amaes-version" content="${escapeHtml(latestVersion)}">
+  <meta name="amaes-root" content="..">
   <link rel="canonical" href="${canonicalUrl}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AMAES Toolkit">
@@ -496,29 +459,19 @@ function renderCoursesIndex(courses, totalVerified, totalQuestions) {
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
-  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="../${assets.siteCss}">
   <script type="application/ld+json">
 ${jsonLd}
   </script>
 </head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="/" data-local-href="../index.html"><img src="../assets/amaes-toolkit-logo.png" alt="" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
-    <nav class="top-links" aria-label="Site links">
-      <a class="github-link" href="/" data-local-href="../index.html">Home</a>
-      <a class="github-link nav-cta" href="/install" data-local-href="../install.html">Install</a>
-      <a class="github-link active" href="/courses/" data-local-href="index.html" aria-current="page">Courses</a>
-      <a class="github-link" href="/#terms" data-local-href="../index.html#terms">Disclaimer</a>
-      <a class="github-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Database</a>
-      <button class="theme-toggle-btn" type="button" data-theme-toggle>Light Mode</button>
-    </nav>
-  </header>
+<body data-page="courses-index">
+  ${renderUnifiedHeader({ rootRel: '../', coursesRel: 'index.html', activeSection: 'courses' })}
 
   <main>
     <section class="courses-hero">
-      <div class="eyebrow">Free Study Directory · ${courses.length} Courses · ${totalVerified.toLocaleString()} Verified Answers</div>
-      <h1>Browse AMAOEd &amp; AMAES Courses</h1>
-      <p>Search by subject code or course name and click any card to view and search answers—no login or install required. Want automatic highlighting inside Moodle? <a class="inline-text-link" href="/install" data-local-href="../install.html">Install the browser extension</a>.</p>
+      <div class="eyebrow">Free Study Directory · <span data-live-courses>${courses.length}</span> Courses · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified Answers</div>
+      <h1>Find AMAOEd &amp; AMAES Course Answers</h1>
+      <p>Type a course code or subject name, then tap any course card to search answers right away — no login or download needed. On a laptop? <a class="inline-text-link" href="/install" data-local-href="../install.html">Get the browser extension</a> for automatic highlighting inside Moodle.</p>
 
       <aside class="always-disclaimer" aria-label="Important Disclaimer">
         <div class="always-disclaimer-head">
@@ -531,12 +484,12 @@ ${jsonLd}
       </aside>
 
       <div class="big-search-wrap">
-        <input id="dirSearchInput" type="search" placeholder="Search courses by code or title (e.g. IT6205A, Information Assurance, CS6204, Calculus)..." autocomplete="off" aria-label="Search courses">
+        <input id="dirSearchInput" type="search" placeholder="Search code or course (e.g. IT6205A)..." autocomplete="off" aria-label="Search courses by code or title">
         <button id="dirClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
       </div>
 
       <div class="dept-tabs" id="dirDeptTabs" role="tablist" aria-label="Filter courses by department">
-        <button type="button" class="dept-tab active" data-dept="all">All (${courses.length})</button>
+        <button type="button" class="dept-tab active" data-dept="all">All (<span data-live-courses>${courses.length}</span>)</button>
         <button type="button" class="dept-tab" data-dept="it">IT / ITE</button>
         <button type="button" class="dept-tab" data-dept="cs">CS / COMP</button>
         <button type="button" class="dept-tab" data-dept="ge">General Ed</button>
@@ -549,82 +502,15 @@ ${jsonLd}
       ${cardsHtml}
     </section>
 
-    <div id="dirEmptyState" class="empty-state" hidden>No courses matched your search. Try another subject code or switch department filter to All.</div>
+    <div id="dirEmptyState" class="empty-state" hidden>No courses matched your search. Try another subject code or switch the department filter to All.</div>
   </main>
 
   <footer>
-    <span>AMAES Toolkit · PolyForm Noncommercial 1.0.0 · No personal tracking</span>
-    <span class="footer-links">· <a href="/" data-local-href="../index.html">Home</a> · <a href="/install" data-local-href="../install.html">Install</a> · <a href="/dashboard" data-local-href="../dashboard.html">Live Lookup &amp; Status</a> · <a href="/#terms" data-local-href="../index.html#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Database Repo</a></span>
+    <span>AMAES Toolkit · Free &amp; anonymous study archive</span>
+    <span class="footer-links">· <a href="/" data-local-href="../index.html">Home</a> · <a href="/install" data-local-href="../install.html">Get Extension</a> · <a href="/dashboard" data-local-href="../dashboard.html">Service Status</a> · <a href="/#terms" data-local-href="../index.html#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
   </footer>
-
-  <script>
-    (function () {
-      'use strict';
-      const THEME_KEY = 'amaes_portal_theme';
-      function applyTheme(theme) {
-        const resolved = theme === 'light' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', resolved);
-        document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
-          btn.textContent = resolved === 'light' ? 'Dark Mode' : 'Light Mode';
-          btn.setAttribute('aria-pressed', resolved === 'light' ? 'true' : 'false');
-        });
-      }
-      let saved = 'dark';
-      try { saved = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (_) {}
-      applyTheme(saved);
-      document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-          try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
-          applyTheme(next);
-        });
-      });
-
-      if (window.location.protocol === 'file:') {
-        document.querySelectorAll('a[data-local-href]').forEach(function (a) {
-          a.setAttribute('href', a.getAttribute('data-local-href'));
-        });
-      }
-
-      const searchInput = document.getElementById('dirSearchInput');
-      const clearBtn = document.getElementById('dirClearBtn');
-      const emptyEl = document.getElementById('dirEmptyState');
-      const cards = Array.from(document.querySelectorAll('#courseCardGrid .course-card'));
-      let activeDept = 'all';
-
-      function filterCourses() {
-        const q = searchInput.value.trim().toLowerCase();
-        clearBtn.hidden = !q;
-        let shown = 0;
-        for (let i = 0; i < cards.length; i += 1) {
-          const card = cards[i];
-          const deptMatch = activeDept === 'all' || card.getAttribute('data-dept') === activeDept;
-          const textMatch = !q || (card.getAttribute('data-search') || '').indexOf(q) !== -1;
-          const visible = deptMatch && textMatch;
-          card.hidden = !visible;
-          if (visible) shown += 1;
-        }
-        emptyEl.hidden = shown > 0;
-      }
-
-      searchInput.addEventListener('input', filterCourses);
-      clearBtn.addEventListener('click', function () {
-        searchInput.value = '';
-        filterCourses();
-        searchInput.focus();
-      });
-
-      document.getElementById('dirDeptTabs').addEventListener('click', function (e) {
-        const tab = e.target.closest('.dept-tab');
-        if (!tab) return;
-        activeDept = tab.getAttribute('data-dept') || 'all';
-        document.querySelectorAll('#dirDeptTabs .dept-tab').forEach(function (t) {
-          t.classList.toggle('active', t === tab);
-        });
-        filterCourses();
-      });
-    }());
-  </script>
+  <script src="../${assets.siteJs}" defer></script>
+  <script src="../${assets.coursesJs}" defer></script>
 </body>
 </html>
 `;
@@ -659,7 +545,7 @@ ${items}
 `;
 }
 
-function buildRedirects(courses) {
+function buildRedirects(courses, prunedVersions = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9']) {
   const lines = [
     '# Permanent 301 redirects from code-only course URLs to descriptive SEO slugs'
   ];
@@ -670,95 +556,58 @@ function buildRedirects(courses) {
       lines.push(`${oldPath} ${c.canonicalPath} 301`);
     }
   }
+  lines.push('');
+  lines.push('# Historical pruned release ZIP fallbacks (redirect to GitHub Releases)');
+  for (const ver of prunedVersions) {
+    lines.push(`/downloads/amaes-toolkit-chrome-v${ver}.zip https://github.com/Study-Tool/amaes/releases/tag/v${ver} 302`);
+    lines.push(`/downloads/amaes-toolkit-firefox-v${ver}.zip https://github.com/Study-Tool/amaes/releases/tag/v${ver} 302`);
+  }
   return `${lines.join('\n')}\n`;
 }
 
-function main() {
-  if (!fs.existsSync(DATA_DIR)) {
-    throw new Error(`Database data directory not found: ${DATA_DIR}`);
-  }
+export function generateCoursePages({
+  dataDir = DEFAULT_DATA_DIR,
+  portalDir = PORTAL_DIR,
+  assets = { siteCss: 'site.css', siteJs: 'site.js', coursesJs: 'courses.js' },
+  latestVersion = '0.1.10',
+  loadedData = null
+} = {}) {
+  const coursesDir = path.join(portalDir, 'courses');
+  const sitemapPath = path.join(portalDir, 'sitemap.xml');
+  const redirectsPath = path.join(portalDir, '_redirects');
 
-  fs.rmSync(COURSES_DIR, { recursive: true, force: true });
-  fs.mkdirSync(COURSES_DIR, { recursive: true });
+  const data = loadedData || loadCoursesFromDataDir(dataDir);
+  const { courses, totalVerified, totalQuestions } = data;
 
-  const files = fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.json')).sort();
-  const courses = [];
-  let totalVerified = 0;
-  let totalQuestions = 0;
+  fs.rmSync(coursesDir, { recursive: true, force: true });
+  fs.mkdirSync(coursesDir, { recursive: true });
 
-  for (const file of files) {
-    const raw = JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8'));
-    if (raw.answerSharingDisabled) continue;
-
-    const code = String(raw.subjectCode || path.basename(file, '.json')).trim().toUpperCase();
-    const rawName = String(raw.subjectName || '').trim();
-    const title = (rawName && rawName.toUpperCase() !== code)
-      ? rawName
-      : (COURSE_TITLE_MAP[code] || code);
-    const dept = classifyDept(code);
-    const slug = buildCourseSlug(code, title);
-    const updatedDate = raw.updatedAt ? String(raw.updatedAt).slice(0, 10) : '';
-
-    const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
-    const seenQ = new Set();
-    const questions = [];
-    let verifiedCount = 0;
-
-    for (const q of rawQuestions) {
-      const qText = String(q && q.question ? q.question : '').trim();
-      const ansText = getAnswerText(q);
-      if (!qText || !ansText) continue;
-      const dedupeKey = qText.toLowerCase().replace(/\s+/g, ' ');
-      if (seenQ.has(dedupeKey)) continue;
-      seenQ.add(dedupeKey);
-      const isVerified = q.verified !== false;
-      if (isVerified) verifiedCount += 1;
-      questions.push({
-        question: qText,
-        answer: ansText,
-        verified: isVerified,
-        choices: dedupeChoices(q.choices)
-      });
-    }
-
-    if (questions.length === 0) continue;
-
-    // Sort verified questions first, then alphabetical for deterministic output
-    questions.sort((a, b) => {
-      if (a.verified !== b.verified) return a.verified ? -1 : 1;
-      return a.question.localeCompare(b.question);
-    });
-
-    const deptDir = path.join(COURSES_DIR, dept.slug);
+  for (const course of courses) {
+    const deptDir = path.join(coursesDir, course.dept.slug);
     fs.mkdirSync(deptDir, { recursive: true });
-
-    const course = {
-      code,
-      title,
-      dept,
-      slug,
-      updatedDate,
-      verifiedCount,
-      questions,
-      canonicalPath: `/courses/${dept.slug}/${slug}`,
-      relativeFromCoursesIndex: `${dept.slug}/${slug}.html`
-    };
-
-    fs.writeFileSync(path.join(deptDir, `${slug}.html`), renderCoursePage(course), 'utf8');
-    courses.push(course);
-    totalVerified += verifiedCount;
-    totalQuestions += questions.length;
+    fs.writeFileSync(
+      path.join(deptDir, `${course.slug}.html`),
+      renderCoursePage(course, assets, latestVersion),
+      'utf8'
+    );
   }
 
   fs.writeFileSync(
-    path.join(COURSES_DIR, 'index.html'),
-    renderCoursesIndex(courses, totalVerified, totalQuestions),
+    path.join(coursesDir, 'index.html'),
+    renderCoursesIndex(courses, totalVerified, totalQuestions, assets, latestVersion),
     'utf8'
   );
-  fs.writeFileSync(SITEMAP_PATH, buildSitemap(courses), 'utf8');
-  fs.writeFileSync(REDIRECTS_PATH, buildRedirects(courses), 'utf8');
+  fs.writeFileSync(sitemapPath, buildSitemap(courses), 'utf8');
+  fs.writeFileSync(redirectsPath, buildRedirects(courses), 'utf8');
 
-  console.log(`Generated ${courses.length} course pages (${totalVerified.toLocaleString()} verified / ${totalQuestions.toLocaleString()} total questions), sitemap.xml, and _redirects.`);
+  return data;
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  const pkgPath = path.join(ROOT_DIR, 'extension', 'package.json');
+  const latestVersion = fs.existsSync(pkgPath)
+    ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || '0.1.10'
+    : '0.1.10';
+  const { courses, totalVerified, totalQuestions } = generateCoursePages({ latestVersion });
+  console.log(`Generated ${courses.length} course pages (${totalVerified.toLocaleString()} verified / ${totalQuestions.toLocaleString()} total entries), sitemap.xml, and _redirects.`);
+}

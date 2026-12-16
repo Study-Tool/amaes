@@ -9,11 +9,20 @@ ALL_CANDIDATES=(
   "$ROOT_DIR/extension/entrypoints"
   "$ROOT_DIR/extension/utils"
   "$ROOT_DIR/extension/wxt.config.ts"
+  "$ROOT_DIR/extension/scripts/build-portal.mjs"
+  "$ROOT_DIR/extension/scripts/generate-course-pages.mjs"
+  "$ROOT_DIR/.github/workflows/deploy-portal.yml"
   "$ROOT_DIR/portal/index.html"
   "$ROOT_DIR/portal/install.html"
+  "$ROOT_DIR/portal/dashboard.html"
   "$ROOT_DIR/portal/site.js"
   "$ROOT_DIR/portal/site.css"
-  "$ROOT_DIR/portal/dashboard.html"
+  "$ROOT_DIR/portal/courses.js"
+  "$ROOT_DIR/portal/dashboard.js"
+  "$ROOT_DIR/portal/_headers"
+  "$ROOT_DIR/portal/_redirects"
+  "$ROOT_DIR/portal/updates.json"
+  "$ROOT_DIR/database/scripts/generate_manifest.py"
   "$ROOT_DIR/database/relay/worker.js"
   "$ROOT_DIR/database/relay/wrangler.toml"
   "$ROOT_DIR/database/.github/workflows/daily-sync.yml"
@@ -25,13 +34,33 @@ LEGACY_CANDIDATES=(
   "$ROOT_DIR/extension/entrypoints"
   "$ROOT_DIR/extension/utils"
   "$ROOT_DIR/extension/wxt.config.ts"
+  "$ROOT_DIR/extension/scripts/build-portal.mjs"
+  "$ROOT_DIR/extension/scripts/generate-course-pages.mjs"
+  "$ROOT_DIR/.github/workflows/deploy-portal.yml"
   "$ROOT_DIR/portal/site.js"
   "$ROOT_DIR/portal/site.css"
+  "$ROOT_DIR/portal/courses.js"
+  "$ROOT_DIR/portal/dashboard.js"
+  "$ROOT_DIR/portal/_headers"
+  "$ROOT_DIR/portal/updates.json"
+  "$ROOT_DIR/database/scripts/generate_manifest.py"
   "$ROOT_DIR/database/relay/worker.js"
   "$ROOT_DIR/database/relay/wrangler.toml"
   "$ROOT_DIR/database/.github/workflows/daily-sync.yml"
   "$ROOT_DIR/HANDOFF.md"
 )
+
+# Also scan fingerprinted CSS/JS bundles emitted into portal/assets/
+shopt -s nullglob
+for bundle in \
+  "$ROOT_DIR"/portal/assets/site.*.css \
+  "$ROOT_DIR"/portal/assets/site.*.js \
+  "$ROOT_DIR"/portal/assets/courses.*.js \
+  "$ROOT_DIR"/portal/assets/dashboard.*.js; do
+  ALL_CANDIDATES+=("$bundle")
+  LEGACY_CANDIDATES+=("$bundle")
+done
+shopt -u nullglob
 
 STRICT_TARGETS=()
 for path in "${ALL_CANDIDATES[@]}"; do

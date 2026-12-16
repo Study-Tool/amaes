@@ -4,7 +4,8 @@
       "updates": [
         {
           "version": "0.1.10",
-          "update_link": "https://study-tool-amaes.pages.dev/downloads/amaes-toolkit.xpi"
+          "update_link": "https://study-tool-amaes.pages.dev/downloads/amaes-toolkit-firefox-v0.1.10.zip",
+          "update_info_url": "https://study-tool-amaes.pages.dev/install"
         }
       ]
     }
