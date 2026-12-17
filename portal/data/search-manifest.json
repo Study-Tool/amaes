@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-17T14:20:23Z",
+  "totals": {
+    "courses": 134,
+    "verifiedEntries": 11430,
+    "studyGuideEntries": 16859,
+    "uncategorizedEntries": 7233,
+    "totalEntries": 35522,
+    "indexedItems": 34919
+  },
+  "crossref": {
+    "matchedQuestions": 20104,
+    "agreeCount": 19327,
+    "conflictCount": 777,
+    "internalConflictGroups": 206,
+    "truncatedUncategorized": 452,
+    "excelDateSuspectUncategorized": 10
+  },
+  "shards": {
+    "verified": {
+      "path": "assets/search-verified.3dff8fe7.json",
+      "count": 11093,
+      "rawEntries": 11430,
+      "bytes": 1752174,
+      "gzipBytes": 437053
+    },
+    "study_guide": {
+      "path": "assets/search-studyguide.43b45dbb.json",
+      "count": 16593,
+      "rawEntries": 16859,
+      "bytes": 2723443,
+      "gzipBytes": 669837
+    },
+    "uncategorized": {
+      "path": "assets/search-uncategorized.45d8e69f.json",
+      "count": 7233,
+      "rawEntries": 7233,
+      "bytes": 1105619,
+      "gzipBytes": 314607
+    }
+  }
+}

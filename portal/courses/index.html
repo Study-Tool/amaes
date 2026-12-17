@@ -7,7 +7,7 @@
   <meta name="description" content="Browse 134 AMAOEd and AMAES Moodle courses with 11,430 verified answers (28,289 total entries). Free, searchable study directory powered by AMAES Toolkit.">
   <meta name="keywords" content="AMAOEd courses, AMAES Moodle answers, IT6205A, CS6204, ITE6200, GE6101, AMAES answer bank, AMAES Toolkit">
   <meta name="robots" content="index, follow">
-  <meta name="amaes-version" content="0.1.11">
+  <meta name="amaes-version" content="0.1.12">
   <meta name="amaes-root" content="..">
   <link rel="canonical" href="https://study-tool-amaes.pages.dev/courses/">
   <meta property="og:type" content="website">
@@ -21,7 +21,7 @@
   <meta name="twitter:description" content="Browse 134 AMAOEd and AMAES Moodle courses with 11,430 verified answers (28,289 total entries). Free, searchable study directory powered by AMAES Toolkit.">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="../assets/site.d06da4ce.css">
+  <link rel="stylesheet" href="../assets/site.e0b78ccf.css">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -62,6 +62,7 @@
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
       <a class="github-link" href="/" data-local-href="../index.html">Home</a>
       <a class="github-link active" href="/courses/" data-local-href="index.html" aria-current="page">Find Answers</a>
+      <a class="github-link" href="/search" data-local-href="../search.html">Search All</a>
       <a class="github-link" href="/install" data-local-href="../install.html">Get Extension</a>
       <a class="github-link" href="/#faq" data-local-href="../index.html#faq">Help &amp; Terms</a>
     </nav>
@@ -77,9 +78,9 @@
 
   <main>
     <section class="courses-hero">
-      <div class="eyebrow courses-kicker">Free Study Directory · <span data-live-courses>134</span> Courses · <span data-live-total>28,289</span> Total Questions · <span data-live-verified>11,430</span> Verified · <span data-live-unverified>16,859</span> Unverified</div>
+      <div class="eyebrow courses-kicker">Free Study Directory · <span data-live-courses>134</span> Courses · <span data-live-total>28,289</span> Total Questions · <span data-live-verified>11,430</span> Verified · <span data-live-unverified>16,859</span> Unverified · <span data-live-uncategorized>7,233</span> Uncategorized</div>
       <h1>Find AMAOEd &amp; AMAES Course Answers</h1>
-      <p>Type a course code or subject name, then tap any course card to search answers right away — no login or download needed. On a laptop? <a class="inline-text-link" href="/install" data-local-href="../install.html">Get the browser extension</a> for automatic highlighting inside Moodle.</p>
+      <p>Type a course code or subject name, then tap any course card to search answers right away — no login or download needed. Not sure which course? Use <strong>Search All Questions</strong> to search across every subject at once. On a laptop? <a class="inline-text-link" href="/install" data-local-href="../install.html">Get the browser extension</a> for automatic highlighting inside Moodle.</p>
 
       <aside class="always-disclaimer" aria-label="Important Disclaimer">
         <div class="always-disclaimer-head">
@@ -91,9 +92,12 @@
         </p>
       </aside>
 
-      <div class="big-search-wrap">
-        <input id="dirSearchInput" type="search" placeholder="Search code or course (e.g. IT6205A)..." autocomplete="off" aria-label="Search courses by code or title">
-        <button id="dirClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
+      <div class="dir-search-row">
+        <div class="big-search-wrap">
+          <input id="dirSearchInput" type="search" placeholder="Search code or course (e.g. IT6205A)..." autocomplete="off" aria-label="Search courses by code or title">
+          <button id="dirClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
+        </div>
+        <a class="button primary dir-search-all-cta" href="/search" data-local-href="../search.html">Search All Questions (35,500+)</a>
       </div>
 
       <div class="dept-tabs" id="dirDeptTabs" role="tablist" aria-label="Filter courses by department">
@@ -1179,6 +1183,14 @@
       <p class="course-card-title">Income Taxation</p>
       <div class="course-card-foot">PE / NSTP / Other · Open answers</div>
     </a>
+<a class="course-card course-card-uncategorized" href="/courses/other/uncategorized" data-local-href="other/uncategorized.html" data-code="UNCATEGORIZED" data-dept="other" data-uncategorized="true" data-search="uncategorized uncategorized (jenny&#39;s online archive) jenny&#39;s online archive unverified study archive all answers">
+      <div class="course-card-top">
+        <span class="course-code-tag">UNCATEGORIZED</span>
+        <span class="course-count-pill is-unverified-pill">7,233 unverified</span>
+      </div>
+      <p class="course-card-title">Uncategorized (Jenny&#39;s Online Archive)</p>
+      <div class="course-card-foot">Unverified Study Archive · Paginated reference</div>
+    </a>
     </section>
 
     <div id="dirEmptyState" class="empty-state" hidden>No courses matched your search. Try another subject code or switch the department filter to All.</div>
@@ -1186,9 +1198,9 @@
 
   <footer>
     <span>AMAES Toolkit · Free &amp; anonymous study archive</span>
-    <span class="footer-links">· <a href="/" data-local-href="../index.html">Home</a> · <a href="/install" data-local-href="../install.html">Get Extension</a> · <a href="/dashboard" data-local-href="../dashboard.html">Service Status</a> · <a href="/#terms" data-local-href="../index.html#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
+    <span class="footer-links">· <a href="/" data-local-href="../index.html">Home</a> · <a href="/search" data-local-href="../search.html">Search All</a> · <a href="/install" data-local-href="../install.html">Get Extension</a> · <a href="/dashboard" data-local-href="../dashboard.html">Service Status</a> · <a href="/#terms" data-local-href="../index.html#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
   </footer>
-  <script src="../assets/site.f6efa0bf.js" defer></script>
-  <script src="../assets/courses.595c6751.js" defer></script>
+  <script src="../assets/site.d7a2683c.js" defer></script>
+  <script src="../assets/courses.8e311685.js" defer></script>
 </body>
 </html>

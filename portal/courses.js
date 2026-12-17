@@ -1,6 +1,283 @@
 (function () {
   'use strict';
 
+  function copyText(text, onSuccess) {
+    const value = String(text || '');
+    if (!value) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(function () {
+        if (onSuccess) onSuccess();
+      }).catch(function () {
+        fallbackCopy(value, onSuccess);
+      });
+      return;
+    }
+    fallbackCopy(value, onSuccess);
+  }
+
+  function fallbackCopy(value, onSuccess) {
+    if (typeof document === 'undefined' || !document.body) return;
+    const tmp = document.createElement('textarea');
+    tmp.value = value;
+    tmp.setAttribute('readonly', '');
+    tmp.style.position = 'fixed';
+    tmp.style.opacity = '0';
+    tmp.style.pointerEvents = 'none';
+    document.body.appendChild(tmp);
+    tmp.select();
+    try {
+      if (document.execCommand && document.execCommand('copy') && onSuccess) {
+        onSuccess();
+      }
+    } catch (_) {}
+    tmp.remove();
+  }
+
+  function renderPaginatedCard(q, absoluteIndex) {
+    const card = document.createElement('article');
+    card.className = 'qa-card';
+
+    const top = document.createElement('div');
+    top.className = 'qa-card-top';
+
+    const num = document.createElement('span');
+    num.className = 'qa-num';
+    num.textContent = '#' + (absoluteIndex + 1);
+
+    const badges = document.createElement('div');
+    badges.className = 'qa-badges';
+
+    const mainBadge = document.createElement('span');
+    mainBadge.className = q.verified ? 'qa-badge is-verified' : 'qa-badge is-unverified';
+    mainBadge.textContent = q.verified ? 'Verified' : 'Uncategorized (Unverified)';
+    badges.appendChild(mainBadge);
+
+    if (q.conflicted) {
+      const confBadge = document.createElement('span');
+      confBadge.className = 'qa-badge is-conflict';
+      confBadge.textContent = 'Conflicted';
+      badges.appendChild(confBadge);
+    }
+    if (q.truncated) {
+      const truncBadge = document.createElement('span');
+      truncBadge.className = 'qa-badge is-caution';
+      truncBadge.textContent = 'Truncated (255-char)';
+      badges.appendChild(truncBadge);
+    }
+    if (q.excelDateSuspect) {
+      const dateBadge = document.createElement('span');
+      dateBadge.className = 'qa-badge is-caution';
+      dateBadge.textContent = 'Excel Date Suspect';
+      badges.appendChild(dateBadge);
+    }
+
+    top.appendChild(num);
+    top.appendChild(badges);
+
+    const qEl = document.createElement('div');
+    qEl.className = 'qa-question';
+    qEl.textContent = String(q.question || '');
+
+    const ansText = String(q.answer || '');
+    const ansRow = document.createElement('div');
+    ansRow.className = 'qa-answer-row';
+
+    const ansBox = document.createElement('div');
+    ansBox.className = 'qa-answer-text';
+    const ansLabel = document.createElement('span');
+    ansLabel.className = 'qa-answer-label';
+    ansLabel.textContent = 'Answer';
+    const ansStrong = document.createElement('strong');
+    ansStrong.textContent = ansText;
+    ansBox.appendChild(ansLabel);
+    ansBox.appendChild(ansStrong);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'qa-copy-btn';
+    copyBtn.setAttribute('data-copy', ansText);
+    copyBtn.textContent = 'Copy';
+
+    ansRow.appendChild(ansBox);
+    ansRow.appendChild(copyBtn);
+
+    card.appendChild(top);
+    card.appendChild(qEl);
+    card.appendChild(ansRow);
+
+    if (Array.isArray(q.alternateAnswers) && q.alternateAnswers.length > 0) {
+      const details = document.createElement('details');
+      details.className = 'qa-conflict-details';
+      const summary = document.createElement('summary');
+      summary.textContent = 'View alternate answer(s) from source conflict';
+      const note = document.createElement('p');
+      note.className = 'qa-conflict-note';
+      note.appendChild(document.createTextNode('Alternate answer(s) reported in sheet: '));
+      const strong = document.createElement('strong');
+      strong.textContent = q.alternateAnswers.join(' | ');
+      note.appendChild(strong);
+      note.appendChild(document.createTextNode('. Verify manually before relying on either answer.'));
+      details.appendChild(summary);
+      details.appendChild(note);
+      card.appendChild(details);
+    }
+
+    return card;
+  }
+
+  function createPaginatedController(options) {
+    const pageSize = Number(options.pageSize) > 0 ? Number(options.pageSize) : 60;
+    const qaList = options.qaList;
+    const countEl = options.countEl;
+    const noMatch = options.noMatch;
+    const paginationBar = options.paginationBar;
+    const pageStatusEl = options.pageStatusEl;
+    const prevBtn = options.prevBtn;
+    const nextBtn = options.nextBtn;
+    const showMoreBtn = options.showMoreBtn;
+
+    let allItems = [];
+    let searchBlobs = [];
+    let filteredIndices = [];
+    let currentPage = 1;
+    let visibleCount = pageSize;
+    let currentQuery = '';
+
+    function setItems(items) {
+      allItems = Array.isArray(items) ? items : [];
+      searchBlobs = new Array(allItems.length);
+      for (let i = 0; i < allItems.length; i += 1) {
+        const it = allItems[i];
+        searchBlobs[i] = (String(it.question || '') + ' ' + String(it.answer || '')).toLowerCase();
+      }
+      applyFilter(currentQuery);
+    }
+
+    function renderSlice() {
+      const totalMatched = filteredIndices.length;
+      const totalPages = Math.max(1, Math.ceil(totalMatched / pageSize));
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+
+      const startIdx = (currentPage - 1) * pageSize;
+      const endIdx = Math.min(totalMatched, startIdx + visibleCount);
+
+      qaList.textContent = '';
+
+      if (totalMatched === 0) {
+        if (noMatch) noMatch.hidden = false;
+        if (paginationBar) paginationBar.hidden = true;
+        if (countEl) {
+          countEl.textContent = '0 of ' + allItems.length.toLocaleString() + ' matches';
+        }
+        return { rendered: 0, totalMatched: 0, currentPage: 1, totalPages: 1 };
+      }
+
+      if (noMatch) noMatch.hidden = true;
+
+      const frag = document.createDocumentFragment();
+      for (let i = startIdx; i < endIdx; i += 1) {
+        const itemIdx = filteredIndices[i];
+        frag.appendChild(renderPaginatedCard(allItems[itemIdx], i));
+      }
+      qaList.appendChild(frag);
+
+      const rangeText = (startIdx + 1).toLocaleString() + '-' + endIdx.toLocaleString();
+      if (countEl) {
+        countEl.textContent = currentQuery
+          ? 'Showing ' + rangeText + ' of ' + totalMatched.toLocaleString() + ' matches'
+          : 'Showing ' + rangeText + ' of ' + totalMatched.toLocaleString() + ' entries';
+      }
+
+      if (paginationBar) {
+        paginationBar.hidden = totalMatched <= pageSize && endIdx >= totalMatched;
+      }
+      if (pageStatusEl) {
+        pageStatusEl.textContent = 'Page ' + currentPage.toLocaleString() + ' of ' +
+          totalPages.toLocaleString() + ' (' + rangeText + ' of ' + totalMatched.toLocaleString() + ')';
+      }
+      if (prevBtn) prevBtn.disabled = currentPage <= 1;
+      if (nextBtn) nextBtn.disabled = endIdx >= totalMatched;
+      if (showMoreBtn) {
+        const remaining = totalMatched - endIdx;
+        showMoreBtn.hidden = remaining <= 0;
+        if (remaining > 0) {
+          showMoreBtn.textContent = 'Show More (+' + Math.min(pageSize, remaining) + ')';
+        }
+      }
+
+      return { rendered: endIdx - startIdx, totalMatched: totalMatched, currentPage: currentPage, totalPages: totalPages };
+    }
+
+    function applyFilter(rawQuery) {
+      currentQuery = String(rawQuery || '').trim().toLowerCase();
+      currentPage = 1;
+      visibleCount = pageSize;
+      filteredIndices = [];
+      for (let i = 0; i < allItems.length; i += 1) {
+        if (!currentQuery || searchBlobs[i].indexOf(currentQuery) !== -1) {
+          filteredIndices.push(i);
+        }
+      }
+      return renderSlice();
+    }
+
+    function nextPage() {
+      const totalPages = Math.max(1, Math.ceil(filteredIndices.length / pageSize));
+      const pagesCovered = Math.max(1, Math.ceil(visibleCount / pageSize));
+      if (currentPage + pagesCovered - 1 < totalPages) {
+        currentPage = Math.min(totalPages, currentPage + pagesCovered);
+        visibleCount = pageSize;
+        return renderSlice();
+      }
+      return null;
+    }
+
+    function prevPage() {
+      if (currentPage > 1) {
+        currentPage -= 1;
+        visibleCount = pageSize;
+        return renderSlice();
+      }
+      return null;
+    }
+
+    function showMore() {
+      const startIdx = (currentPage - 1) * pageSize;
+      if (startIdx + visibleCount < filteredIndices.length) {
+        visibleCount += pageSize;
+        return renderSlice();
+      }
+      return null;
+    }
+
+    return {
+      setItems: setItems,
+      applyFilter: applyFilter,
+      nextPage: nextPage,
+      prevPage: prevPage,
+      showMore: showMore,
+      getState: function () {
+        return {
+          totalItems: allItems.length,
+          totalMatched: filteredIndices.length,
+          currentPage: currentPage,
+          visibleCount: visibleCount,
+          pageSize: pageSize
+        };
+      }
+    };
+  }
+
+  if (typeof globalThis !== 'undefined') {
+    globalThis.AMAESPortalCourses = {
+      renderPaginatedCard: renderPaginatedCard,
+      createPaginatedController: createPaginatedController
+    };
+  }
+
+  if (typeof document === 'undefined' || !document.body) return;
+
   const pageType = document.body.getAttribute('data-page');
 
   // --- Courses Directory Page (/courses/) ---
@@ -65,6 +342,147 @@
     const qaList = document.getElementById('qaList');
     if (!searchInput || !qaList) return;
 
+    const paginatedCode = document.body.getAttribute('data-paginated-course');
+
+    // Copy answer button delegation (works for both static and paginated cards)
+    qaList.addEventListener('click', function (e) {
+      const btn = e.target.closest('.qa-copy-btn');
+      if (!btn) return;
+      let text = btn.getAttribute('data-copy') || '';
+      if (!text) {
+        const row = btn.closest('.qa-answer-row');
+        const strong = row ? row.querySelector('strong') : null;
+        text = strong ? strong.textContent : '';
+      }
+      copyText(text, function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
+      });
+    });
+
+    const copyPageBtn = document.getElementById('copyPageLinkBtn');
+    const canonicalUrl = document.body.getAttribute('data-canonical-url') || window.location.href;
+    if (copyPageBtn) {
+      copyPageBtn.addEventListener('click', function () {
+        copyText(canonicalUrl, function () {
+          copyPageBtn.textContent = 'Link Copied';
+          setTimeout(function () { copyPageBtn.textContent = 'Copy Link'; }, 1500);
+        });
+      });
+    }
+
+    const topBtn = document.getElementById('backToTopBtn');
+    if (topBtn) {
+      window.addEventListener('scroll', function () {
+        topBtn.hidden = window.scrollY < 420;
+      }, { passive: true });
+      topBtn.addEventListener('click', function () {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+
+    // --- Paginated JSON-Backed Course Mode (UNCATEGORIZED) ---
+    if (paginatedCode) {
+      const pageSize = parseInt(document.body.getAttribute('data-page-size') || '60', 10) || 60;
+      const isFile = window.location.protocol === 'file:';
+      const jsonUrl = isFile
+        ? (document.body.getAttribute('data-local-course-json') || '../../data/courses/' + paginatedCode + '.json')
+        : (document.body.getAttribute('data-course-json') || '/data/courses/' + paginatedCode + '.json');
+
+      const paginationBar = document.getElementById('qaPaginationBar');
+      const pageStatusEl = document.getElementById('qaPageStatus');
+      const prevBtn = document.getElementById('qaPrevPageBtn');
+      const nextBtn = document.getElementById('qaNextPageBtn');
+      const showMoreBtn = document.getElementById('qaShowMoreBtn');
+
+      const controller = createPaginatedController({
+        pageSize: pageSize,
+        qaList: qaList,
+        countEl: countEl,
+        noMatch: noMatch,
+        paginationBar: paginationBar,
+        pageStatusEl: pageStatusEl,
+        prevBtn: prevBtn,
+        nextBtn: nextBtn,
+        showMoreBtn: showMoreBtn
+      });
+
+      let loadedFullJson = false;
+      let debounceTimer = null;
+
+      function handleSearchInput() {
+        const val = searchInput.value.trim();
+        if (clearBtn) clearBtn.hidden = !val;
+        if (loadedFullJson) {
+          controller.applyFilter(val);
+        }
+      }
+
+      searchInput.addEventListener('input', function () {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(handleSearchInput, 90);
+      });
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+          clearTimeout(debounceTimer);
+          searchInput.value = '';
+          handleSearchInput();
+          searchInput.focus();
+        });
+      }
+
+      if (prevBtn) {
+        prevBtn.addEventListener('click', function () {
+          if (loadedFullJson && controller.prevPage()) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+          if (loadedFullJson && controller.nextPage()) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        });
+      }
+      if (showMoreBtn) {
+        showMoreBtn.addEventListener('click', function () {
+          if (loadedFullJson) controller.showMore();
+        });
+      }
+
+      const initialQuery = new URLSearchParams(window.location.search).get('q');
+      if (initialQuery) {
+        searchInput.value = initialQuery;
+        if (clearBtn) clearBtn.hidden = false;
+      }
+
+      fetch(jsonUrl, { cache: 'no-cache', headers: { Accept: 'application/json' } })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          loadedFullJson = true;
+          const items = Array.isArray(data && data.questions) ? data.questions : [];
+          controller.setItems(items);
+          if (searchInput.value.trim()) {
+            controller.applyFilter(searchInput.value);
+          }
+        })
+        .catch(function () {
+          if (pageStatusEl) {
+            pageStatusEl.textContent = 'Showing initial static preview (could not load full archive JSON).';
+          }
+          if (nextBtn) nextBtn.disabled = true;
+          if (showMoreBtn) showMoreBtn.hidden = true;
+        });
+
+      return;
+    }
+
+    // --- Standard Static Course Detail Mode ---
     const cards = Array.from(qaList.querySelectorAll('.qa-card'));
     const total = cards.length;
     let searchIndex = null;
@@ -119,41 +537,6 @@
     if (initialQuery) {
       searchInput.value = initialQuery;
       applyFilter();
-    }
-
-    qaList.addEventListener('click', function (e) {
-      const btn = e.target.closest('.qa-copy-btn');
-      if (!btn) return;
-      const text = btn.getAttribute('data-copy') || '';
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          btn.textContent = 'Copied';
-          setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
-        }).catch(function () {});
-      }
-    });
-
-    const copyPageBtn = document.getElementById('copyPageLinkBtn');
-    const canonicalUrl = document.body.getAttribute('data-canonical-url') || window.location.href;
-    if (copyPageBtn) {
-      copyPageBtn.addEventListener('click', function () {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(canonicalUrl).then(function () {
-            copyPageBtn.textContent = 'Link Copied';
-            setTimeout(function () { copyPageBtn.textContent = 'Copy Link'; }, 1500);
-          }).catch(function () {});
-        }
-      });
-    }
-
-    const topBtn = document.getElementById('backToTopBtn');
-    if (topBtn) {
-      window.addEventListener('scroll', function () {
-        topBtn.hidden = window.scrollY < 420;
-      }, { passive: true });
-      topBtn.addEventListener('click', function () {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
     }
   }
 }());

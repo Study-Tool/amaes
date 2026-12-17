@@ -275,7 +275,7 @@
         for (const el of rawList) {
             if (!el || seen.has(el)) continue;
             if (typeof el.closest === 'function' && el.closest(
-                '.info, .im-controls, .submitbtns, .amaes-card-btn-container, .amaes-que-top-toolbar, .amaes-web-ai-row, .amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card'
+                '.info, .im-controls, .submitbtns, .amaes-card-btn-container, .amaes-que-top-toolbar, .amaes-web-ai-row, .amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-uncategorized-hint'
             )) {
                 continue;
             }
@@ -311,7 +311,7 @@
             '.amaes-ambiguous-question-match-note, .amaes-pool-changed-hint, .amaes-matching-row-conflict-note, .amaes-study-guide-conflict-note, ' +
             '.amaes-verified-badge, .amaes-unverified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-review-status-pill, ' +
             '.amaes-review-outcome-banner, .amaes-que-top-toolbar, .amaes-que-stop-btn, .amaes-web-ai-row, .amaes-card-btn-container, ' +
-            '.amaes-ai-question-tag, .amaes-study-guide-question-tag'
+            '.amaes-ai-question-tag, .amaes-study-guide-question-tag, .amaes-uncategorized-hint'
         ).forEach(el => el.remove());
 
         if (!qtextElem) {
@@ -488,6 +488,9 @@
         if (!item || item.verified !== true) return false;
         const src = String(item.source || '').toLowerCase();
         const evType = String(item.evidenceType || '').toLowerCase();
+        if (src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
+            return false;
+        }
         const trustedEvidence = ['moodle_review', '100_percent', 'moodle_100_percent', 'moodle_review_elimination'].includes(evType);
         const isAiOnlySource = item.isAiSuggestion === true ||
             evType === 'ai_inference' ||
@@ -502,6 +505,7 @@
     }
 
     function getStudyGuideInfo(item) {
+        if (isUncategorizedFallbackCandidate(item)) return null;
         const sources = [item && item.source, ...(Array.isArray(item && item.sources) ? item.sources : [])]
             .map(source => String(source || '').toLowerCase())
             .join(' ');
@@ -519,6 +523,167 @@
             };
         }
         return null;
+    }
+
+    function isUncategorizedFallbackCandidate(item) {
+        if (!item || typeof item !== 'object') return false;
+        const src = String(item.source || '').toLowerCase().trim();
+        const evType = String(item.evidenceType || '').toLowerCase().trim();
+        if (src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
+            return true;
+        }
+        if (Array.isArray(item.sources) && item.sources.some(s => String(s || '').toLowerCase().trim() === 'jennysonline_global')) {
+            return true;
+        }
+        return false;
+    }
+
+    function isAutoSelectableCandidate(item) {
+        if (!item || typeof item !== 'object') return false;
+        if (isUncategorizedFallbackCandidate(item)) return false;
+        return true;
+    }
+
+    function canUseUncategorizedFallback(subCode) {
+        if (typeof checkIsQuizAttemptPage !== 'function' || !checkIsQuizAttemptPage()) return false;
+        if (typeof checkIsReviewPage === 'function' && checkIsReviewPage()) return false;
+        const normalizedCode = String(subCode || '').toUpperCase().trim();
+        if (normalizedCode === 'UNCATEGORIZED') return false;
+        if (typeof isCourseNonReviewable === 'function' && isCourseNonReviewable(subCode)) return false;
+        if (typeof ANSWER_SHARING_DISABLED_COURSES !== 'undefined' &&
+            ANSWER_SHARING_DISABLED_COURSES &&
+            typeof ANSWER_SHARING_DISABLED_COURSES.has === 'function' &&
+            ANSWER_SHARING_DISABLED_COURSES.has(normalizedCode)) {
+            return false;
+        }
+        return true;
+    }
+
+    function getUncategorizedLookupFn() {
+        if (typeof globalThis !== 'undefined' && typeof globalThis.__amaesLookupUncategorized === 'function') {
+            return globalThis.__amaesLookupUncategorized;
+        }
+        if (typeof window !== 'undefined' && typeof window.__amaesLookupUncategorized === 'function') {
+            return window.__amaesLookupUncategorized;
+        }
+        return null;
+    }
+
+    function renderUncategorizedHintBanner(que, match) {
+        if (!que || !match || typeof match.answer !== 'string') return null;
+        const answerText = match.answer.trim();
+        if (!answerText) return null;
+        que.querySelectorAll('.amaes-uncategorized-hint').forEach(el => el.remove());
+
+        const banner = document.createElement('div');
+        banner.className = 'amaes-uncategorized-hint';
+        banner.setAttribute('role', 'note');
+        if (banner.dataset) {
+            banner.dataset.amaesDisplayOnly = 'true';
+            banner.dataset.amaesSource = 'jennysonline_global';
+            banner.dataset.amaesEvidenceType = 'uncategorized_fallback';
+        }
+        banner.style.cssText = [
+            'margin: 6px 0 8px 0',
+            'padding: 7px 11px',
+            'background: rgba(100, 116, 139, 0.08)',
+            'border: 1px solid rgba(100, 116, 139, 0.32)',
+            'border-left: 3px solid #64748b',
+            'border-radius: 6px',
+            'font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            'font-size: 11.5px',
+            'line-height: 1.4',
+            'color: var(--amaes-embed-text, #334155)',
+            'box-sizing: border-box'
+        ].join('; ');
+
+        const header = document.createElement('div');
+        header.style.cssText = 'display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px;';
+
+        const badge = document.createElement('span');
+        badge.className = 'amaes-uncategorized-hint-badge';
+        badge.textContent = 'Uncategorized Archive Hint (Unverified)';
+        badge.style.cssText = [
+            'background: #64748b',
+            'color: #ffffff',
+            'padding: 1px 6px',
+            'border-radius: 4px',
+            'font-weight: 700',
+            'font-size: 9.5px',
+            'letter-spacing: 0.3px'
+        ].join('; ');
+
+        const note = document.createElement('span');
+        note.textContent = 'Display-only reference — verify before selecting.';
+        note.style.cssText = 'font-size: 10.5px; color: #64748b;';
+
+        header.appendChild(badge);
+        header.appendChild(note);
+
+        const body = document.createElement('div');
+        body.className = 'amaes-uncategorized-hint-answer';
+        body.style.cssText = 'font-weight: 700; word-break: break-word; user-select: text;';
+        body.textContent = answerText;
+
+        banner.appendChild(header);
+        banner.appendChild(body);
+
+        const formulation = que.querySelector('.formulation, .content') || que;
+        const qtextElem = que.querySelector('.qtext, .formulation .qtext');
+        if (qtextElem && qtextElem.parentNode === formulation) {
+            formulation.insertBefore(banner, qtextElem);
+        } else {
+            formulation.insertBefore(banner, formulation.firstChild);
+        }
+        return banner;
+    }
+
+    function isUncategorizedAnswerEliminated(que, answerText, blockedNorms) {
+        const ansNorm = normalizeChoice(answerText || '');
+        if (!ansNorm) return true;
+        if (blockedNorms && (blockedNorms.has(ansNorm) || blockedNorms.has(unscriptDigits(ansNorm)))) {
+            return true;
+        }
+        const liveKnownWrong = que && que.dataset && que.dataset.amaesKnownWrongAnswers;
+        if (liveKnownWrong) {
+            try {
+                const parsedWrong = JSON.parse(liveKnownWrong);
+                if (Array.isArray(parsedWrong) && parsedWrong.some(w => {
+                    const wn = normalizeChoice(w && (w.norm || w.text || w));
+                    return wn && (wn === ansNorm || unscriptDigits(wn) === unscriptDigits(ansNorm));
+                })) {
+                    return true;
+                }
+            } catch (_) {}
+        }
+        return false;
+    }
+
+    function triggerUncategorizedFallbackLookup(que, moodleQRaw, subCode, blockedNorms) {
+        if (!que || !moodleQRaw) return;
+        if (!canUseUncategorizedFallback(subCode)) return;
+        if (que.dataset && que.dataset.amaesUncatChecked === '1') return;
+        const lookupFn = getUncategorizedLookupFn();
+        if (!lookupFn) return;
+        if (que.dataset) que.dataset.amaesUncatChecked = '1';
+        Promise.resolve()
+            .then(() => lookupFn([moodleQRaw]))
+            .then((matches) => {
+                if (!matches || typeof matches !== 'object') return;
+                if (typeof document !== 'undefined' && typeof document.contains === 'function' && !document.contains(que)) return;
+                if (!canUseUncategorizedFallback(subCode)) return;
+                // Course-first & verified-first precedence: never render if a course-scoped answer appeared while lookup was in flight.
+                if (que.querySelector('.amaes-verified-badge, .amaes-highlighted-choice, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint')) {
+                    return;
+                }
+                const match = matches[moodleQRaw] || Object.values(matches)[0] || null;
+                if (!match || typeof match.answer !== 'string' || !match.answer.trim()) return;
+                if (isUncategorizedAnswerEliminated(que, match.answer, blockedNorms)) return;
+                renderUncategorizedHintBanner(que, match);
+            })
+            .catch(() => {
+                // Fail-open: never block quiz interaction on archive lookup errors.
+            });
     }
 
     function setQuestionStudyGuideTag(que, label) {
@@ -1968,6 +2133,13 @@
                 res = highlightQuizAnswers(availableAnswers, !isRestrictedCourse && Boolean(autoQuizMode || autoPickQuiz));
             } else {
                 setLog(`<b>No Answers in DB:</b> Open amauoed or click Cloud Sync for <b>${subCode}</b>!`, "var(--accent-amber)");
+                if (!isRestrictedCourse && typeof triggerUncategorizedFallbackLookup === 'function' && typeof extractQuestionMatchPrompt === 'function') {
+                    queContainers.forEach(que => {
+                        if (typeof identifyQuestionType === 'function' && identifyQuestionType(que) === 'unknown') return;
+                        const qPrompt = extractQuestionMatchPrompt(que);
+                        if (qPrompt) triggerUncategorizedFallbackLookup(que, qPrompt, subCode, null);
+                    });
+                }
             }
 
             if (isRestrictedCourse) {
@@ -2200,7 +2372,7 @@
                 }
                 // 2. If question already has an unconfirmed community or study-guide candidate,
                 // and study guide fallback is enabled, pick it now and skip AI inference!
-                const unconfirmedChoice = firstBlockedQue.querySelector('.amaes-highlighted-choice input[type="radio"], .amaes-highlighted-choice input[type="checkbox"]');
+                const unconfirmedChoice = firstBlockedQue.querySelector('.amaes-highlighted-choice:not([data-amaes-display-only="true"]) input[type="radio"], .amaes-highlighted-choice:not([data-amaes-display-only="true"]) input[type="checkbox"]');
                 if (unconfirmedChoice && (autoPickStudyGuideFallback || autoPickQuiz) && !isQuestionManuallyEdited(firstBlockedQue) && !isAutoQuizPausedState()) {
                     if (!unconfirmedChoice.checked) {
                         unconfirmedChoice.checked = true;
@@ -5646,6 +5818,7 @@
         if (!subQuestionText) return { candidates: [], wrongAnswers: [], hasConflict: false };
         const rowPromptKey = normalizeQuestionMatchKey(subQuestionText);
         const candidates = questionsDb.filter(candidate => {
+            if (isUncategorizedFallbackCandidate(candidate)) return false;
             const candidatePrompt = candidate.qRaw || candidate.question || candidate.qNorm || '';
             return rowPromptKey && normalizeQuestionMatchKey(candidatePrompt) === rowPromptKey;
         });
@@ -6332,6 +6505,7 @@
             'amaes-known-wrong-answer-warning',
             'amaes-study-guide-conflict-note',
             'amaes-pool-changed-hint',
+            'amaes-uncategorized-hint',
         ]);
         const anchor = Array.from(formulation.children || []).find(child =>
             !child.classList || !Array.from(child.classList).some(c => topClasses.has(c))
@@ -6346,11 +6520,16 @@
         }
         if (!questionsDb || questionsDb.length === 0) {
             if (typeof checkIsQuizAttemptPage === 'function' && checkIsQuizAttemptPage() && !checkIsReviewPage()) {
+                const emptySCode = (typeof detectCourseInfo === 'function' && detectCourseInfo().subjectCode) || 'GENERAL';
                 document.querySelectorAll('.que').forEach(que => {
                     if (identifyQuestionType(que) === 'unknown') return;
                     renderQuestionAnswerCopyCard(que, []);
                     if (typeof updateQuestionAiDrawerState === 'function') {
                         updateQuestionAiDrawerState(que);
+                    }
+                    const qPrompt = extractQuestionMatchPrompt(que);
+                    if (qPrompt) {
+                        triggerUncategorizedFallbackLookup(que, qPrompt, emptySCode, null);
                     }
                 });
             }
@@ -6379,9 +6558,15 @@
         const effectiveManualSelect = !isRestrictedCourse && Boolean(isManualSelect);
         const quizSummary = typeof getQuizAttemptSummary === 'function' ? getQuizAttemptSummary(sCode) : null;
         const questionCandidateIndex = new Map();
+        const inlineUncategorizedIndex = new Map();
         questionsDb.forEach(item => {
             const key = normalizeQuestionMatchKey(item.qNorm || item.qRaw || item.question);
             if (!key) return;
+            if (isUncategorizedFallbackCandidate(item)) {
+                if (!inlineUncategorizedIndex.has(key)) inlineUncategorizedIndex.set(key, []);
+                inlineUncategorizedIndex.get(key).push(item);
+                return;
+            }
             if (!questionCandidateIndex.has(key)) questionCandidateIndex.set(key, []);
             questionCandidateIndex.get(key).push(item);
         });
@@ -6480,8 +6665,12 @@
 
             // Clean up any prior hints
             que.querySelectorAll('.amaes-unanswered-hint, .amaes-known-wrong-answer-warning, .amaes-ambiguous-question-match-note, .amaes-study-guide-question-tag, .amaes-answer-copy-card').forEach(b => b.remove());
+            if (!canUseUncategorizedFallback(sCode) || hasAnyVerifiedCandidate) {
+                que.querySelectorAll('.amaes-uncategorized-hint').forEach(b => b.remove());
+            }
 
             if (hasAmbiguousQuestionMatch) {
+                que.querySelectorAll('.amaes-uncategorized-hint').forEach(b => b.remove());
                 const formulation = que.querySelector('.formulation, .content') || que;
                 const warning = document.createElement('div');
                 warning.className = 'amaes-ambiguous-question-match-note';
@@ -6536,6 +6725,22 @@
                     updateNextButtonIndicator();
                 } else if (checkIsQuizAttemptPage()) {
                     que.classList.add('amaes-no-answer-que');
+                }
+                if (canUseUncategorizedFallback(sCode)) {
+                    const inlineUncatList = inlineUncategorizedIndex.get(currentQuestionKey) || [];
+                    const inlineUncat = inlineUncatList.find(item => {
+                        const ans = String(item.ansRaw || item.answer || '').trim();
+                        return Boolean(ans) && !isUncategorizedAnswerEliminated(que, ans, null);
+                    });
+                    if (inlineUncat) {
+                        if (que.dataset) que.dataset.amaesUncatChecked = '1';
+                        renderUncategorizedHintBanner(que, {
+                            question: inlineUncat.qRaw || inlineUncat.question || moodleQRaw,
+                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim()
+                        });
+                    } else {
+                        triggerUncategorizedFallbackLookup(que, moodleQRaw, sCode, null);
+                    }
                 }
                 if (typeof updateQuestionAiDrawerState === 'function') {
                     updateQuestionAiDrawerState(que);
@@ -7331,12 +7536,13 @@
                         }
 
                         // USER OVERRIDE SAFETY: If user already selected a choice on this question or manually edited it, NEVER overwrite!
+                        const hasAutoSelectableSource = sourceCandidates.some(candidate => isAutoSelectableCandidate(candidate));
                         const allowAiAutoSelect = typeof aiAutoSelect === 'boolean' && aiAutoSelect === true;
-                        const canSelectAnswer = (queManualSelect && hasVerifiedSource) ||
+                        const canSelectAnswer = hasAutoSelectableSource && ((queManualSelect && hasVerifiedSource) ||
                             (queAutoSelect && queManualSelect && isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict) ||
                             (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
                                 (hasVerifiedSource || (hasAiSource && allowAiAutoSelect) ||
-                                    (isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict)));
+                                    (isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict))));
                         const anyRadioChecked = isRadio && Boolean(que.querySelector('.answer input[type="radio"]:checked'));
                         const shouldSelect = canSelectAnswer && input && !input.checked && !anyRadioChecked && !isManuallyEdited;
                         if (shouldSelect) {
@@ -7724,7 +7930,7 @@
                             const allowTextAutoFill = typeof getRemoteRule === 'function'
                                 ? getRemoteRule('autoAnswerTextInputs', true) !== false
                                 : true;
-                            const canAutoFill = allowTextAutoFill && canAutoAnswerThisQue && ((queManualSelect && confirmedShortAns) ||
+                            const canAutoFill = isAutoSelectableCandidate(effectiveCand) && allowTextAutoFill && canAutoAnswerThisQue && ((queManualSelect && confirmedShortAns) ||
                                 (queAutoSelect && queManualSelect && isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict) ||
                                 (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
                                     (confirmedShortAns ||
@@ -8083,7 +8289,7 @@
                             const allowDropdownAutoPick = typeof getRemoteRule === 'function'
                                 ? getRemoteRule('autoAnswerDropdownAndDrag', false) === true
                                 : false;
-                            const canAutoPick = allowDropdownAutoPick && canAutoAnswerThisQue && ((queManualSelect && (isConfirmedCandidate(effectiveCandidate) || isDeducedSelect)) ||
+                            const canAutoPick = isAutoSelectableCandidate(effectiveCandidate) && allowDropdownAutoPick && canAutoAnswerThisQue && ((queManualSelect && (isConfirmedCandidate(effectiveCandidate) || isDeducedSelect)) ||
                                 (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
                                 (isConfirmedCandidate(effectiveCandidate) ||
                                     (effectiveIsStudyGuide && autoPickStudyGuideFallback)) && !isDeducedSelect));
@@ -8196,7 +8402,7 @@
                                 const allowDragAutoPlace = typeof getRemoteRule === 'function'
                                     ? getRemoteRule('autoAnswerDropdownAndDrag', false) === true
                                     : false;
-                                const canAutoPick = allowDragAutoPlace && canAutoAnswerThisQue && ((queManualSelect && isConfirmedCandidate(bestCand)) ||
+                                const canAutoPick = isAutoSelectableCandidate(bestCand) && allowDragAutoPlace && canAutoAnswerThisQue && ((queManualSelect && isConfirmedCandidate(bestCand)) ||
                                     (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
                                         isConfirmedCandidate(bestCand)));
                                 const alreadyPlaced = typeof isDropZoneOccupied === 'function' ? isDropZoneOccupied(que, dropZone, idx) : false;
@@ -8257,6 +8463,30 @@
             }
 
             if (!foundMatchForQuestion) {
+                if (!hasAnyVerifiedCandidate && validCandidates.length === 0 && !hasShortAnsTypeMismatch && canUseUncategorizedFallback(sCode)) {
+                    const blockedNorms = new Set();
+                    allWrongList.forEach(w => {
+                        const wn = normalizeChoice(w && (w.norm || w.text || w));
+                        if (wn) {
+                            blockedNorms.add(wn);
+                            blockedNorms.add(unscriptDigits(wn));
+                        }
+                    });
+                    const inlineUncatList = inlineUncategorizedIndex.get(currentQuestionKey) || [];
+                    const inlineUncat = inlineUncatList.find(item => {
+                        const ans = String(item.ansRaw || item.answer || '').trim();
+                        return Boolean(ans) && !isUncategorizedAnswerEliminated(que, ans, blockedNorms);
+                    });
+                    if (inlineUncat) {
+                        if (que.dataset) que.dataset.amaesUncatChecked = '1';
+                        renderUncategorizedHintBanner(que, {
+                            question: inlineUncat.qRaw || inlineUncat.question || moodleQRaw,
+                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim()
+                        });
+                    } else {
+                        triggerUncategorizedFallbackLookup(que, moodleQRaw, sCode, blockedNorms);
+                    }
+                }
                 if (checkIsQuizAttemptPage() && !que.querySelector('.amaes-new-question-focus-banner') && !que.querySelector('.amaes-blockage-hud')) {
                     que.classList.add('amaes-no-answer-que');
                     const numElem = que.querySelector('.info .no, .qno');
@@ -8267,6 +8497,7 @@
                     que.classList.add('amaes-no-answer-que');
                 }
             } else {
+                que.querySelectorAll('.amaes-uncategorized-hint').forEach(el => el.remove());
                 que.classList.remove('amaes-no-answer-que');
                 if (isQuestionAnswered(que)) {
                     que.querySelectorAll('.amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-unanswered-hint, .amaes-unsure-help-chip').forEach(el => el.remove());

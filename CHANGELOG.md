@@ -4,6 +4,14 @@ All notable changes to **AMAES Toolkit** (`Study-Tool/amaes`) and its companion 
 
 ---
 
+## [0.1.12] - 2026-12-17
+
+### Jenny's Online All-Answers Cross-Referencing, Global `/search` & IndexedDB Fallback
+- **Jenny's Online All-Answers Pipeline (`database/scripts/scrape_jennysonline_all.py`):** Ingested and sanitized the published Google Sheet CSV (`27,855` raw rows -> `27,337` unique questions), repairing mojibake, quoted-printable leaks, inverted columns, and prefix artifacts while flagging `255`-char truncations, Excel auto-date corruptions, and internal contradictions.
+- **Automatic Cross-Referencing (`database/data/jennysonline/_crossref.json`):** Cross-referenced `20,104` Jenny's Online questions against the `134` categorized courses (`19,327` agreements, `777` conflicts) without diluting Moodle-verified ground truth (`11,430` verified answers).
+- **Dedicated Portal `/search` & Paginated `UNCATEGORIZED` Archive:** Added a dedicated `/search` ("Search All") page backed by 3 lazy, content-hashed search shards (`search-verified`, `search-studyguide`, `search-uncategorized`) with a sorted 2-pointer inverted token index, cross-source agreement/conflict badges, and a JSON-paginated `/courses/other/uncategorized` archive (`7,233` net-new entries, `60` cards/page) keeping `/` and `/courses/` lightweight.
+- **Extension IndexedDB Display-Only Fallback (`extension/utils/uncategorized-db.ts`):** Added lazy background-owned IndexedDB storage (`amaes_uncategorized_db`, zero `localStorage` / `GM_setValue` usage) that activates only on per-course misses on quiz pages and strictly enforces `autoSelect: false` (display-only hint) with length, token, truncation, and conflict guards.
+
 ## [0.1.11] - 2026-12-17
 
 ### AI Reliability & Provider Cleanup

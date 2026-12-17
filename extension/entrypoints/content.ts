@@ -1,6 +1,10 @@
 import { createGmApi } from '../utils/gm-shim';
 import { migrateLegacyUserscriptStorage } from '../utils/storage';
 import { bootToolkit } from '../utils/toolkit-bundle';
+import {
+  MAX_UNCATEGORIZED_BATCH_SIZE,
+  type UncategorizedMatch,
+} from '../utils/uncategorized-db';
 
 function renderInlineMigrationNotice(version: string) {
   if (document.getElementById('amaes-migration-notice')) return;
@@ -142,6 +146,33 @@ export default defineContentScript({
     } catch {
       // Fall back silently to bundled defaults.
     }
+
+    // Expose lazy on-demand bridge for quiz-page uncategorized archive fallback.
+    // Never invoked on startup, dashboard, or non-quiz pages.
+    const lookupUncategorized = async (
+      questions: string[],
+    ): Promise<Record<string, UncategorizedMatch>> => {
+      try {
+        const list = Array.isArray(questions)
+          ? questions
+              .filter((q): q is string => typeof q === 'string' && q.trim().length > 0)
+              .slice(0, MAX_UNCATEGORIZED_BATCH_SIZE)
+          : [];
+        if (list.length === 0) return {};
+        const res = (await browser.runtime.sendMessage({
+          type: 'UNCATEGORIZED_LOOKUP',
+          questions: list,
+        })) as { ok?: boolean; matches?: Record<string, UncategorizedMatch> } | undefined;
+        if (res?.ok && res.matches && typeof res.matches === 'object') {
+          return res.matches;
+        }
+        return {};
+      } catch {
+        return {};
+      }
+    };
+    (globalThis as Record<string, unknown>).__amaesLookupUncategorized = lookupUncategorized;
+    (window as unknown as Record<string, unknown>).__amaesLookupUncategorized = lookupUncategorized;
 
     // Preload extension storage into the GM shim and boot the full AMAES Toolkit.
     const gmApi = await createGmApi();

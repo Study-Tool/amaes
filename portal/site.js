@@ -4,7 +4,7 @@
   const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
   const versionMeta = document.querySelector('meta[name="amaes-version"]');
   const rootMeta = document.querySelector('meta[name="amaes-root"]');
-  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.11').trim();
+  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.12').trim();
   const REL_ROOT = (rootMeta && rootMeta.getAttribute('content') || '.').replace(/\/+$/, '');
   let latestVersion = BUILD_VERSION;
 
@@ -84,6 +84,7 @@
       const rawHref = anchor.getAttribute('href');
       if (rawHref === '/') anchor.setAttribute('href', `${REL_ROOT}/index.html`);
       else if (rawHref === '/install') anchor.setAttribute('href', `${REL_ROOT}/install.html`);
+      else if (rawHref === '/search') anchor.setAttribute('href', `${REL_ROOT}/search.html`);
       else if (rawHref === '/courses' || rawHref === '/courses/') anchor.setAttribute('href', `${REL_ROOT}/courses/index.html`);
       else if (rawHref === '/dashboard') anchor.setAttribute('href', `${REL_ROOT}/dashboard.html`);
       else if (rawHref && rawHref.startsWith('/#')) anchor.setAttribute('href', `${REL_ROOT}/index.html${rawHref.slice(1)}`);
@@ -472,6 +473,8 @@
   const liveVerifiedEls = document.querySelectorAll('[data-live-verified]');
   const liveTotalEls = document.querySelectorAll('[data-live-total]');
   const liveUnverifiedEls = document.querySelectorAll('[data-live-unverified]');
+  const liveUncatEls = document.querySelectorAll('[data-live-uncategorized]');
+  const liveGlobalTotalEls = document.querySelectorAll('[data-live-global-total]');
   const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/manifest.json';
 
   function applyManifestTotals(manifest) {
@@ -506,9 +509,26 @@
         el.textContent = formattedUnverified;
       });
     }
+    if (Number.isFinite(totals.uncategorizedEntries) && totals.uncategorizedEntries >= 0) {
+      const formattedUncat = totals.uncategorizedEntries.toLocaleString();
+      liveUncatEls.forEach(function (el) {
+        el.textContent = formattedUncat;
+      });
+    }
+    const globalTotalVal = Number.isFinite(totals.globalTotalEntries)
+      ? totals.globalTotalEntries
+      : (Number.isFinite(totals.totalEntries) && Number.isFinite(totals.uncategorizedEntries))
+      ? totals.totalEntries + totals.uncategorizedEntries
+      : NaN;
+    if (Number.isFinite(globalTotalVal) && globalTotalVal > 0) {
+      const formattedGlobal = globalTotalVal.toLocaleString();
+      liveGlobalTotalEls.forEach(function (el) {
+        el.textContent = formattedGlobal;
+      });
+    }
   }
 
-  if ((liveCourseEls.length > 0 || liveVerifiedEls.length > 0 || liveTotalEls.length > 0 || liveUnverifiedEls.length > 0) && window.location.protocol !== 'file:') {
+  if ((liveCourseEls.length > 0 || liveVerifiedEls.length > 0 || liveTotalEls.length > 0 || liveUnverifiedEls.length > 0 || liveUncatEls.length > 0 || liveGlobalTotalEls.length > 0) && window.location.protocol !== 'file:') {
     let localGeneratedAt = '';
     fetch(resolvePortalPath('data/manifest.json'), {
       cache: 'no-cache',

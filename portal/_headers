@@ -29,6 +29,14 @@
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
+/assets/search.*.js
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/search-*.json
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
 /downloads/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable

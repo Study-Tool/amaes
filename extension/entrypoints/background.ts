@@ -1,5 +1,10 @@
 import { API_BASE_URL, getDynamicConfig } from '../utils/config';
 import type { RelayFetchRequest, RelayFetchResponse } from '../utils/api';
+import {
+  lookupUncategorizedBatch,
+  MAX_UNCATEGORIZED_BATCH_SIZE,
+  type UncategorizedMatch,
+} from '../utils/uncategorized-db';
 
 const CONFIG_ALARM_NAME = 'amaes-refresh-config';
 
@@ -35,6 +40,11 @@ interface ExtNotifyMessage {
   message?: string;
   id?: string;
   dedupeKey?: string;
+}
+
+interface UncategorizedLookupMessage {
+  type: 'UNCATEGORIZED_LOOKUP';
+  questions?: unknown;
 }
 
 const NOTIFY_DEDUPE_WINDOW_MS = 5000;
@@ -286,6 +296,27 @@ export default defineBackground(() => {
         })().catch(() => {});
       }
       return Promise.resolve({ ok: true, id: notificationId });
+    }
+
+    if (msg.type === 'UNCATEGORIZED_LOOKUP') {
+      const req = message as UncategorizedLookupMessage;
+      const questions = Array.isArray(req.questions)
+        ? req.questions
+            .filter((q): q is string => typeof q === 'string' && q.trim().length > 0)
+            .slice(0, MAX_UNCATEGORIZED_BATCH_SIZE)
+        : [];
+      if (questions.length === 0) {
+        return Promise.resolve({
+          ok: true,
+          matches: {} as Record<string, UncategorizedMatch>,
+        });
+      }
+      return lookupUncategorizedBatch(questions)
+        .then((matches) => ({ ok: true, matches }))
+        .catch(() => ({
+          ok: false,
+          matches: {} as Record<string, UncategorizedMatch>,
+        }));
     }
 
     return;

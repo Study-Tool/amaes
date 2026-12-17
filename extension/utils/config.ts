@@ -32,7 +32,7 @@ export const CONFIG_TTL_MS = 5 * 60 * 1000;
 
 export const DEFAULT_REMOTE_CONFIG: RemoteConfig = {
   minVersion: '0.1.0',
-  latestVersion: '0.1.11',
+  latestVersion: '0.1.12',
   links: {
     homepage: 'https://study-tool-amaes.pages.dev/',
     support: 'https://github.com/Study-Tool/amaes/issues',

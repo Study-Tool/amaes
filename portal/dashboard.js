@@ -7,7 +7,7 @@
   const DB_BLOB_ROOT = 'https://github.com/Study-Tool/database/blob/main';
   const PAGE_SIZE = 60;
   const versionMeta = document.querySelector('meta[name="amaes-version"]');
-  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.11').trim();
+  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.12').trim();
 
   let catalog = [];
   let activeDept = 'ALL';
@@ -424,6 +424,18 @@
     const amaRelPath = 'data/amauoed/' + code + '.json';
     const amaUrl = DB_RAW_BASE + '/amauoed/' + encoded + '.json';
 
+    if (code === 'UNCATEGORIZED') {
+      const uncatPath = resolvedPath.indexOf('data/jennysonline/') === 0
+        ? resolvedPath
+        : 'data/jennysonline/_uncategorized.json';
+      const uncatRes = await fetch(rawPathToUrl(DB_RAW_ROOT, uncatPath), { cache: cacheMode });
+      if (uncatRes.ok) {
+        const uncatData = await uncatRes.json();
+        return { data: uncatData, resolvedRawPath: uncatPath };
+      }
+      return null;
+    }
+
     if (resolvedPath.indexOf('data/amauoed/') === 0) {
       const amaRes = await fetch(rawPathToUrl(DB_RAW_ROOT, resolvedPath), { cache: cacheMode });
       if (amaRes.ok) {
@@ -505,6 +517,9 @@
     activeCourseCode = code;
     visibleLimit = PAGE_SIZE;
     questionSearchInput.value = '';
+    if (code === 'UNCATEGORIZED' && verifiedOnlyChk && verifiedOnlyChk.checked) {
+      verifiedOnlyChk.checked = false;
+    }
     updateUrlForCourse(code);
     renderCourseList();
 
@@ -639,8 +654,26 @@
         return a.code.localeCompare(b.code);
       });
 
+      if (manifest.uncategorized && manifest.uncategorized.code) {
+        const u = manifest.uncategorized;
+        catalog.push({
+          code: String(u.code).toUpperCase(),
+          title: u.title || "Uncategorized (Jenny's Online Archive)",
+          dept: 'OTHER',
+          deptSlug: u.dept || 'other',
+          slug: u.slug || 'uncategorized',
+          canonicalPath: u.canonicalPath || '/courses/other/uncategorized',
+          rawPath: u.rawPath || 'data/jennysonline/_uncategorized.json',
+          verifiedCount: 0,
+          totalEntries: Number(u.totalEntries) || 0,
+          studyGuideCount: Number(u.totalEntries) || 0,
+          isUncategorized: true,
+          preferRemote: false
+        });
+      }
+
       const totals = manifest.totals || {};
-      const totalCourses = Number.isFinite(totals.courses) ? totals.courses : catalog.length;
+      const totalCourses = Number.isFinite(totals.courses) ? totals.courses : rawCourses.length;
       const totalVerified = Number.isFinite(totals.verifiedAnswers)
         ? totals.verifiedAnswers
         : catalog.reduce(function (acc, c) { return acc + c.verifiedCount; }, 0);

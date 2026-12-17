@@ -2,15 +2,22 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { generateCoursePages, loadCoursesFromDataDir, slugify } from './generate-course-pages.mjs';
+import {
+  generateCoursePages,
+  loadCoursesFromDataDir,
+  loadUncategorizedFromDataDir,
+  slugify
+} from './generate-course-pages.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
+const DEFAULT_PORTAL_DIR = path.join(ROOT_DIR, 'portal');
 const PORTAL_DIR = process.env.PORTAL_DIR
   ? path.resolve(process.env.PORTAL_DIR)
-  : path.join(ROOT_DIR, 'portal');
+  : DEFAULT_PORTAL_DIR;
 const ASSETS_DIR = path.join(PORTAL_DIR, 'assets');
 const PORTAL_DATA_DIR = path.join(PORTAL_DIR, 'data');
 const PORTAL_COURSES_DATA_DIR = path.join(PORTAL_DATA_DIR, 'courses');
@@ -21,6 +28,9 @@ const EXT_PKG_PATH = path.join(ROOT_DIR, 'extension', 'package.json');
 const SITE_BASE = 'https://study-tool-amaes.pages.dev';
 
 const GENERIC_EMOJI_RE = /[\u{2600}-\u{27BF}\u{1F300}-\u{1FAFF}]/u;
+const FLAG_CONFLICTED = 1;
+const FLAG_TRUNCATED = 2;
+const FLAG_EXCEL_DATE = 4;
 
 async function loadEsbuild() {
   const localPath = path.join(ROOT_DIR, 'extension', 'node_modules', 'esbuild', 'lib', 'main.js');
@@ -81,8 +91,273 @@ function emitHashedBundle(esbuild, sourcePath, baseName, ext) {
   return { relPath: `assets/${fileName}`, fileName, bytes: Buffer.byteLength(minified, 'utf8') };
 }
 
-function buildManifestObject(loadedData, sourceManifestPath) {
+function normLookupKey(value) {
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function loadCrossrefFromDataDir(dataDir) {
+  const crossrefPath = path.join(dataDir, 'jennysonline', '_crossref.json');
+  if (!fs.existsSync(crossrefPath)) return null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(crossrefPath, 'utf8'));
+    if (!raw || typeof raw !== 'object' || !raw.entries || typeof raw.entries !== 'object') {
+      return null;
+    }
+    return {
+      generatedAt: raw.generatedAt || '',
+      stats: raw.stats && typeof raw.stats === 'object' ? raw.stats : {},
+      entries: raw.entries
+    };
+  } catch {
+    return null;
+  }
+}
+
+function emitHashedJsonShard(baseName, payload) {
+  const serialized = JSON.stringify(payload);
+  const hash = sha256Hex(serialized).slice(0, 8);
+  const fileName = `${baseName}.${hash}.json`;
+  const outPath = path.join(ASSETS_DIR, fileName);
+
+  const prefix = `${baseName}.`;
+  const suffix = '.json';
+  for (const existing of fs.readdirSync(ASSETS_DIR)) {
+    if (existing.startsWith(prefix) && existing.endsWith(suffix) && existing !== fileName) {
+      fs.rmSync(path.join(ASSETS_DIR, existing), { force: true });
+    }
+  }
+
+  fs.writeFileSync(outPath, serialized, 'utf8');
+  const rawBytes = Buffer.byteLength(serialized, 'utf8');
+  const gzipBytes = zlib.gzipSync(serialized, { level: 9 }).length;
+  return {
+    relPath: `assets/${fileName}`,
+    fileName,
+    bytes: rawBytes,
+    gzipBytes,
+    count: Array.isArray(payload.items) ? payload.items.length : 0
+  };
+}
+
+function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt }) {
+  const courseMetaByCode = new Map();
+  for (const c of loadedData.courses) {
+    courseMetaByCode.set(c.code, { t: c.title, p: c.canonicalPath, d: c.dept.slug });
+  }
+
+  const verifiedMap = new Map();
+  const studyGuideMap = new Map();
+  let rawVerifiedCount = 0;
+  let rawStudyGuideCount = 0;
+
+  for (const c of loadedData.courses) {
+    for (const q of c.questions) {
+      const qKey = normLookupKey(q.question);
+      const aKey = normLookupKey(q.answer);
+      const dedupeKey = `${qKey}\0${aKey}`;
+      const targetMap = q.verified ? verifiedMap : studyGuideMap;
+      if (q.verified) rawVerifiedCount += 1;
+      else rawStudyGuideCount += 1;
+
+      const existing = targetMap.get(dedupeKey);
+      if (existing) {
+        if (!existing.codes.includes(c.code)) existing.codes.push(c.code);
+      } else {
+        targetMap.set(dedupeKey, {
+          codes: [c.code],
+          q: q.question,
+          a: q.answer,
+          qKey,
+          aKey
+        });
+      }
+    }
+  }
+
+  function finalizeTierShard(tier, bucketMap) {
+    const usedCourses = {};
+    const items = [];
+    const xrEntries = crossref ? crossref.entries : null;
+
+    for (const rec of bucketMap.values()) {
+      for (const code of rec.codes) {
+        if (!usedCourses[code] && courseMetaByCode.has(code)) {
+          usedCourses[code] = courseMetaByCode.get(code);
+        }
+      }
+
+      const item = {
+        c: rec.codes.length === 1 ? rec.codes[0] : rec.codes,
+        q: rec.q,
+        a: rec.a
+      };
+
+      const xr = xrEntries ? xrEntries[rec.qKey] : null;
+      if (xr) {
+        const jennyAns = String(xr.jennyAnswer || '').trim();
+        const jennyNorm = normLookupKey(jennyAns);
+        const alts = Array.isArray(xr.alternateAnswers)
+          ? xr.alternateAnswers.map((v) => String(v || '').trim()).filter(Boolean)
+          : [];
+
+        let flags = 0;
+        if (xr.truncated) flags |= FLAG_TRUNCATED;
+
+        if (jennyNorm && rec.aKey === jennyNorm) {
+          const otherAlts = alts.filter((alt) => normLookupKey(alt) !== rec.aKey);
+          if (otherAlts.length > 0) {
+            item.xr = 'conflict';
+            item.xa = otherAlts.length === 1 ? otherAlts[0] : otherAlts;
+            flags |= FLAG_CONFLICTED;
+          } else {
+            item.xr = 'agree';
+          }
+        } else if (jennyAns) {
+          item.xr = 'conflict';
+          const seenAlt = new Set([rec.aKey]);
+          const distinctConflicts = [];
+          for (const candidate of [jennyAns, ...alts]) {
+            const normCand = normLookupKey(candidate);
+            if (normCand && !seenAlt.has(normCand)) {
+              seenAlt.add(normCand);
+              distinctConflicts.push(candidate);
+            }
+          }
+          if (distinctConflicts.length > 0) {
+            item.xa = distinctConflicts.length === 1 ? distinctConflicts[0] : distinctConflicts;
+          }
+          if (xr.conflicted) flags |= FLAG_CONFLICTED;
+        }
+
+        if (flags > 0) item.f = flags;
+      }
+
+      items.push(item);
+    }
+
+    return {
+      schemaVersion: 1,
+      tier,
+      generatedAt,
+      courses: usedCourses,
+      items
+    };
+  }
+
+  const verifiedPayload = finalizeTierShard('verified', verifiedMap);
+  const studyGuidePayload = finalizeTierShard('study_guide', studyGuideMap);
+
+  const uncatCourses = uncategorized
+    ? {
+        UNCATEGORIZED: {
+          t: uncategorized.title,
+          p: uncategorized.canonicalPath,
+          d: uncategorized.dept.slug
+        }
+      }
+    : {};
+  const uncatItems = (uncategorized ? uncategorized.questions : []).map((q) => {
+    const item = {
+      c: 'UNCATEGORIZED',
+      q: q.question,
+      a: q.answer
+    };
+    let flags = 0;
+    if (q.conflicted) flags |= FLAG_CONFLICTED;
+    if (q.truncated) flags |= FLAG_TRUNCATED;
+    if (q.excelDateSuspect) flags |= FLAG_EXCEL_DATE;
+    if (flags > 0) item.f = flags;
+    if (Array.isArray(q.alternateAnswers) && q.alternateAnswers.length > 0) {
+      item.xa = q.alternateAnswers.length === 1 ? q.alternateAnswers[0] : q.alternateAnswers;
+    }
+    return item;
+  });
+
+  const uncatPayload = {
+    schemaVersion: 1,
+    tier: 'uncategorized',
+    generatedAt,
+    courses: uncatCourses,
+    items: uncatItems
+  };
+
+  const verifiedShard = emitHashedJsonShard('search-verified', verifiedPayload);
+  const studyGuideShard = emitHashedJsonShard('search-studyguide', studyGuidePayload);
+  const uncatShard = emitHashedJsonShard('search-uncategorized', uncatPayload);
+
+  const searchManifest = {
+    schemaVersion: 1,
+    generatedAt,
+    totals: {
+      courses: loadedData.courses.length,
+      verifiedEntries: rawVerifiedCount,
+      studyGuideEntries: rawStudyGuideCount,
+      uncategorizedEntries: uncatItems.length,
+      totalEntries: rawVerifiedCount + rawStudyGuideCount + uncatItems.length,
+      indexedItems: verifiedShard.count + studyGuideShard.count + uncatShard.count
+    },
+    crossref: crossref
+      ? {
+          matchedQuestions: Number(crossref.stats.matchedQuestions) || Object.keys(crossref.entries).length,
+          agreeCount: Number(crossref.stats.agreeCount) || 0,
+          conflictCount: Number(crossref.stats.conflictCount) || 0,
+          internalConflictGroups: Number(crossref.stats.internalConflictGroups) || 0,
+          truncatedUncategorized: Number(crossref.stats.truncatedUncategorized) || 0,
+          excelDateSuspectUncategorized: Number(crossref.stats.excelDateSuspectUncategorized) || 0
+        }
+      : {
+          matchedQuestions: 0,
+          agreeCount: 0,
+          conflictCount: 0,
+          internalConflictGroups: 0,
+          truncatedUncategorized: 0,
+          excelDateSuspectUncategorized: 0
+        },
+    shards: {
+      verified: {
+        path: verifiedShard.relPath,
+        count: verifiedShard.count,
+        rawEntries: rawVerifiedCount,
+        bytes: verifiedShard.bytes,
+        gzipBytes: verifiedShard.gzipBytes
+      },
+      study_guide: {
+        path: studyGuideShard.relPath,
+        count: studyGuideShard.count,
+        rawEntries: rawStudyGuideCount,
+        bytes: studyGuideShard.bytes,
+        gzipBytes: studyGuideShard.gzipBytes
+      },
+      uncategorized: {
+        path: uncatShard.relPath,
+        count: uncatShard.count,
+        rawEntries: uncatItems.length,
+        bytes: uncatShard.bytes,
+        gzipBytes: uncatShard.gzipBytes
+      }
+    }
+  };
+
+  fs.mkdirSync(PORTAL_DATA_DIR, { recursive: true });
+  fs.writeFileSync(
+    path.join(PORTAL_DATA_DIR, 'search-manifest.json'),
+    `${JSON.stringify(searchManifest, null, 2)}\n`,
+    'utf8'
+  );
+
+  return {
+    searchManifest,
+    shards: {
+      verified: verifiedShard,
+      studyGuide: studyGuideShard,
+      uncategorized: uncatShard
+    }
+  };
+}
+
+function buildManifestObject(loadedData, sourceManifestPath, uncategorized = null) {
   const { courses, totalVerified, totalQuestions, totalRaw } = loadedData;
+  const uncatEntries = uncategorized ? uncategorized.questions.length : 0;
   let existingGeneratedAt = null;
   if (fs.existsSync(sourceManifestPath)) {
     try {
@@ -110,17 +385,23 @@ function buildManifestObject(loadedData, sourceManifestPath) {
     .sort();
   const generatedAt = existingGeneratedAt || new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-  return {
+  const totals = {
+    courses: courses.length,
+    verifiedAnswers: totalVerified,
+    totalEntries: totalQuestions,
+    studyGuideEntries: totalQuestions - totalVerified,
+    rawEntries: totalRaw
+  };
+  if (uncategorized) {
+    totals.uncategorizedEntries = uncatEntries;
+    totals.globalTotalEntries = totalQuestions + uncatEntries;
+  }
+
+  const manifestObj = {
     schemaVersion: 1,
     generatedAt,
     latestCourseUpdatedAt: updatedTimestamps[updatedTimestamps.length - 1] || generatedAt,
-    totals: {
-      courses: courses.length,
-      verifiedAnswers: totalVerified,
-      totalEntries: totalQuestions,
-      studyGuideEntries: totalQuestions - totalVerified,
-      rawEntries: totalRaw
-    },
+    totals,
     courses: courses.map((c) => ({
       code: c.code,
       title: c.title,
@@ -138,9 +419,31 @@ function buildManifestObject(loadedData, sourceManifestPath) {
       sha256: c.sha256
     }))
   };
+
+  if (uncategorized) {
+    manifestObj.uncategorized = {
+      code: uncategorized.code,
+      title: uncategorized.title,
+      dept: uncategorized.dept.slug,
+      deptLabel: uncategorized.dept.label,
+      slug: uncategorized.slug,
+      canonicalPath: uncategorized.canonicalPath,
+      isUncategorized: true,
+      verifiedCount: 0,
+      totalEntries: uncatEntries,
+      studyGuideCount: uncatEntries,
+      rawCount: uncategorized.rawCount,
+      updatedAt: uncategorized.updatedAt,
+      updatedDate: uncategorized.updatedDate,
+      sha256: uncategorized.sha256,
+      rawPath: uncategorized.rawPath
+    };
+  }
+
+  return manifestObj;
 }
 
-function emitPortalData(manifest, loadedData, latestVersion) {
+function emitPortalData(manifest, loadedData, latestVersion, uncategorized = null) {
   fs.mkdirSync(PORTAL_DATA_DIR, { recursive: true });
   fs.rmSync(PORTAL_COURSES_DATA_DIR, { recursive: true, force: true });
   fs.mkdirSync(PORTAL_COURSES_DATA_DIR, { recursive: true });
@@ -170,8 +473,28 @@ function emitPortalData(manifest, loadedData, latestVersion) {
     );
   }
 
+  if (uncategorized) {
+    const uncatSlim = {
+      subjectCode: 'UNCATEGORIZED',
+      subjectName: uncategorized.title,
+      dept: uncategorized.dept.slug,
+      deptLabel: uncategorized.dept.label,
+      canonicalPath: uncategorized.canonicalPath,
+      isUncategorized: true,
+      updatedAt: uncategorized.updatedAt,
+      verifiedCount: 0,
+      totalEntries: uncategorized.questions.length,
+      questions: uncategorized.questions
+    };
+    fs.writeFileSync(
+      path.join(PORTAL_COURSES_DATA_DIR, 'UNCATEGORIZED.json'),
+      JSON.stringify(uncatSlim),
+      'utf8'
+    );
+  }
+
   const portalBuildId = process.env.PORTAL_BUILD_ID || sha256Hex(
-    `${manifest.generatedAt}:${latestVersion}:${manifest.totals.verifiedAnswers}`
+    `${manifest.generatedAt}:${latestVersion}:${manifest.totals.verifiedAnswers}:${manifest.totals.uncategorizedEntries || 0}`
   ).slice(0, 12);
 
   const buildMeta = {
@@ -183,7 +506,13 @@ function emitPortalData(manifest, loadedData, latestVersion) {
       courses: manifest.totals.courses,
       verifiedAnswers: manifest.totals.verifiedAnswers,
       totalEntries: manifest.totals.totalEntries,
-      studyGuideEntries: manifest.totals.studyGuideEntries
+      studyGuideEntries: manifest.totals.studyGuideEntries,
+      ...(uncategorized
+        ? {
+            uncategorizedEntries: manifest.totals.uncategorizedEntries,
+            globalTotalEntries: manifest.totals.globalTotalEntries
+          }
+        : {})
     }
   };
 
@@ -201,6 +530,12 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
   const verifiedStr = totals.verifiedAnswers.toLocaleString();
   const totalStr = totals.totalEntries.toLocaleString();
   const unverifiedStr = totals.studyGuideEntries.toLocaleString();
+  const uncatCount = Number.isFinite(totals.uncategorizedEntries) ? totals.uncategorizedEntries : 0;
+  const globalTotal = Number.isFinite(totals.globalTotalEntries)
+    ? totals.globalTotalEntries
+    : totals.totalEntries + uncatCount;
+  const uncatStr = uncatCount.toLocaleString();
+  const globalTotalStr = globalTotal.toLocaleString();
 
   // Rewrite CSS / JS bundle links
   html = html.replace(
@@ -215,6 +550,12 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
     /src="(?:assets\/dashboard\.[a-f0-9]+\.js|dashboard\.js)"/g,
     `src="${assets.dashboardJs}"`
   );
+  if (assets.searchJs) {
+    html = html.replace(
+      /src="(?:assets\/search\.[a-f0-9]+\.js|search\.js)"/g,
+      `src="${assets.searchJs}"`
+    );
+  }
 
   // Stamp amaes-version meta tag
   if (/<meta name="amaes-version" content="[^"]*">/.test(html)) {
@@ -224,7 +565,7 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
     );
   }
 
-  // Stamp canonical counts in [data-live-courses], [data-live-verified], [data-live-total], and [data-live-unverified]
+  // Stamp canonical counts in [data-live-*]
   html = html.replace(
     /(<[^>]+data-live-courses[^>]*>)[^<]*(<\/[^>]+>)/g,
     `$1${coursesStr}$2`
@@ -240,6 +581,14 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
   html = html.replace(
     /(<[^>]+data-live-unverified[^>]*>)[^<]*(<\/[^>]+>)/g,
     `$1${unverifiedStr}$2`
+  );
+  html = html.replace(
+    /(<[^>]+data-live-uncategorized[^>]*>)[^<]*(<\/[^>]+>)/g,
+    `$1${uncatStr}$2`
+  );
+  html = html.replace(
+    /(<[^>]+data-live-global-total[^>]*>)[^<]*(<\/[^>]+>)/g,
+    `$1${globalTotalStr}$2`
   );
 
   // Idempotently stamp both JSON-LD count blocks (featureList and FAQPage on index.html)
@@ -707,6 +1056,133 @@ function verifyPortal() {
     errors.push('install.html: missing canonical extension/docs/TERMS.md link');
   }
 
+  // Verify portal/data/search-manifest.json and all 3 hashed search shards
+  const searchManifestPath = path.join(PORTAL_DATA_DIR, 'search-manifest.json');
+  if (!fs.existsSync(searchManifestPath)) {
+    errors.push('Missing portal/data/search-manifest.json');
+  } else {
+    try {
+      const sm = JSON.parse(fs.readFileSync(searchManifestPath, 'utf8'));
+      const expectedTiers = [
+        ['verified', 'verified'],
+        ['study_guide', 'study_guide'],
+        ['uncategorized', 'uncategorized']
+      ];
+      for (const [key, expectedTier] of expectedTiers) {
+        const meta = sm?.shards?.[key];
+        if (!meta || !meta.path) {
+          errors.push(`search-manifest.json: missing shard metadata for ${key}`);
+          continue;
+        }
+        const shardPath = path.join(PORTAL_DIR, meta.path);
+        if (!fs.existsSync(shardPath)) {
+          errors.push(`search-manifest.json: missing shard file on disk: ${meta.path}`);
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(fs.readFileSync(shardPath, 'utf8'));
+          if (parsed.schemaVersion !== 1 || parsed.tier !== expectedTier || !Array.isArray(parsed.items)) {
+            errors.push(`${meta.path}: invalid shard schema (tier=${parsed.tier}, expected=${expectedTier})`);
+          } else if (parsed.items.length !== meta.count) {
+            errors.push(`${meta.path}: items.length (${parsed.items.length}) != manifest count (${meta.count})`);
+          }
+          if (parsed.items && parsed.items.length > 0) {
+            const sample = parsed.items[0];
+            if ('choices' in sample || 'wrongAnswers' in sample) {
+              errors.push(`${meta.path}: shard item must omit choices/wrongAnswers`);
+            }
+          }
+        } catch (err) {
+          errors.push(`${meta.path}: invalid JSON (${err.message})`);
+        }
+      }
+    } catch (err) {
+      errors.push(`search-manifest.json: invalid JSON (${err.message})`);
+    }
+  }
+
+  // Verify UNCATEGORIZED paginated course & JSON when uncategorized data exists
+  const hasUncatSource = Boolean(portalManifest.uncategorized) ||
+    fs.existsSync(path.join(DATABASE_DATA_DIR, 'jennysonline', '_uncategorized.json'));
+  if (hasUncatSource) {
+    const uncatJsonPath = path.join(PORTAL_COURSES_DATA_DIR, 'UNCATEGORIZED.json');
+    if (!fs.existsSync(uncatJsonPath)) {
+      errors.push('Missing portal/data/courses/UNCATEGORIZED.json');
+    } else {
+      try {
+        const uncatJson = JSON.parse(fs.readFileSync(uncatJsonPath, 'utf8'));
+        const expectedUncatCount = portalManifest.uncategorized
+          ? portalManifest.uncategorized.totalEntries
+          : uncatJson.totalEntries;
+        if (!Array.isArray(uncatJson.questions) || uncatJson.questions.length !== expectedUncatCount) {
+          errors.push(`UNCATEGORIZED.json: questions length (${uncatJson.questions?.length}) != expected (${expectedUncatCount})`);
+        }
+      } catch (err) {
+        errors.push(`UNCATEGORIZED.json: invalid JSON (${err.message})`);
+      }
+    }
+
+    const uncatHtmlPath = path.join(PORTAL_DIR, 'courses', 'other', 'uncategorized.html');
+    if (!fs.existsSync(uncatHtmlPath)) {
+      errors.push('Missing paginated course page: courses/other/uncategorized.html');
+    } else {
+      const uncatHtml = fs.readFileSync(uncatHtmlPath, 'utf8');
+      const staticCards = (uncatHtml.match(/class="qa-card"/g) || []).length;
+      if (staticCards === 0 || staticCards > 60) {
+        errors.push(`courses/other/uncategorized.html: expected 1..60 static .qa-card nodes, found ${staticCards}`);
+      }
+      if (!uncatHtml.includes('data-paginated-course="UNCATEGORIZED"')) {
+        errors.push('courses/other/uncategorized.html: missing data-paginated-course="UNCATEGORIZED"');
+      }
+      if (!uncatHtml.includes('data-course-json="/data/courses/UNCATEGORIZED.json"')) {
+        errors.push('courses/other/uncategorized.html: missing data-course-json="/data/courses/UNCATEGORIZED.json"');
+      }
+      if (GENERIC_EMOJI_RE.test(uncatHtml)) {
+        errors.push('courses/other/uncategorized.html: contains generic emoji character');
+      }
+    }
+
+    if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/courses/other/uncategorized`)) {
+      errors.push(`sitemap.xml: missing uncategorized URL ${SITE_BASE}/courses/other/uncategorized`);
+    }
+    if (redirectLines.size > 0 && !redirectLines.has('/courses/uncategorized /courses/other/uncategorized 301')) {
+      errors.push('_redirects: missing "/courses/uncategorized /courses/other/uncategorized 301"');
+    }
+  }
+
+  // Verify dedicated /search page when present or verifying canonical portal
+  const searchHtmlPath = path.join(PORTAL_DIR, 'search.html');
+  const searchJsPath = path.join(PORTAL_DIR, 'search.js');
+  const requireSearchPage = PORTAL_DIR === DEFAULT_PORTAL_DIR ||
+    fs.existsSync(searchHtmlPath) ||
+    fs.existsSync(searchJsPath);
+  if (requireSearchPage) {
+    if (!fs.existsSync(searchHtmlPath)) {
+      errors.push('Missing portal/search.html');
+    } else {
+      const searchHtml = fs.readFileSync(searchHtmlPath, 'utf8');
+      if (GENERIC_EMOJI_RE.test(searchHtml)) {
+        errors.push('search.html: contains generic emoji character');
+      }
+      const searchAssetMatches = Array.from(
+        searchHtml.matchAll(/(?:href|src)="(assets\/(?:site|search)\.[a-f0-9]+\.(?:css|js))"/g)
+      );
+      let hasSearchJs = false;
+      for (const m of searchAssetMatches) {
+        if (m[1].startsWith('assets/search.')) hasSearchJs = true;
+        if (!fs.existsSync(path.join(PORTAL_DIR, m[1]))) {
+          errors.push(`search.html: referenced bundle missing on disk: ${m[1]}`);
+        }
+      }
+      if (!hasSearchJs) {
+        errors.push('search.html: missing fingerprinted assets/search.<hash>.js bundle reference');
+      }
+    }
+    if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/search`)) {
+      errors.push(`sitemap.xml: missing static URL ${SITE_BASE}/search`);
+    }
+  }
+
   // Verify portal/_headers exists and has proper order
   const headersPath = path.join(PORTAL_DIR, '_headers');
   if (!fs.existsSync(headersPath)) {
@@ -717,6 +1193,16 @@ function verifyPortal() {
     const idxSiteCss = headersText.indexOf('/assets/site.*.css');
     if (idxWildcard === -1 || idxSiteCss === -1 || idxWildcard > idxSiteCss) {
       errors.push('portal/_headers: /assets/* must appear before /assets/site.*.css');
+    }
+    if (requireSearchPage) {
+      const idxSearchJson = headersText.indexOf('/assets/search-*.json');
+      const idxSearchJs = headersText.indexOf('/assets/search.*.js');
+      if (idxSearchJson === -1 || idxWildcard > idxSearchJson) {
+        errors.push('portal/_headers: /assets/search-*.json must appear after /assets/*');
+      }
+      if (idxSearchJs === -1 || idxWildcard > idxSearchJs) {
+        errors.push('portal/_headers: /assets/search.*.js must appear after /assets/*');
+      }
     }
   }
 
@@ -739,8 +1225,8 @@ async function main() {
   }
 
   const latestVersion = fs.existsSync(EXT_PKG_PATH)
-    ? JSON.parse(fs.readFileSync(EXT_PKG_PATH, 'utf8')).version || '0.1.11'
-    : '0.1.11';
+    ? JSON.parse(fs.readFileSync(EXT_PKG_PATH, 'utf8')).version || '0.1.12'
+    : '0.1.12';
 
   const esbuild = await loadEsbuild();
   fs.mkdirSync(ASSETS_DIR, { recursive: true });
@@ -749,27 +1235,45 @@ async function main() {
   const siteJs = emitHashedBundle(esbuild, path.join(PORTAL_DIR, 'site.js'), 'site', 'js');
   const coursesJs = emitHashedBundle(esbuild, path.join(PORTAL_DIR, 'courses.js'), 'courses', 'js');
   const dashboardJs = emitHashedBundle(esbuild, path.join(PORTAL_DIR, 'dashboard.js'), 'dashboard', 'js');
+  const searchSrcPath = path.join(PORTAL_DIR, 'search.js');
+  const searchJs = fs.existsSync(searchSrcPath)
+    ? emitHashedBundle(esbuild, searchSrcPath, 'search', 'js')
+    : null;
 
   const assets = {
     siteCss: siteCss.relPath,
     siteJs: siteJs.relPath,
     coursesJs: coursesJs.relPath,
-    dashboardJs: dashboardJs.relPath
+    dashboardJs: dashboardJs.relPath,
+    ...(searchJs ? { searchJs: searchJs.relPath } : {})
   };
 
   const loadedData = loadCoursesFromDataDir(DATABASE_DATA_DIR);
-  const manifest = buildManifestObject(loadedData, path.join(DATABASE_DATA_DIR, 'manifest.json'));
-  const buildMeta = emitPortalData(manifest, loadedData, latestVersion);
+  const uncategorized = loadUncategorizedFromDataDir(DATABASE_DATA_DIR);
+  const crossref = loadCrossrefFromDataDir(DATABASE_DATA_DIR);
+  const manifest = buildManifestObject(loadedData, path.join(DATABASE_DATA_DIR, 'manifest.json'), uncategorized);
+  const buildMeta = emitPortalData(manifest, loadedData, latestVersion, uncategorized);
+  const searchBuild = buildSearchShards({
+    loadedData,
+    uncategorized,
+    crossref,
+    generatedAt: manifest.generatedAt
+  });
 
   generateCoursePages({
     dataDir: DATABASE_DATA_DIR,
     portalDir: PORTAL_DIR,
     assets,
     latestVersion,
-    loadedData
+    loadedData,
+    uncategorizedData: uncategorized
   });
 
-  for (const htmlFile of ['index.html', 'install.html', 'dashboard.html']) {
+  const htmlToStamp = ['index.html', 'install.html', 'dashboard.html'];
+  if (fs.existsSync(path.join(PORTAL_DIR, 'search.html'))) {
+    htmlToStamp.push('search.html');
+  }
+  for (const htmlFile of htmlToStamp) {
     stampHtmlPage(path.join(PORTAL_DIR, htmlFile), {
       assets,
       totals: manifest.totals,
@@ -779,12 +1283,20 @@ async function main() {
 
   updateUpdatesJson(latestVersion);
 
+  const searchSummary =
+    ` | shards: verified ${searchBuild.shards.verified.fileName} (${(searchBuild.shards.verified.gzipBytes / 1024).toFixed(1)} KiB gz), ` +
+    `studyguide ${searchBuild.shards.studyGuide.fileName} (${(searchBuild.shards.studyGuide.gzipBytes / 1024).toFixed(1)} KiB gz), ` +
+    `uncategorized ${searchBuild.shards.uncategorized.fileName} (${(searchBuild.shards.uncategorized.gzipBytes / 1024).toFixed(1)} KiB gz)`;
+
   console.log(
-    `Built portal (${buildMeta.portalBuildId}): ${manifest.totals.courses} courses, ${manifest.totals.verifiedAnswers.toLocaleString()} verified answers | ` +
+    `Built portal (${buildMeta.portalBuildId}): ${manifest.totals.courses} courses, ${manifest.totals.verifiedAnswers.toLocaleString()} verified answers` +
+    `${uncategorized ? `, ${uncategorized.questions.length.toLocaleString()} uncategorized` : ''} | ` +
     `${siteCss.fileName} (${(siteCss.bytes / 1024).toFixed(1)} KB), ` +
     `${siteJs.fileName} (${(siteJs.bytes / 1024).toFixed(1)} KB), ` +
     `${coursesJs.fileName} (${(coursesJs.bytes / 1024).toFixed(1)} KB), ` +
-    `${dashboardJs.fileName} (${(dashboardJs.bytes / 1024).toFixed(1)} KB)`
+    `${dashboardJs.fileName} (${(dashboardJs.bytes / 1024).toFixed(1)} KB)` +
+    `${searchJs ? `, ${searchJs.fileName} (${(searchJs.bytes / 1024).toFixed(1)} KB)` : ''}` +
+    searchSummary
   );
 }
 
