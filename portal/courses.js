@@ -127,6 +127,7 @@
 
   function createPaginatedController(options) {
     const pageSize = Number(options.pageSize) > 0 ? Number(options.pageSize) : 60;
+    const initialPage = Number(options.initialPage) > 0 ? Math.floor(Number(options.initialPage)) : 1;
     const qaList = options.qaList;
     const countEl = options.countEl;
     const noMatch = options.noMatch;
@@ -139,7 +140,7 @@
     let allItems = [];
     let searchBlobs = [];
     let filteredIndices = [];
-    let currentPage = 1;
+    let currentPage = initialPage;
     let visibleCount = pageSize;
     let currentQuery = '';
 
@@ -150,7 +151,7 @@
         const it = allItems[i];
         searchBlobs[i] = (String(it.question || '') + ' ' + String(it.answer || '')).toLowerCase();
       }
-      applyFilter(currentQuery);
+      applyFilter(currentQuery, { preservePage: !currentQuery });
     }
 
     function renderSlice() {
@@ -209,9 +210,11 @@
       return { rendered: endIdx - startIdx, totalMatched: totalMatched, currentPage: currentPage, totalPages: totalPages };
     }
 
-    function applyFilter(rawQuery) {
+    function applyFilter(rawQuery, filterOpts) {
       currentQuery = String(rawQuery || '').trim().toLowerCase();
-      currentPage = 1;
+      if (!(filterOpts && filterOpts.preservePage)) {
+        currentPage = 1;
+      }
       visibleCount = pageSize;
       filteredIndices = [];
       for (let i = 0; i < allItems.length; i += 1) {
@@ -383,7 +386,8 @@
 
     // --- Paginated JSON-Backed Course Mode (UNCATEGORIZED) ---
     if (paginatedCode) {
-      const pageSize = parseInt(document.body.getAttribute('data-page-size') || '60', 10) || 60;
+      const pageSize = parseInt(document.body.getAttribute('data-page-size') || '100', 10) || 100;
+      const initialPage = parseInt(document.body.getAttribute('data-initial-page') || '1', 10) || 1;
       const isFile = window.location.protocol === 'file:';
       const jsonUrl = isFile
         ? (document.body.getAttribute('data-local-course-json') || '../../data/courses/' + paginatedCode + '.json')
@@ -397,6 +401,7 @@
 
       const controller = createPaginatedController({
         pageSize: pageSize,
+        initialPage: initialPage,
         qaList: qaList,
         countEl: countEl,
         noMatch: noMatch,

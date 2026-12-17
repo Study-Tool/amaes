@@ -2185,6 +2185,47 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   opacity: .45;
 }
 
+.qa-static-pagination {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.qa-page-link {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 36px;
+  justify-content: center;
+  padding: 6px 10px;
+  text-decoration: none;
+  transition: border-color .15s ease, color .15s ease;
+}
+
+.qa-page-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.qa-page-link.is-current {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink, #06130e);
+}
+
+.qa-page-ellipsis {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 0 4px;
+}
+
 @media (max-width: 720px) {
   .dir-search-all-cta {
     width: 100%;

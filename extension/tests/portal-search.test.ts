@@ -432,8 +432,28 @@ describe('built portal search shards, manifest, paginated uncategorized page, an
     expect(fs.existsSync(uncatHtmlPath)).toBe(true);
     const uncatHtml = fs.readFileSync(uncatHtmlPath, 'utf8');
     const staticCards = (uncatHtml.match(/class="qa-card"/g) || []).length;
-    expect(staticCards).toBeGreaterThan(0);
-    expect(staticCards).toBeLessThanOrEqual(60);
+    expect(staticCards).toBe(100);
+    expect(uncatHtml).toContain('rel="next" href="https://study-tool-amaes.pages.dev/courses/other/uncategorized/page/2"');
+
+    // Verify all 73 static crawlable pagination pages sum to 100% of 7,233 entries
+    const totalUncatPages = Math.ceil(uncatJson.questions.length / 100);
+    expect(totalUncatPages).toBe(73);
+    let totalStaticUncatCards = staticCards;
+    for (let p = 2; p <= totalUncatPages; p += 1) {
+      const pPath = path.join(PORTAL_DIR, 'courses', 'other', 'uncategorized', 'page', `${p}.html`);
+      expect(fs.existsSync(pPath)).toBe(true);
+      const pHtml = fs.readFileSync(pPath, 'utf8');
+      const count = (pHtml.match(/class="qa-card"/g) || []).length;
+      expect(count).toBeGreaterThan(0);
+      expect(count).toBeLessThanOrEqual(100);
+      totalStaticUncatCards += count;
+    }
+    expect(totalStaticUncatCards).toBe(uncatJson.questions.length);
+
+    const page2Html = fs.readFileSync(path.join(PORTAL_DIR, 'courses', 'other', 'uncategorized', 'page', '2.html'), 'utf8');
+    expect(page2Html).toContain('rel="prev" href="https://study-tool-amaes.pages.dev/courses/other/uncategorized"');
+    expect(page2Html).toContain('rel="next" href="https://study-tool-amaes.pages.dev/courses/other/uncategorized/page/3"');
+    expect(page2Html).toContain('data-initial-page="2"');
     expect(uncatHtml).toContain('data-paginated-course="UNCATEGORIZED"');
     expect(uncatHtml).toContain('data-course-json="/data/courses/UNCATEGORIZED.json"');
 

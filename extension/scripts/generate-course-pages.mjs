@@ -559,24 +559,99 @@ ${jsonLd}
 `;
 }
 
-function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSize = 60) {
-  const displayTitle = `${course.code} — ${course.title}`;
-  const pageTitle = `${displayTitle} | AMAES Toolkit`;
-  const canonicalUrl = `${SITE_BASE}${course.canonicalPath}`;
+export const UNCATEGORIZED_PAGE_SIZE = 100;
+
+function uncategorizedPageHref(pageNum, fromPageNum = 1) {
+  if (pageNum <= 1) return '/courses/other/uncategorized';
+  return `/courses/other/uncategorized/page/${pageNum}`;
+}
+
+function uncategorizedLocalHref(pageNum, fromPageNum = 1) {
+  if (fromPageNum === 1) {
+    return pageNum <= 1 ? 'uncategorized.html' : `uncategorized/page/${pageNum}.html`;
+  }
+  return pageNum <= 1 ? '../../uncategorized.html' : `${pageNum}.html`;
+}
+
+function renderStaticPaginationNav(pageNum, totalPages) {
+  if (totalPages <= 1) return '';
+  const pages = new Set([1, totalPages]);
+  for (let p = Math.max(1, pageNum - 2); p <= Math.min(totalPages, pageNum + 2); p += 1) {
+    pages.add(p);
+  }
+  const sortedPages = Array.from(pages).sort((a, b) => a - b);
+  const parts = [];
+
+  if (pageNum > 1) {
+    parts.push(
+      `<a class="qa-page-link" rel="prev" href="${uncategorizedPageHref(pageNum - 1, pageNum)}" data-local-href="${uncategorizedLocalHref(pageNum - 1, pageNum)}">Prev Page</a>`
+    );
+  }
+
+  let prevRendered = 0;
+  for (const p of sortedPages) {
+    if (prevRendered && p - prevRendered > 1) {
+      parts.push('<span class="qa-page-ellipsis" aria-hidden="true">...</span>');
+    }
+    if (p === pageNum) {
+      parts.push(`<span class="qa-page-link is-current" aria-current="page">${p}</span>`);
+    } else {
+      parts.push(
+        `<a class="qa-page-link" href="${uncategorizedPageHref(p, pageNum)}" data-local-href="${uncategorizedLocalHref(p, pageNum)}">${p}</a>`
+      );
+    }
+    prevRendered = p;
+  }
+
+  if (pageNum < totalPages) {
+    parts.push(
+      `<a class="qa-page-link" rel="next" href="${uncategorizedPageHref(pageNum + 1, pageNum)}" data-local-href="${uncategorizedLocalHref(pageNum + 1, pageNum)}">Next Page</a>`
+    );
+  }
+
+  return `<nav class="qa-static-pagination" aria-label="Crawlable archive pages">${parts.join('')}</nav>`;
+}
+
+function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSize = UNCATEGORIZED_PAGE_SIZE, pageNum = 1) {
   const totalCount = course.questions.length;
-  const initialSlice = course.questions.slice(0, pageSize);
-  const metaDesc = `Browse and search ${totalCount.toLocaleString()} uncategorized, unverified AMAOEd and AMAES study-guide entries sourced from Jenny's Online ALL Answers archive. Paginated reference archive powered by AMAES Toolkit.`;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(Math.max(1, pageNum), totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const endIdx = Math.min(totalCount, startIdx + pageSize);
+  const initialSlice = course.questions.slice(startIdx, endIdx);
+
+  const isFirstPage = safePage === 1;
+  const rootRel = isFirstPage ? '../../' : '../../../../';
+  const rootMeta = isFirstPage ? '../..' : '../../../..';
+  const coursesRel = isFirstPage ? '../index.html' : '../../../index.html';
+
+  const displayTitle = `${course.code} — ${course.title}`;
+  const rangeLabel = `${(startIdx + 1).toLocaleString()}-${endIdx.toLocaleString()}`;
+  const pageTitle = isFirstPage
+    ? `${displayTitle} | AMAES Toolkit`
+    : `${displayTitle} — Page ${safePage} of ${totalPages} (Questions ${rangeLabel}) | AMAES Toolkit`;
+  const canonicalUrl = `${SITE_BASE}${uncategorizedPageHref(safePage, safePage)}`;
+  const prevUrl = safePage > 1 ? `${SITE_BASE}${uncategorizedPageHref(safePage - 1, safePage)}` : '';
+  const nextUrl = safePage < totalPages ? `${SITE_BASE}${uncategorizedPageHref(safePage + 1, safePage)}` : '';
+  const metaDesc = isFirstPage
+    ? `Browse and search ${totalCount.toLocaleString()} uncategorized, unverified AMAOEd and AMAES study-guide entries sourced from Jenny's Online ALL Answers archive. Paginated reference archive powered by AMAES Toolkit.`
+    : `Page ${safePage} of ${totalPages} (questions ${rangeLabel} of ${totalCount.toLocaleString()}) in the uncategorized AMAOEd and AMAES study-guide archive sourced from Jenny's Online ALL Answers.`;
+
+  const breadcrumbItems = [
+    { '@type': 'ListItem', position: 1, name: 'AMAES Toolkit', item: `${SITE_BASE}/` },
+    { '@type': 'ListItem', position: 2, name: 'Find Answers', item: `${SITE_BASE}/courses/` },
+    { '@type': 'ListItem', position: 3, name: course.code, item: `${SITE_BASE}${course.canonicalPath}` }
+  ];
+  if (!isFirstPage) {
+    breadcrumbItems.push({ '@type': 'ListItem', position: 4, name: `Page ${safePage}`, item: canonicalUrl });
+  }
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@graph': [
       {
         '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'AMAES Toolkit', item: `${SITE_BASE}/` },
-          { '@type': 'ListItem', position: 2, name: 'Find Answers', item: `${SITE_BASE}/courses/` },
-          { '@type': 'ListItem', position: 3, name: course.code, item: canonicalUrl }
-        ]
+        itemListElement: breadcrumbItems
       },
       {
         '@type': 'WebPage',
@@ -598,12 +673,15 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
     const altHtml = Array.isArray(q.alternateAnswers) && q.alternateAnswers.length > 0
       ? `<details class="qa-conflict-details"><summary>View alternate answer(s)</summary><p class="qa-conflict-note">Alternate: <strong>${escapeHtml(q.alternateAnswers.join(' | '))}</strong></p></details>`
       : '';
-    return `<article class="qa-card"><div class="qa-card-top"><span class="qa-num">#${index + 1}</span><div class="qa-badges">${badges}</div></div><div class="qa-question">${qText}</div><div class="qa-answer-row"><div class="qa-answer-text"><span class="qa-answer-label">Answer</span><strong>${ansText}</strong></div><button type="button" class="qa-copy-btn">Copy</button></div>${altHtml}</article>`;
+    return `<article class="qa-card"><div class="qa-card-top"><span class="qa-num">#${startIdx + index + 1}</span><div class="qa-badges">${badges}</div></div><div class="qa-question">${qText}</div><div class="qa-answer-row"><div class="qa-answer-text"><span class="qa-answer-label">Answer</span><strong>${ansText}</strong></div><button type="button" class="qa-copy-btn">Copy</button></div>${altHtml}</article>`;
   }).join('\n');
 
   const updatedText = course.updatedDate ? ` · Updated ${escapeHtml(course.updatedDate)}` : '';
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const rawDbHref = 'https://github.com/Study-Tool/database/blob/main/data/jennysonline/_uncategorized.json';
+  const prevLinkTag = prevUrl ? `\n  <link rel="prev" href="${escapeHtml(prevUrl)}">` : '';
+  const nextLinkTag = nextUrl ? `\n  <link rel="next" href="${escapeHtml(nextUrl)}">` : '';
+  const staticPaginationHtml = renderStaticPaginationNav(safePage, totalPages);
+  const remainingCount = Math.max(0, totalCount - endIdx);
 
   return `<!doctype html>
 <html lang="en">
@@ -615,8 +693,8 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <meta name="keywords" content="AMAES uncategorized answers, Jenny's Online ALL Answers, AMAOEd study archive, AMAES Toolkit">
   <meta name="robots" content="index, follow">
   <meta name="amaes-version" content="${escapeHtml(latestVersion)}">
-  <meta name="amaes-root" content="../..">
-  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
+  <meta name="amaes-root" content="${rootMeta}">
+  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">${prevLinkTag}${nextLinkTag}
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
@@ -626,35 +704,35 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
-  <link rel="icon" type="image/png" href="../../assets/amaes-toolkit-logo.png">
+  <link rel="icon" type="image/png" href="${rootRel}assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
-  <link rel="stylesheet" href="../../${assets.siteCss}">
+  <link rel="stylesheet" href="${rootRel}${assets.siteCss}">
   <script type="application/ld+json">
 ${jsonLd}
   </script>
 </head>
-<body data-page="course-detail" data-course-code="UNCATEGORIZED" data-paginated-course="UNCATEGORIZED" data-course-json="/data/courses/UNCATEGORIZED.json" data-local-course-json="../../data/courses/UNCATEGORIZED.json" data-page-size="${pageSize}" data-canonical-url="${escapeHtml(canonicalUrl)}" data-total-questions="${totalCount}">
-  ${renderUnifiedHeader({ rootRel: '../../', coursesRel: '../index.html', activeSection: 'courses' })}
+<body data-page="course-detail" data-course-code="UNCATEGORIZED" data-paginated-course="UNCATEGORIZED" data-course-json="/data/courses/UNCATEGORIZED.json" data-local-course-json="${rootRel}data/courses/UNCATEGORIZED.json" data-page-size="${pageSize}" data-initial-page="${safePage}" data-canonical-url="${escapeHtml(canonicalUrl)}" data-total-questions="${totalCount}">
+  ${renderUnifiedHeader({ rootRel, coursesRel, activeSection: 'courses' })}
 
   <main>
     <section class="course-page-header">
       <div class="course-page-bar">
         <div>
           <nav class="course-breadcrumbs" aria-label="Breadcrumb">
-            <a href="/" data-local-href="../../index.html">Home</a>
+            <a href="/" data-local-href="${rootRel}index.html">Home</a>
             <span aria-hidden="true">/</span>
-            <a href="/courses/" data-local-href="../index.html">Find Answers</a>
+            <a href="/courses/" data-local-href="${coursesRel}">Find Answers</a>
             <span aria-hidden="true">/</span>
-            <span>Uncategorized Archive</span>
-            <span aria-hidden="true">/</span>
-            <strong>UNCATEGORIZED</strong>
+            ${isFirstPage
+              ? '<span>Uncategorized Archive</span><span aria-hidden="true">/</span><strong>UNCATEGORIZED</strong>'
+              : `<a href="/courses/other/uncategorized" data-local-href="${uncategorizedLocalHref(1, safePage)}">UNCATEGORIZED</a><span aria-hidden="true">/</span><strong>Page ${safePage}</strong>`}
           </nav>
-          <h1>${escapeHtml(displayTitle)}</h1>
-          <p class="course-meta-line">${totalCount.toLocaleString()} unverified archive entries${updatedText} · Paginated (${pageSize} per page) · Reference Only</p>
+          <h1>${escapeHtml(displayTitle)}${isFirstPage ? '' : ` — Page ${safePage}`}</h1>
+          <p class="course-meta-line">${totalCount.toLocaleString()} unverified archive entries${updatedText} · Page ${safePage} of ${totalPages.toLocaleString()} (${pageSize} per page) · Reference Only</p>
         </div>
         <div class="course-banner-actions">
-          <a class="button primary compact-btn" href="/search" data-local-href="../../search.html">Search All</a>
-          <a class="button outline compact-btn" href="/courses/" data-local-href="../index.html">All Courses</a>
+          <a class="button primary compact-btn" href="/search" data-local-href="${rootRel}search.html">Search All</a>
+          <a class="button outline compact-btn" href="/courses/" data-local-href="${coursesRel}">All Courses</a>
           <button type="button" class="button outline compact-btn" id="copyPageLinkBtn">Copy Link</button>
         </div>
       </div>
@@ -662,7 +740,7 @@ ${jsonLd}
       <aside class="always-disclaimer" aria-label="Unverified Archive Notice">
         <div class="always-disclaimer-head">
           <span class="disclaimer-pill">UNVERIFIED STUDY ARCHIVE</span>
-          <a href="/search" data-local-href="../../search.html">Search Verified First</a>
+          <a href="/search" data-local-href="${rootRel}search.html">Search Verified First</a>
         </div>
         <p>
           <strong>Display-only uncategorized archive.</strong> These ${totalCount.toLocaleString()} net-new entries come from the public Jenny's Online ALL Answers sheet and do not carry verified Moodle course metadata. They are never auto-selected in quizzes, and flagged items may contain conflicting answers or 255-character truncations.
@@ -676,7 +754,7 @@ ${jsonLd}
           <input id="courseQaSearch" type="search" placeholder="Search all ${totalCount.toLocaleString()} uncategorized entries..." autocomplete="off" aria-label="Search uncategorized archive entries">
           <button id="clearSearchBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
-        <span id="qaMatchCount" class="qa-match-count">Showing 1-${initialSlice.length} of ${totalCount.toLocaleString()} entries</span>
+        <span id="qaMatchCount" class="qa-match-count">Showing ${rangeLabel} of ${totalCount.toLocaleString()} entries</span>
       </div>
     </div>
 
@@ -687,23 +765,24 @@ ${jsonLd}
     <div id="noMatchState" class="empty-state" hidden>No entries matched your search. Try fewer keywords or use Search All.</div>
 
     <nav class="qa-pagination-bar" id="qaPaginationBar" aria-label="Archive pagination">
-      <span id="qaPageStatus" class="qa-load-more-info">Page 1 of ${totalPages.toLocaleString()} (${totalCount.toLocaleString()} entries)</span>
+      <span id="qaPageStatus" class="qa-load-more-info">Page ${safePage} of ${totalPages.toLocaleString()} (${rangeLabel} of ${totalCount.toLocaleString()})</span>
       <div class="qa-load-more-actions">
-        <button type="button" id="qaPrevPageBtn" class="button outline compact-btn" disabled>Previous</button>
-        <button type="button" id="qaNextPageBtn" class="button outline compact-btn">Next</button>
-        <button type="button" id="qaShowMoreBtn" class="button primary compact-btn">Show More (+${pageSize})</button>
+        <button type="button" id="qaPrevPageBtn" class="button outline compact-btn"${safePage <= 1 ? ' disabled' : ''}>Previous</button>
+        <button type="button" id="qaNextPageBtn" class="button outline compact-btn"${safePage >= totalPages ? ' disabled' : ''}>Next</button>
+        <button type="button" id="qaShowMoreBtn" class="button primary compact-btn"${remainingCount <= 0 ? ' hidden' : ''}>Show More (+${Math.min(pageSize, remainingCount)})</button>
       </div>
     </nav>
+    ${staticPaginationHtml}
   </main>
 
   <button type="button" id="backToTopBtn" class="back-to-top-btn" hidden>Back to top</button>
 
   <footer>
     <span>AMAES Toolkit · Free &amp; anonymous study archive</span>
-    <span class="footer-links">· <a href="/" data-local-href="../../index.html">Home</a> · <a href="/courses/" data-local-href="../index.html">Find Answers</a> · <a href="/search" data-local-href="../../search.html">Search All</a> · <a href="/install" data-local-href="../../install.html">Get Extension</a> · <a href="/dashboard" data-local-href="../../dashboard.html">Service Status</a> · <a href="/#terms" data-local-href="../../index.html#terms">Terms &amp; Disclaimer</a> · <a href="${rawDbHref}" target="_blank" rel="noreferrer">Raw Database</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
+    <span class="footer-links">· <a href="/" data-local-href="${rootRel}index.html">Home</a> · <a href="/courses/" data-local-href="${coursesRel}">Find Answers</a> · <a href="/search" data-local-href="${rootRel}search.html">Search All</a> · <a href="/install" data-local-href="${rootRel}install.html">Get Extension</a> · <a href="/dashboard" data-local-href="${rootRel}dashboard.html">Service Status</a> · <a href="/#terms" data-local-href="${rootRel}index.html#terms">Terms &amp; Disclaimer</a> · <a href="${rawDbHref}" target="_blank" rel="noreferrer">Raw Database</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
   </footer>
-  <script src="../../${assets.siteJs}" defer></script>
-  <script src="../../${assets.coursesJs}" defer></script>
+  <script src="${rootRel}${assets.siteJs}" defer></script>
+  <script src="${rootRel}${assets.coursesJs}" defer></script>
 </body>
 </html>
 `;
@@ -880,12 +959,22 @@ function buildSitemap(courses, uncategorized = null) {
     changefreq: 'daily'
   }));
   if (uncategorized) {
+    const uncatLastmod = uncategorized.updatedDate || latestDate;
+    const totalUncatPages = Math.max(1, Math.ceil(uncategorized.questions.length / UNCATEGORIZED_PAGE_SIZE));
     courseUrls.push({
       loc: `${SITE_BASE}${uncategorized.canonicalPath}`,
-      lastmod: uncategorized.updatedDate || latestDate,
+      lastmod: uncatLastmod,
       priority: '0.7',
       changefreq: 'daily'
     });
+    for (let p = 2; p <= totalUncatPages; p += 1) {
+      courseUrls.push({
+        loc: `${SITE_BASE}${uncategorized.canonicalPath}/page/${p}`,
+        lastmod: uncatLastmod,
+        priority: '0.6',
+        changefreq: 'weekly'
+      });
+    }
   }
   const all = [...staticUrls, ...courseUrls];
   const items = all.map((entry) => `  <url>
@@ -901,7 +990,7 @@ ${items}
 `;
 }
 
-function buildRedirects(courses, prunedVersions = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9', '0.1.10'], uncategorized = null) {
+function buildRedirects(courses, prunedVersions = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9', '0.1.10', '0.1.11'], uncategorized = null) {
   const lines = [
     '# Permanent 301 redirects from code-only course URLs to descriptive SEO slugs'
   ];
@@ -914,6 +1003,7 @@ function buildRedirects(courses, prunedVersions = ['0.1.4', '0.1.5', '0.1.6', '0
   }
   if (uncategorized) {
     lines.push('/courses/uncategorized /courses/other/uncategorized 301');
+    lines.push('/courses/other/uncategorized/page/1 /courses/other/uncategorized 301');
   }
   lines.push('');
   lines.push('# Historical pruned release ZIP fallbacks (redirect to GitHub Releases)');
@@ -958,11 +1048,23 @@ export function generateCoursePages({
   if (uncategorized) {
     const otherDir = path.join(coursesDir, uncategorized.dept.slug);
     fs.mkdirSync(otherDir, { recursive: true });
+    const totalUncatPages = Math.max(1, Math.ceil(uncategorized.questions.length / UNCATEGORIZED_PAGE_SIZE));
     fs.writeFileSync(
       path.join(otherDir, `${uncategorized.slug}.html`),
-      renderPaginatedUncategorizedPage(uncategorized, assets, latestVersion, 60),
+      renderPaginatedUncategorizedPage(uncategorized, assets, latestVersion, UNCATEGORIZED_PAGE_SIZE, 1),
       'utf8'
     );
+    if (totalUncatPages > 1) {
+      const pageDir = path.join(otherDir, uncategorized.slug, 'page');
+      fs.mkdirSync(pageDir, { recursive: true });
+      for (let p = 2; p <= totalUncatPages; p += 1) {
+        fs.writeFileSync(
+          path.join(pageDir, `${p}.html`),
+          renderPaginatedUncategorizedPage(uncategorized, assets, latestVersion, UNCATEGORIZED_PAGE_SIZE, p),
+          'utf8'
+        );
+      }
+    }
   }
 
   fs.writeFileSync(

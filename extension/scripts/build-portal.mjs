@@ -1122,31 +1122,58 @@ function verifyPortal() {
       }
     }
 
-    const uncatHtmlPath = path.join(PORTAL_DIR, 'courses', 'other', 'uncategorized.html');
-    if (!fs.existsSync(uncatHtmlPath)) {
-      errors.push('Missing paginated course page: courses/other/uncategorized.html');
-    } else {
+    const uncatPageSize = 100;
+    const expectedUncatCount = portalManifest.uncategorized.totalEntries || 0;
+    const expectedUncatPages = Math.max(1, Math.ceil(expectedUncatCount / uncatPageSize));
+    let totalStaticUncatCards = 0;
+
+    for (let p = 1; p <= expectedUncatPages; p += 1) {
+      const uncatHtmlPath = p === 1
+        ? path.join(PORTAL_DIR, 'courses', 'other', 'uncategorized.html')
+        : path.join(PORTAL_DIR, 'courses', 'other', 'uncategorized', 'page', `${p}.html`);
+      const relLabel = p === 1
+        ? 'courses/other/uncategorized.html'
+        : `courses/other/uncategorized/page/${p}.html`;
+      if (!fs.existsSync(uncatHtmlPath)) {
+        errors.push(`Missing paginated course page: ${relLabel}`);
+        continue;
+      }
       const uncatHtml = fs.readFileSync(uncatHtmlPath, 'utf8');
       const staticCards = (uncatHtml.match(/class="qa-card"/g) || []).length;
-      if (staticCards === 0 || staticCards > 60) {
-        errors.push(`courses/other/uncategorized.html: expected 1..60 static .qa-card nodes, found ${staticCards}`);
+      if (staticCards === 0 || staticCards > uncatPageSize) {
+        errors.push(`${relLabel}: expected 1..${uncatPageSize} static .qa-card nodes, found ${staticCards}`);
       }
-      if (!uncatHtml.includes('data-paginated-course="UNCATEGORIZED"')) {
-        errors.push('courses/other/uncategorized.html: missing data-paginated-course="UNCATEGORIZED"');
-      }
-      if (!uncatHtml.includes('data-course-json="/data/courses/UNCATEGORIZED.json"')) {
-        errors.push('courses/other/uncategorized.html: missing data-course-json="/data/courses/UNCATEGORIZED.json"');
+      totalStaticUncatCards += staticCards;
+      if (p === 1) {
+        if (!uncatHtml.includes('data-paginated-course="UNCATEGORIZED"')) {
+          errors.push(`${relLabel}: missing data-paginated-course="UNCATEGORIZED"`);
+        }
+        if (!uncatHtml.includes('data-course-json="/data/courses/UNCATEGORIZED.json"')) {
+          errors.push(`${relLabel}: missing data-course-json="/data/courses/UNCATEGORIZED.json"`);
+        }
       }
       if (GENERIC_EMOJI_RE.test(uncatHtml)) {
-        errors.push('courses/other/uncategorized.html: contains generic emoji character');
+        errors.push(`${relLabel}: contains generic emoji character`);
+      }
+      const expectedLoc = p === 1
+        ? `${SITE_BASE}/courses/other/uncategorized`
+        : `${SITE_BASE}/courses/other/uncategorized/page/${p}`;
+      if (sitemapLocs.size > 0 && !sitemapLocs.has(expectedLoc)) {
+        errors.push(`sitemap.xml: missing uncategorized URL ${expectedLoc}`);
       }
     }
 
-    if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/courses/other/uncategorized`)) {
-      errors.push(`sitemap.xml: missing uncategorized URL ${SITE_BASE}/courses/other/uncategorized`);
+    if (expectedUncatCount > 0 && totalStaticUncatCards !== expectedUncatCount) {
+      errors.push(
+        `Uncategorized static pages total cards (${totalStaticUncatCards}) != manifest uncategorized count (${expectedUncatCount})`
+      );
     }
+
     if (redirectLines.size > 0 && !redirectLines.has('/courses/uncategorized /courses/other/uncategorized 301')) {
       errors.push('_redirects: missing "/courses/uncategorized /courses/other/uncategorized 301"');
+    }
+    if (redirectLines.size > 0 && !redirectLines.has('/courses/other/uncategorized/page/1 /courses/other/uncategorized 301')) {
+      errors.push('_redirects: missing "/courses/other/uncategorized/page/1 /courses/other/uncategorized 301"');
     }
   }
 
