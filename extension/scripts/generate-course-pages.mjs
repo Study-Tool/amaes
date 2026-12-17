@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -144,49 +145,152 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
     throw new Error(`Database data directory not found: ${dataDir}`);
   }
 
-  const files = fs.readdirSync(dataDir)
+  const rootFiles = fs.readdirSync(dataDir)
     .filter((f) => f.endsWith('.json') && f !== 'manifest.json')
     .sort();
 
+  const rootMap = new Map();
+  for (const file of rootFiles) {
+    const fullPath = path.join(dataDir, file);
+    const rawBytes = fs.readFileSync(fullPath);
+    const raw = JSON.parse(rawBytes.toString('utf8'));
+    const code = String(raw.subjectCode || path.basename(file, '.json')).trim().toUpperCase();
+    rootMap.set(code, { raw, rawBytes, fileName: file });
+  }
+
+  const amaDir = path.join(dataDir, 'amauoed');
+  const amaMap = new Map();
+  if (fs.existsSync(amaDir)) {
+    const amaFiles = fs.readdirSync(amaDir)
+      .filter((f) => f.endsWith('.json'))
+      .sort();
+    for (const file of amaFiles) {
+      const fullPath = path.join(amaDir, file);
+      const rawBytes = fs.readFileSync(fullPath);
+      const raw = JSON.parse(rawBytes.toString('utf8'));
+      const code = String(raw.subjectCode || path.basename(file, '.json')).trim().toUpperCase();
+      amaMap.set(code, { raw, rawBytes, fileName: file });
+    }
+  }
+
+  const allCodes = Array.from(new Set([...rootMap.keys(), ...amaMap.keys()])).sort();
   const courses = [];
   let totalVerified = 0;
   let totalQuestions = 0;
   let totalRaw = 0;
 
-  for (const file of files) {
-    const fullPath = path.join(dataDir, file);
-    const rawText = fs.readFileSync(fullPath, 'utf8');
-    const raw = JSON.parse(rawText);
-    if (raw.answerSharingDisabled) continue;
+  for (const code of allCodes) {
+    const rootEntry = rootMap.get(code) || null;
+    const amaEntry = amaMap.get(code) || null;
 
-    const code = String(raw.subjectCode || path.basename(file, '.json')).trim().toUpperCase();
-    const rawName = String(raw.subjectName || '').trim();
-    const title = (rawName && rawName.toUpperCase() !== code)
-      ? rawName
+    if (rootEntry && rootEntry.raw.answerSharingDisabled) continue;
+    if (!rootEntry && amaEntry && amaEntry.raw.answerSharingDisabled) continue;
+
+    const rootName = rootEntry ? String(rootEntry.raw.subjectName || '').trim() : '';
+    const amaName = amaEntry ? String(amaEntry.raw.subjectName || '').trim() : '';
+    const title = (rootName && rootName.toUpperCase() !== code)
+      ? rootName
+      : (amaName && amaName.toUpperCase() !== code)
+      ? amaName
       : (COURSE_TITLE_MAP[code] || code);
+
     const dept = classifyDept(code);
     const slug = buildCourseSlug(code, title);
-    const updatedAt = raw.updatedAt ? String(raw.updatedAt) : '';
+
+    const rootUpdated = rootEntry && rootEntry.raw.updatedAt ? String(rootEntry.raw.updatedAt) : '';
+    const amaUpdated = amaEntry && amaEntry.raw.updatedAt ? String(amaEntry.raw.updatedAt) : '';
+    const updatedAt = [rootUpdated, amaUpdated].filter(Boolean).sort().pop() || '';
     const updatedDate = updatedAt ? updatedAt.slice(0, 10) : '';
 
-    const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
+    const sha256 = (rootEntry && amaEntry)
+      ? crypto
+          .createHash('sha256')
+          .update(Buffer.concat([rootEntry.rawBytes, Buffer.from('\n', 'utf8'), amaEntry.rawBytes]))
+          .digest('hex')
+      : crypto
+          .createHash('sha256')
+          .update((rootEntry || amaEntry).rawBytes)
+          .digest('hex');
+
+    const rawPath = rootEntry
+      ? `data/${rootEntry.fileName}`
+      : `data/amauoed/${amaEntry.fileName}`;
+
+    const rootQuestions = rootEntry && Array.isArray(rootEntry.raw.questions) ? rootEntry.raw.questions : [];
+    const amaQuestions = amaEntry && Array.isArray(amaEntry.raw.questions) ? amaEntry.raw.questions : [];
+
     const seenQ = new Set();
+    const demotedKeys = new Set();
+    const wrongAnswersByKey = new Map();
     const questions = [];
     let verifiedCount = 0;
 
-    for (const q of rawQuestions) {
-      const qText = String(q && q.question ? q.question : '').trim();
-      const ansText = getAnswerText(q);
-      if (!qText || !ansText) continue;
+    for (const q of rootQuestions) {
+      if (!q || typeof q !== 'object') continue;
+      const qText = String(q.question || '').trim();
+      if (!qText) continue;
       const dedupeKey = qText.toLowerCase().replace(/\s+/g, ' ');
+
+      if (String(q.source || '').trim().toLowerCase() === 'anomaly_demoted') {
+        demotedKeys.add(dedupeKey);
+      }
+      if (Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0) {
+        let wrongSet = wrongAnswersByKey.get(dedupeKey);
+        if (!wrongSet) {
+          wrongSet = new Set();
+          wrongAnswersByKey.set(dedupeKey, wrongSet);
+        }
+        for (const w of q.wrongAnswers) {
+          const normW = String(w ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+          if (normW) wrongSet.add(normW);
+        }
+      }
+
+      const ansText = getAnswerText(q);
+      if (!ansText) continue;
       if (seenQ.has(dedupeKey)) continue;
       seenQ.add(dedupeKey);
+
       const isVerified = q.verified !== false;
       if (isVerified) verifiedCount += 1;
       const entry = {
         question: qText,
         answer: ansText,
         verified: isVerified,
+        choices: dedupeChoices(q.choices)
+      };
+      if (q.confirmations && Number(q.confirmations) > 1) {
+        entry.confirmations = Number(q.confirmations);
+      }
+      questions.push(entry);
+    }
+
+    for (const q of amaQuestions) {
+      if (!q || typeof q !== 'object') continue;
+      const qText = String(q.question || '').trim();
+      const ansText = getAnswerText(q);
+      if (!qText || !ansText) continue;
+      const dedupeKey = qText.toLowerCase().replace(/\s+/g, ' ');
+      if (seenQ.has(dedupeKey)) continue;
+      if (demotedKeys.has(dedupeKey)) continue;
+
+      const wrongSet = wrongAnswersByKey.get(dedupeKey);
+      if (wrongSet) {
+        const normAns = ansText.toLowerCase().replace(/\s+/g, ' ');
+        if (wrongSet.has(normAns)) continue;
+        if (
+          Array.isArray(q.answers) &&
+          q.answers.some((a) => wrongSet.has(String(a ?? '').trim().toLowerCase().replace(/\s+/g, ' ')))
+        ) {
+          continue;
+        }
+      }
+
+      seenQ.add(dedupeKey);
+      const entry = {
+        question: qText,
+        answer: ansText,
+        verified: false,
         choices: dedupeChoices(q.choices)
       };
       if (q.confirmations && Number(q.confirmations) > 1) {
@@ -203,6 +307,7 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
       return a.question.localeCompare(b.question);
     });
 
+    const rawCount = rootQuestions.length + amaQuestions.length;
     courses.push({
       code,
       title,
@@ -210,16 +315,18 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
       slug,
       updatedAt,
       updatedDate,
+      sha256,
+      rawPath,
       verifiedCount,
       studyGuideCount: questions.length - verifiedCount,
-      rawCount: rawQuestions.length,
+      rawCount,
       questions,
       canonicalPath: `/courses/${dept.slug}/${slug}`,
       relativeFromCoursesIndex: `${dept.slug}/${slug}.html`
     });
     totalVerified += verifiedCount;
     totalQuestions += questions.length;
-    totalRaw += rawQuestions.length;
+    totalRaw += rawCount;
   }
 
   return { courses, totalVerified, totalQuestions, totalRaw };
@@ -292,6 +399,11 @@ function renderCoursePage(course, assets, latestVersion) {
   }).join('\n');
 
   const updatedText = course.updatedDate ? ` · Updated ${escapeHtml(course.updatedDate)}` : '';
+  const rawDbPath = (course.rawPath || `data/${course.code}.json`)
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  const rawDbHref = `https://github.com/Study-Tool/database/blob/main/${rawDbPath}`;
 
   return `<!doctype html>
 <html lang="en">
@@ -383,7 +495,7 @@ ${jsonLd}
 
   <footer>
     <span>AMAES Toolkit · Free &amp; anonymous study archive</span>
-    <span class="footer-links">· <a href="/" data-local-href="../../index.html">Home</a> · <a href="/courses/" data-local-href="../index.html">Find Answers</a> · <a href="/install" data-local-href="../../install.html">Get Extension</a> · <a href="/dashboard" data-local-href="../../dashboard.html">Service Status</a> · <a href="/#terms" data-local-href="../../index.html#terms">Terms &amp; Disclaimer</a> · <a href="https://github.com/Study-Tool/database/blob/main/data/${encodeURIComponent(course.code)}.json" target="_blank" rel="noreferrer">Raw Database</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
+    <span class="footer-links">· <a href="/" data-local-href="../../index.html">Home</a> · <a href="/courses/" data-local-href="../index.html">Find Answers</a> · <a href="/install" data-local-href="../../install.html">Get Extension</a> · <a href="/dashboard" data-local-href="../../dashboard.html">Service Status</a> · <a href="/#terms" data-local-href="../../index.html#terms">Terms &amp; Disclaimer</a> · <a href="${rawDbHref}" target="_blank" rel="noreferrer">Raw Database</a> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
   </footer>
   <script src="../../${assets.siteJs}" defer></script>
   <script src="../../${assets.coursesJs}" defer></script>
@@ -394,6 +506,7 @@ ${jsonLd}
 
 function renderCoursesIndex(courses, totalVerified, totalQuestions, assets, latestVersion) {
   const canonicalUrl = `${SITE_BASE}/courses/`;
+  const totalUnverified = Math.max(0, totalQuestions - totalVerified);
   const pageTitle = 'Find AMAOEd & AMAES Course Answers — Study Directory | AMAES Toolkit';
   const metaDesc = `Browse ${courses.length} AMAOEd and AMAES Moodle courses with ${totalVerified.toLocaleString()} verified answers (${totalQuestions.toLocaleString()} total entries). Free, searchable study directory powered by AMAES Toolkit.`;
 
@@ -469,7 +582,7 @@ ${jsonLd}
 
   <main>
     <section class="courses-hero">
-      <div class="eyebrow">Free Study Directory · <span data-live-courses>${courses.length}</span> Courses · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified Answers</div>
+      <div class="eyebrow courses-kicker">Free Study Directory · <span data-live-courses>${courses.length.toLocaleString()}</span> Courses · <span data-live-total>${totalQuestions.toLocaleString()}</span> Total Questions · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified · <span data-live-unverified>${totalUnverified.toLocaleString()}</span> Unverified</div>
       <h1>Find AMAOEd &amp; AMAES Course Answers</h1>
       <p>Type a course code or subject name, then tap any course card to search answers right away — no login or download needed. On a laptop? <a class="inline-text-link" href="/install" data-local-href="../install.html">Get the browser extension</a> for automatic highlighting inside Moodle.</p>
 

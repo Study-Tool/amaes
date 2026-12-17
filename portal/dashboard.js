@@ -2,8 +2,9 @@
   'use strict';
 
   const RELAY_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
-  const DB_RAW_BASE = 'https://raw.githubusercontent.com/Study-Tool/database/main/data';
-  const DB_BLOB_BASE = 'https://github.com/Study-Tool/database/blob/main/data';
+  const DB_RAW_ROOT = 'https://raw.githubusercontent.com/Study-Tool/database/main';
+  const DB_RAW_BASE = DB_RAW_ROOT + '/data';
+  const DB_BLOB_ROOT = 'https://github.com/Study-Tool/database/blob/main';
   const PAGE_SIZE = 60;
   const versionMeta = document.querySelector('meta[name="amaes-version"]');
   const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.11').trim();
@@ -330,27 +331,168 @@
     }
   }
 
-  async function fetchCourseJson(code, preferRemote) {
+  function normKey(text) {
+    return String(text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function mergeRemoteCourses(rootData, amaData, code) {
+    if (rootData && rootData.answerSharingDisabled) return rootData;
+    if (!rootData && amaData) {
+      const amaQs = Array.isArray(amaData.questions) ? amaData.questions : [];
+      return Object.assign({}, amaData, {
+        questions: amaQs.map(function (q) {
+          return Object.assign({}, q, { verified: false });
+        })
+      });
+    }
+    if (!amaData) return rootData;
+
+    const rootQs = Array.isArray(rootData.questions) ? rootData.questions : [];
+    const amaQs = Array.isArray(amaData.questions) ? amaData.questions : [];
+    const seenQ = new Set();
+    const demotedKeys = new Set();
+    const wrongAnswersByKey = new Map();
+    const merged = [];
+
+    rootQs.forEach(function (q) {
+      if (!q || typeof q !== 'object') return;
+      const qText = String(q.question || '').trim();
+      if (qText) {
+        const key = normKey(qText);
+        if (String(q.source || '').trim().toLowerCase() === 'anomaly_demoted') {
+          demotedKeys.add(key);
+        }
+        if (Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0) {
+          let wrongSet = wrongAnswersByKey.get(key);
+          if (!wrongSet) {
+            wrongSet = new Set();
+            wrongAnswersByKey.set(key, wrongSet);
+          }
+          q.wrongAnswers.forEach(function (w) {
+            const nw = normKey(w);
+            if (nw) wrongSet.add(nw);
+          });
+        }
+        if (getAnswerText(q) && !seenQ.has(key)) {
+          seenQ.add(key);
+        }
+      }
+      merged.push(q);
+    });
+
+    amaQs.forEach(function (q) {
+      if (!q || typeof q !== 'object') return;
+      const qText = String(q.question || '').trim();
+      const ansText = getAnswerText(q);
+      if (!qText || !ansText) return;
+      const key = normKey(qText);
+      if (seenQ.has(key) || demotedKeys.has(key)) return;
+      const wrongSet = wrongAnswersByKey.get(key);
+      if (wrongSet) {
+        if (wrongSet.has(normKey(ansText))) return;
+        if (Array.isArray(q.answers) && q.answers.some(function (a) { return wrongSet.has(normKey(a)); })) return;
+      }
+      seenQ.add(key);
+      merged.push(Object.assign({}, q, { verified: false }));
+    });
+
+    const rootName = String(rootData.subjectName || '').trim();
+    const amaName = String(amaData.subjectName || '').trim();
+    const resolvedName = (rootName && rootName.toUpperCase() !== code)
+      ? rootName
+      : (amaName && amaName.toUpperCase() !== code)
+      ? amaName
+      : (rootName || amaName || code);
+    const rootUpdated = String(rootData.updatedAt || '');
+    const amaUpdated = String(amaData.updatedAt || '');
+    const updatedAt = [rootUpdated, amaUpdated].filter(Boolean).sort().pop() || '';
+
+    return Object.assign({}, rootData, {
+      subjectName: resolvedName,
+      updatedAt: updatedAt,
+      questions: merged
+    });
+  }
+
+  function rawPathToUrl(base, rawPath) {
+    return base + '/' + String(rawPath || '').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+  }
+
+  async function fetchRemoteCourse(code, rawPath, cacheMode) {
+    const encoded = encodeURIComponent(code);
+    const resolvedPath = rawPath ? String(rawPath).replace(/^\/+/, '') : ('data/' + code + '.json');
+    const amaRelPath = 'data/amauoed/' + code + '.json';
+    const amaUrl = DB_RAW_BASE + '/amauoed/' + encoded + '.json';
+
+    if (resolvedPath.indexOf('data/amauoed/') === 0) {
+      const amaRes = await fetch(rawPathToUrl(DB_RAW_ROOT, resolvedPath), { cache: cacheMode });
+      if (amaRes.ok) {
+        const amaData = await amaRes.json();
+        return { data: mergeRemoteCourses(null, amaData, code), resolvedRawPath: resolvedPath };
+      }
+      return null;
+    }
+
+    let rootData = null;
+    try {
+      const rootRes = await fetch(rawPathToUrl(DB_RAW_ROOT, resolvedPath), { cache: cacheMode });
+      if (rootRes.ok) rootData = await rootRes.json();
+    } catch (_) {}
+
+    if (rootData) {
+      if (rootData.answerSharingDisabled) {
+        return { data: rootData, resolvedRawPath: resolvedPath };
+      }
+      let amaData = null;
+      try {
+        const amaRes = await fetch(amaUrl, { cache: cacheMode });
+        if (amaRes.ok) amaData = await amaRes.json();
+      } catch (_) {}
+      return {
+        data: mergeRemoteCourses(rootData, amaData, code),
+        resolvedRawPath: resolvedPath
+      };
+    }
+
+    try {
+      const fallbackAmaRes = await fetch(amaUrl, { cache: cacheMode });
+      if (fallbackAmaRes.ok) {
+        const amaData = await fallbackAmaRes.json();
+        return {
+          data: mergeRemoteCourses(null, amaData, code),
+          resolvedRawPath: amaRelPath
+        };
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  async function fetchCourseJson(code, catalogItem) {
     const encoded = encodeURIComponent(code);
     const sameOriginUrl = window.location.protocol === 'file:'
       ? 'data/courses/' + encoded + '.json'
       : '/data/courses/' + encoded + '.json';
+    const rawPath = (catalogItem && catalogItem.rawPath)
+      ? String(catalogItem.rawPath).replace(/^\/+/, '')
+      : ('data/' + code + '.json');
+    const preferRemote = Boolean(catalogItem && catalogItem.preferRemote);
 
     if (preferRemote && window.location.protocol !== 'file:') {
       try {
-        const remoteRes = await fetch(DB_RAW_BASE + '/' + encoded + '.json', { cache: 'no-cache' });
-        if (remoteRes.ok) return await remoteRes.json();
+        const remoteResult = await fetchRemoteCourse(code, rawPath, 'no-cache');
+        if (remoteResult) return remoteResult;
       } catch (_) {}
     }
 
     try {
       const res = await fetch(sameOriginUrl, { cache: 'no-cache' });
-      if (res.ok) return await res.json();
+      if (res.ok) return { data: await res.json(), resolvedRawPath: rawPath };
     } catch (_) {}
 
-    const fallbackRes = await fetch(DB_RAW_BASE + '/' + encoded + '.json', { cache: 'no-store' });
-    if (!fallbackRes.ok) throw new Error('Course ' + code + ' not found (HTTP ' + fallbackRes.status + ')');
-    return await fallbackRes.json();
+    const fallbackResult = await fetchRemoteCourse(code, rawPath, 'no-store');
+    if (fallbackResult) return fallbackResult;
+    throw new Error('Course ' + code + ' not found');
   }
 
   async function loadCourse(rawCode, fallbackTitle, shouldScrollMobile) {
@@ -378,10 +520,13 @@
 
     const catalogItem = catalog.find(function (c) { return c.code === code; });
     const titleGuess = fallbackTitle || (catalogItem && catalogItem.title) || code;
+    const initialRawPath = (catalogItem && catalogItem.rawPath)
+      ? String(catalogItem.rawPath).replace(/^\/+/, '')
+      : ('data/' + code + '.json');
     activeCourseDeptEl.textContent = deptLabel(classifyDept(code));
     activeCourseCodeEl.textContent = code;
     activeCourseTitleEl.textContent = titleGuess;
-    rawJsonLink.href = DB_BLOB_BASE + '/' + encodeURIComponent(code) + '.json';
+    rawJsonLink.href = rawPathToUrl(DB_BLOB_ROOT, initialRawPath);
     if (readerPageLink) {
       if (catalogItem && catalogItem.canonicalPath) {
         readerPageLink.href = window.location.protocol === 'file:'
@@ -399,7 +544,11 @@
     loadMoreBar.hidden = true;
 
     try {
-      const data = await fetchCourseJson(code, Boolean(catalogItem && catalogItem.preferRemote));
+      const fetched = await fetchCourseJson(code, catalogItem);
+      const data = fetched.data;
+      if (fetched.resolvedRawPath) {
+        rawJsonLink.href = rawPathToUrl(DB_BLOB_ROOT, fetched.resolvedRawPath);
+      }
       const resolvedTitle = data.subjectName || titleGuess || code;
       activeCourseTitleEl.textContent = resolvedTitle;
       document.title = code + (resolvedTitle !== code ? ' — ' + resolvedTitle : '') + ' | AMAES Toolkit';
@@ -480,8 +629,10 @@
           deptSlug: c.dept || 'other',
           slug: c.slug || '',
           canonicalPath: c.canonicalPath || '',
+          rawPath: c.rawPath || '',
           verifiedCount: Number(c.verifiedCount) || 0,
           totalEntries: Number(c.totalEntries) || 0,
+          studyGuideCount: Number(c.studyGuideCount) || 0,
           preferRemote: Boolean(c.preferRemote)
         };
       }).sort(function (a, b) {
@@ -493,12 +644,24 @@
       const totalVerified = Number.isFinite(totals.verifiedAnswers)
         ? totals.verifiedAnswers
         : catalog.reduce(function (acc, c) { return acc + c.verifiedCount; }, 0);
+      const totalEntries = Number.isFinite(totals.totalEntries)
+        ? totals.totalEntries
+        : catalog.reduce(function (acc, c) { return acc + c.totalEntries; }, 0);
+      const totalUnverified = Number.isFinite(totals.studyGuideEntries)
+        ? totals.studyGuideEntries
+        : Math.max(0, totalEntries - totalVerified);
 
       document.querySelectorAll('[data-live-courses]').forEach(function (el) {
         el.textContent = totalCourses.toLocaleString();
       });
       document.querySelectorAll('[data-live-verified]').forEach(function (el) {
         el.textContent = totalVerified.toLocaleString();
+      });
+      document.querySelectorAll('[data-live-total]').forEach(function (el) {
+        el.textContent = totalEntries.toLocaleString();
+      });
+      document.querySelectorAll('[data-live-unverified]').forEach(function (el) {
+        el.textContent = totalUnverified.toLocaleString();
       });
 
       renderCourseList();

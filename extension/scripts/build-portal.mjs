@@ -3,12 +3,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { generateCoursePages, loadCoursesFromDataDir } from './generate-course-pages.mjs';
+import { generateCoursePages, loadCoursesFromDataDir, slugify } from './generate-course-pages.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
-const PORTAL_DIR = path.join(ROOT_DIR, 'portal');
+const PORTAL_DIR = process.env.PORTAL_DIR
+  ? path.resolve(process.env.PORTAL_DIR)
+  : path.join(ROOT_DIR, 'portal');
 const ASSETS_DIR = path.join(PORTAL_DIR, 'assets');
 const PORTAL_DATA_DIR = path.join(PORTAL_DIR, 'data');
 const PORTAL_COURSES_DATA_DIR = path.join(PORTAL_DATA_DIR, 'courses');
@@ -16,6 +18,7 @@ const DATABASE_DATA_DIR = process.env.DATABASE_DATA_DIR
   ? path.resolve(process.env.DATABASE_DATA_DIR)
   : path.join(ROOT_DIR, 'database', 'data');
 const EXT_PKG_PATH = path.join(ROOT_DIR, 'extension', 'package.json');
+const SITE_BASE = 'https://study-tool-amaes.pages.dev';
 
 const GENERIC_EMOJI_RE = /[\u{2600}-\u{27BF}\u{1F300}-\u{1FAFF}]/u;
 
@@ -90,6 +93,8 @@ function buildManifestObject(loadedData, sourceManifestPath) {
         existing.totals.courses === courses.length &&
         existing.totals.verifiedAnswers === totalVerified &&
         existing.totals.totalEntries === totalQuestions &&
+        existing.totals.studyGuideEntries === totalQuestions - totalVerified &&
+        existing.totals.rawEntries === totalRaw &&
         existing.generatedAt
       ) {
         existingGeneratedAt = existing.generatedAt;
@@ -116,25 +121,22 @@ function buildManifestObject(loadedData, sourceManifestPath) {
       studyGuideEntries: totalQuestions - totalVerified,
       rawEntries: totalRaw
     },
-    courses: courses.map((c) => {
-      const rawFile = path.join(DATABASE_DATA_DIR, `${c.code}.json`);
-      const sha256 = fs.existsSync(rawFile) ? sha256Hex(fs.readFileSync(rawFile)) : '';
-      return {
-        code: c.code,
-        title: c.title,
-        dept: c.dept.slug,
-        deptLabel: c.dept.label,
-        slug: c.slug,
-        canonicalPath: c.canonicalPath,
-        verifiedCount: c.verifiedCount,
-        totalEntries: c.questions.length,
-        studyGuideCount: c.studyGuideCount,
-        rawCount: c.rawCount,
-        updatedAt: c.updatedAt,
-        updatedDate: c.updatedDate,
-        sha256
-      };
-    })
+    courses: courses.map((c) => ({
+      code: c.code,
+      title: c.title,
+      dept: c.dept.slug,
+      deptLabel: c.dept.label,
+      slug: c.slug,
+      canonicalPath: c.canonicalPath,
+      rawPath: c.rawPath,
+      verifiedCount: c.verifiedCount,
+      totalEntries: c.questions.length,
+      studyGuideCount: c.studyGuideCount,
+      rawCount: c.rawCount,
+      updatedAt: c.updatedAt,
+      updatedDate: c.updatedDate,
+      sha256: c.sha256
+    }))
   };
 }
 
@@ -180,7 +182,8 @@ function emitPortalData(manifest, loadedData, latestVersion) {
     totals: {
       courses: manifest.totals.courses,
       verifiedAnswers: manifest.totals.verifiedAnswers,
-      totalEntries: manifest.totals.totalEntries
+      totalEntries: manifest.totals.totalEntries,
+      studyGuideEntries: manifest.totals.studyGuideEntries
     }
   };
 
@@ -196,6 +199,8 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
   let html = fs.readFileSync(filePath, 'utf8');
   const coursesStr = totals.courses.toLocaleString();
   const verifiedStr = totals.verifiedAnswers.toLocaleString();
+  const totalStr = totals.totalEntries.toLocaleString();
+  const unverifiedStr = totals.studyGuideEntries.toLocaleString();
 
   // Rewrite CSS / JS bundle links
   html = html.replace(
@@ -219,7 +224,7 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
     );
   }
 
-  // Stamp canonical counts in [data-live-courses] and [data-live-verified]
+  // Stamp canonical counts in [data-live-courses], [data-live-verified], [data-live-total], and [data-live-unverified]
   html = html.replace(
     /(<[^>]+data-live-courses[^>]*>)[^<]*(<\/[^>]+>)/g,
     `$1${coursesStr}$2`
@@ -227,6 +232,24 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
   html = html.replace(
     /(<[^>]+data-live-verified[^>]*>)[^<]*(<\/[^>]+>)/g,
     `$1${verifiedStr}$2`
+  );
+  html = html.replace(
+    /(<[^>]+data-live-total[^>]*>)[^<]*(<\/[^>]+>)/g,
+    `$1${totalStr}$2`
+  );
+  html = html.replace(
+    /(<[^>]+data-live-unverified[^>]*>)[^<]*(<\/[^>]+>)/g,
+    `$1${unverifiedStr}$2`
+  );
+
+  // Idempotently stamp both JSON-LD count blocks (featureList and FAQPage on index.html)
+  html = html.replace(
+    /("Anonymous community answer sync across )[0-9,]+( courses and )[0-9,]+( verified answers")/g,
+    `$1${coursesStr}$2${verifiedStr}$3`
+  );
+  html = html.replace(
+    /(search all )[0-9,]+( courses directly at https:\/\/study-tool-amaes\.pages\.dev\/courses\/)/g,
+    `$1${coursesStr}$2`
   );
 
   // Stamp version badges
@@ -462,18 +485,32 @@ function verifyPortal() {
   const portalManifest = JSON.parse(fs.readFileSync(portalManifestPath, 'utf8'));
   const expectedCourses = portalManifest.totals.courses;
   const expectedVerified = portalManifest.totals.verifiedAnswers;
+  const expectedTotal = portalManifest.totals.totalEntries;
+  const expectedUnverified = Number.isFinite(portalManifest.totals.studyGuideEntries)
+    ? portalManifest.totals.studyGuideEntries
+    : Math.max(0, expectedTotal - expectedVerified);
 
   if (fs.existsSync(dbManifestPath)) {
     const dbManifest = JSON.parse(fs.readFileSync(dbManifestPath, 'utf8'));
-    if (dbManifest.totals.courses !== expectedCourses || dbManifest.totals.verifiedAnswers !== expectedVerified) {
+    const dbTotal = dbManifest.totals.totalEntries;
+    const dbUnverified = Number.isFinite(dbManifest.totals.studyGuideEntries)
+      ? dbManifest.totals.studyGuideEntries
+      : Math.max(0, dbTotal - dbManifest.totals.verifiedAnswers);
+    if (
+      dbManifest.totals.courses !== expectedCourses ||
+      dbManifest.totals.verifiedAnswers !== expectedVerified ||
+      dbTotal !== expectedTotal ||
+      dbUnverified !== expectedUnverified
+    ) {
       errors.push(
-        `database/data/manifest.json (${dbManifest.totals.courses} courses / ${dbManifest.totals.verifiedAnswers} verified) != portal/data/manifest.json (${expectedCourses} / ${expectedVerified})`
+        `database/data/manifest.json (${dbManifest.totals.courses} courses / ${dbManifest.totals.verifiedAnswers} verified / ${dbTotal} total / ${dbUnverified} unverified) != portal/data/manifest.json (${expectedCourses} / ${expectedVerified} / ${expectedTotal} / ${expectedUnverified})`
       );
     }
   }
 
   // Sum per-course JSON counts
   let sumCourseVerified = 0;
+  let sumCourseTotal = 0;
   for (const c of portalManifest.courses) {
     const p = path.join(PORTAL_COURSES_DATA_DIR, `${c.code}.json`);
     if (!fs.existsSync(p)) {
@@ -482,9 +519,13 @@ function verifyPortal() {
     }
     const courseJson = JSON.parse(fs.readFileSync(p, 'utf8'));
     sumCourseVerified += courseJson.verifiedCount;
+    sumCourseTotal += courseJson.totalEntries;
   }
   if (sumCourseVerified !== expectedVerified) {
     errors.push(`Sum of portal/data/courses/*.json verifiedCount (${sumCourseVerified}) != manifest (${expectedVerified})`);
+  }
+  if (sumCourseTotal !== expectedTotal) {
+    errors.push(`Sum of portal/data/courses/*.json totalEntries (${sumCourseTotal}) != manifest (${expectedTotal})`);
   }
 
   // Verify counts & referenced bundles across HTML pages
@@ -501,13 +542,25 @@ function verifyPortal() {
 
     const courseNums = extractTagNumbers(html, 'data-live-courses');
     const verifiedNums = extractTagNumbers(html, 'data-live-verified');
+    const totalNums = extractTagNumbers(html, 'data-live-total');
+    const unverifiedNums = extractTagNumbers(html, 'data-live-unverified');
     if (courseNums.length === 0) errors.push(`${rel}: missing [data-live-courses]`);
     if (verifiedNums.length === 0) errors.push(`${rel}: missing [data-live-verified]`);
+    if (rel === path.join('courses', 'index.html')) {
+      if (totalNums.length === 0) errors.push(`${rel}: missing [data-live-total]`);
+      if (unverifiedNums.length === 0) errors.push(`${rel}: missing [data-live-unverified]`);
+    }
     for (const n of courseNums) {
       if (n !== expectedCourses) errors.push(`${rel}: data-live-courses=${n} != ${expectedCourses}`);
     }
     for (const n of verifiedNums) {
       if (n !== expectedVerified) errors.push(`${rel}: data-live-verified=${n} != ${expectedVerified}`);
+    }
+    for (const n of totalNums) {
+      if (n !== expectedTotal) errors.push(`${rel}: data-live-total=${n} != ${expectedTotal}`);
+    }
+    for (const n of unverifiedNums) {
+      if (n !== expectedUnverified) errors.push(`${rel}: data-live-unverified=${n} != ${expectedUnverified}`);
     }
 
     // Verify hashed asset links exist
@@ -535,8 +588,49 @@ function verifyPortal() {
     errors.push(`courses/index.html: meta/JSON-LD does not contain "${expectedVerified.toLocaleString()} verified answers"`);
   }
 
-  // Verify all courses (including study-guide-only courses) render 100% of their entries in crawlable HTML
+  // Verify sitemap.xml lists every /courses/<dept>/<slug> page
+  const sitemapPath = path.join(PORTAL_DIR, 'sitemap.xml');
+  let sitemapLocs = new Set();
+  if (!fs.existsSync(sitemapPath)) {
+    errors.push('Missing portal/sitemap.xml');
+  } else {
+    const sitemapText = fs.readFileSync(sitemapPath, 'utf8');
+    sitemapLocs = new Set(Array.from(sitemapText.matchAll(/<loc>([^<]+)<\/loc>/g), (m) => m[1].trim()));
+    for (const staticLoc of [`${SITE_BASE}/`, `${SITE_BASE}/install`, `${SITE_BASE}/courses/`, `${SITE_BASE}/dashboard`]) {
+      if (!sitemapLocs.has(staticLoc)) {
+        errors.push(`sitemap.xml: missing static URL ${staticLoc}`);
+      }
+    }
+  }
+
+  // Verify _redirects covers every code-only redirect
+  const redirectsPath = path.join(PORTAL_DIR, '_redirects');
+  let redirectLines = new Set();
+  if (!fs.existsSync(redirectsPath)) {
+    errors.push('Missing portal/_redirects');
+  } else {
+    redirectLines = new Set(
+      fs.readFileSync(redirectsPath, 'utf8')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith('#'))
+    );
+  }
+
+  // Verify all courses (including study-guide-only courses) render 100% of their entries in crawlable HTML + SEO tags
   for (const c of portalManifest.courses) {
+    const expectedLoc = `${SITE_BASE}${c.canonicalPath}`;
+    if (sitemapLocs.size > 0 && !sitemapLocs.has(expectedLoc)) {
+      errors.push(`sitemap.xml: missing course URL ${expectedLoc}`);
+    }
+    const oldPath = `/courses/${c.dept}/${slugify(c.code)}`;
+    if (oldPath !== c.canonicalPath && redirectLines.size > 0) {
+      const expectedRule = `${oldPath} ${c.canonicalPath} 301`;
+      if (!redirectLines.has(expectedRule)) {
+        errors.push(`_redirects: missing code-only redirect "${expectedRule}"`);
+      }
+    }
+
     const full = path.join(PORTAL_DIR, 'courses', c.dept, `${c.slug}.html`);
     if (!fs.existsSync(full)) {
       errors.push(`Missing course page: courses/${c.dept}/${c.slug}.html`);
@@ -545,6 +639,18 @@ function verifyPortal() {
       const cardCount = (content.match(/class="qa-card"/g) || []).length;
       if (cardCount !== c.totalEntries) {
         errors.push(`courses/${c.dept}/${c.slug}.html: expected ${c.totalEntries} crawlable HTML cards, found ${cardCount}`);
+      }
+      if (!/<title>[^<]+<\/title>/i.test(content)) {
+        errors.push(`courses/${c.dept}/${c.slug}.html: missing <title>`);
+      }
+      if (!/<meta\s+name="description"\s+content="[^"]+"/i.test(content)) {
+        errors.push(`courses/${c.dept}/${c.slug}.html: missing <meta name="description">`);
+      }
+      if (!content.includes(`<link rel="canonical" href="${expectedLoc}">`)) {
+        errors.push(`courses/${c.dept}/${c.slug}.html: missing canonical link ${expectedLoc}`);
+      }
+      if (!/<script\s+type="application\/ld\+json">/i.test(content)) {
+        errors.push(`courses/${c.dept}/${c.slug}.html: missing JSON-LD structured data`);
       }
     }
   }

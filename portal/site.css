@@ -1188,6 +1188,11 @@ code {
   gap: 12px;
 }
 
+.courses-kicker {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .courses-hero h1 {
   font-size: clamp(24px, 3.4vw, 36px);
   letter-spacing: -.04em;

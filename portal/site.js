@@ -470,6 +470,8 @@
   // 7. Canonical same-origin manifest hydration + live GitHub freshness check
   const liveCourseEls = document.querySelectorAll('[data-live-courses]');
   const liveVerifiedEls = document.querySelectorAll('[data-live-verified]');
+  const liveTotalEls = document.querySelectorAll('[data-live-total]');
+  const liveUnverifiedEls = document.querySelectorAll('[data-live-unverified]');
   const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/manifest.json';
 
   function applyManifestTotals(manifest) {
@@ -481,15 +483,32 @@
         el.textContent = formattedCourses;
       });
     }
-    if (Number.isFinite(totals.verifiedAnswers) && totals.verifiedAnswers > 0) {
+    if (Number.isFinite(totals.verifiedAnswers) && totals.verifiedAnswers >= 0) {
       const formattedVerified = totals.verifiedAnswers.toLocaleString();
       liveVerifiedEls.forEach(function (el) {
         el.textContent = formattedVerified;
       });
     }
+    if (Number.isFinite(totals.totalEntries) && totals.totalEntries > 0) {
+      const formattedTotal = totals.totalEntries.toLocaleString();
+      liveTotalEls.forEach(function (el) {
+        el.textContent = formattedTotal;
+      });
+    }
+    const unverifiedVal = Number.isFinite(totals.studyGuideEntries)
+      ? totals.studyGuideEntries
+      : (Number.isFinite(totals.totalEntries) && Number.isFinite(totals.verifiedAnswers))
+      ? Math.max(0, totals.totalEntries - totals.verifiedAnswers)
+      : NaN;
+    if (Number.isFinite(unverifiedVal) && unverifiedVal >= 0) {
+      const formattedUnverified = unverifiedVal.toLocaleString();
+      liveUnverifiedEls.forEach(function (el) {
+        el.textContent = formattedUnverified;
+      });
+    }
   }
 
-  if ((liveCourseEls.length > 0 || liveVerifiedEls.length > 0) && window.location.protocol !== 'file:') {
+  if ((liveCourseEls.length > 0 || liveVerifiedEls.length > 0 || liveTotalEls.length > 0 || liveUnverifiedEls.length > 0) && window.location.protocol !== 'file:') {
     let localGeneratedAt = '';
     fetch(resolvePortalPath('data/manifest.json'), {
       cache: 'no-cache',

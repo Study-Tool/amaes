@@ -1,11 +1,12 @@
 {
-  "portalBuildId": "e1bd1534625e",
-  "builtAt": "2026-12-17T13:14:37Z",
-  "manifestGeneratedAt": "2026-12-17T01:02:59Z",
+  "portalBuildId": "f92ea35424a1",
+  "builtAt": "2026-12-17T13:40:18Z",
+  "manifestGeneratedAt": "2026-12-17T13:39:42Z",
   "latestVersion": "0.1.11",
   "totals": {
-    "courses": 54,
+    "courses": 134,
     "verifiedAnswers": 11430,
-    "totalEntries": 12950
+    "totalEntries": 28289,
+    "studyGuideEntries": 16859
   }
 }

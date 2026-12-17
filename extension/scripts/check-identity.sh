@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-STRICT_PATTERN='(ryme|197402134|file:///|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY|/home/ryme|ractopen|GITHUB_BOT_TOKEN|slmails\.com|github\.contend244)'
+STRICT_PATTERN='((^|[^[:alnum:]_])ryme([^[:alnum:]_]|$)|197402134|file:///|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY|/home/ryme|ractopen|GITHUB_BOT_TOKEN|slmails\.com|github\.contend244)'
 LEGACY_PATTERN='(Acads-Tools|acads-tools|amaestoolkit\.pages\.dev)'
 
 ALL_CANDIDATES=(
