@@ -545,7 +545,7 @@ ${items}
 `;
 }
 
-function buildRedirects(courses, prunedVersions = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9']) {
+function buildRedirects(courses, prunedVersions = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9', '0.1.10']) {
   const lines = [
     '# Permanent 301 redirects from code-only course URLs to descriptive SEO slugs'
   ];
@@ -569,7 +569,7 @@ export function generateCoursePages({
   dataDir = DEFAULT_DATA_DIR,
   portalDir = PORTAL_DIR,
   assets = { siteCss: 'site.css', siteJs: 'site.js', coursesJs: 'courses.js' },
-  latestVersion = '0.1.10',
+  latestVersion = '0.1.11',
   loadedData = null
 } = {}) {
   const coursesDir = path.join(portalDir, 'courses');
@@ -606,8 +606,8 @@ export function generateCoursePages({
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const pkgPath = path.join(ROOT_DIR, 'extension', 'package.json');
   const latestVersion = fs.existsSync(pkgPath)
-    ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || '0.1.10'
-    : '0.1.10';
+    ? JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || '0.1.11'
+    : '0.1.11';
   const { courses, totalVerified, totalQuestions } = generateCoursePages({ latestVersion });
   console.log(`Generated ${courses.length} course pages (${totalVerified.toLocaleString()} verified / ${totalQuestions.toLocaleString()} total entries), sitemap.xml, and _redirects.`);
 }

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Study-Tool/amaes/releases"><img src="https://img.shields.io/badge/version-0.1.10-blue.svg" alt="Version 0.1.10"></a>
+  <a href="https://github.com/Study-Tool/amaes/releases"><img src="https://img.shields.io/badge/version-0.1.11-blue.svg" alt="Version 0.1.11"></a>
   <a href="https://study-tool-amaes.pages.dev/"><img src="https://img.shields.io/badge/platform-Chrome%20%7C%20Edge%20%7C%20Brave%20%7C%20Opera%20%7C%20Firefox%20MV3-darkblue.svg" alt="Platform Compatibility"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-yellow.svg" alt="License: PolyForm Noncommercial 1.0.0"></a>
   <a href="#privacy--telemetry-architecture"><img src="https://img.shields.io/badge/privacy-anonymous--telemetry%20(opt--out)-success.svg" alt="Privacy: Anonymous Telemetry (Opt-Out)"></a>
@@ -28,11 +28,11 @@
 
 ## Migration &amp; Version Status
 
-AMAES Toolkit moved from a legacy userscript to a standalone **Manifest V3 (MV3) browser extension** (`v0.1.10`, no Violentmonkey or Tampermonkey required). Dynamic version checks and announcements are fetched via the Cloudflare relay (`/v1/config`).
+AMAES Toolkit moved from a legacy userscript to a standalone **Manifest V3 (MV3) browser extension** (`v0.1.11`, no Violentmonkey or Tampermonkey required). Dynamic version checks and announcements are fetched via the Cloudflare relay (`/v1/config`).
 
 | Distribution | Status | Supported Platforms &amp; Sources | Canonical Links |
 | :--- | :--- | :--- | :--- |
-| **Official MV3 Browser Extension** | **Active (`v0.1.10`)** | Standalone MV3 extension for **Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (v109+)**; syncs **54 courses**, **11,430 verified answers**, **12,950 total answer-bearing entries** (**1,520 study-guide entries**; **13,308 raw entries**) | [Official Installer](https://study-tool-amaes.pages.dev/install) · [Course Directory](https://study-tool-amaes.pages.dev/courses/) · [Study-Tool/amaes](https://github.com/Study-Tool/amaes) · [Study-Tool/database](https://github.com/Study-Tool/database) |
+| **Official MV3 Browser Extension** | **Active (`v0.1.11`)** | Standalone MV3 extension for **Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (v109+)**; syncs **54 courses**, **11,430 verified answers**, **12,950 total answer-bearing entries** (**1,520 study-guide entries**; **13,308 raw entries**) | [Official Installer](https://study-tool-amaes.pages.dev/install) · [Course Directory](https://study-tool-amaes.pages.dev/courses/) · [Study-Tool/amaes](https://github.com/Study-Tool/amaes) · [Study-Tool/database](https://github.com/Study-Tool/database) |
 | **Legacy Userscript** | **Retired / Unmaintained** | Deprecated Violentmonkey / Tampermonkey userscript and stale mirrors (`Acads-Tools/amaes-toolkit`, Greasy Fork listing, `acads-tools.github.io`, `amaestoolkit.pages.dev`) | Do not use for updates; migrate to [study-tool-amaes.pages.dev](https://study-tool-amaes.pages.dev/) |
 
 ---
@@ -346,7 +346,7 @@ Privacy is the foundational design requirement of AMAES Toolkit:
 <details>
 <summary><b>Is AMAES Toolkit discontinued?</b></summary>
 <br>
-<b>No.</b> AMAES Toolkit (also known as AMAES Moodle Toolkit and AMAOEd Toolkit) is actively maintained at <b>v0.1.10</b> as a free ($0), source-available Manifest V3 browser extension for Chrome, Edge, Brave, Opera, and Firefox. Only the legacy Violentmonkey/Tampermonkey userscript (<code>Acads-Tools/amaes-toolkit</code>, Greasy Fork, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code>) was retired. Always install from <a href="https://study-tool-amaes.pages.dev/install">study-tool-amaes.pages.dev/install</a>, browse questions on the <a href="https://study-tool-amaes.pages.dev/courses/">Course Directory</a>, and follow source updates at <a href="https://github.com/Study-Tool/amaes">Study-Tool/amaes</a>.
+<b>No.</b> AMAES Toolkit (also known as AMAES Moodle Toolkit and AMAOEd Toolkit) is actively maintained at <b>v0.1.11</b> as a free ($0), source-available Manifest V3 browser extension for Chrome, Edge, Brave, Opera, and Firefox. Only the legacy Violentmonkey/Tampermonkey userscript (<code>Acads-Tools/amaes-toolkit</code>, Greasy Fork, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code>) was retired. Always install from <a href="https://study-tool-amaes.pages.dev/install">study-tool-amaes.pages.dev/install</a>, browse questions on the <a href="https://study-tool-amaes.pages.dev/courses/">Course Directory</a>, and follow source updates at <a href="https://github.com/Study-Tool/amaes">Study-Tool/amaes</a>.
 </details>
 
 <details>

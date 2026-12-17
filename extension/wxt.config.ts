@@ -5,7 +5,7 @@ export default defineConfig({
     name: 'AMAES Toolkit',
     description:
       'Universal Study Toolkit for AMA Online Education (AMAOEd / AMAES) Moodle portals.',
-    version: '0.1.10',
+    version: '0.1.11',
     author: 'Study-Tool Maintainers',
     homepage_url: 'https://study-tool-amaes.pages.dev/',
     icons: {
@@ -37,7 +37,6 @@ export default defineConfig({
       'https://generativelanguage.googleapis.com/*',
       'https://api.anthropic.com/*',
       'https://api.openai.com/*',
-      'https://api.typesafe.ai/*',
     ],
     browser_specific_settings: {
       gecko: {

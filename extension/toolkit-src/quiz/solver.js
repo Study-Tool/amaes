@@ -1985,7 +1985,7 @@
                     .then(answers => {
                         if (!answers.length || window.location.href !== attemptUrl || !checkIsQuizAttemptPage()) return;
                         const freshCache = getCachedAnswers(subCode) || [];
-                        const autoPickFallback = !isRestrictedCourse && autoQuizMode && autoPickStudyGuideFallback;
+                        const autoPickFallback = !isRestrictedCourse && Boolean(autoQuizMode || autoPickQuiz) && autoPickStudyGuideFallback;
                         highlightQuizAnswers(freshCache.concat(answers), autoPickFallback);
                         if (autoPickFallback && !isSolverRunning) {
                             studyGuideFallbackRunPending = true;
@@ -2233,12 +2233,20 @@
                 }
                 const activeAiProvider = typeof getActiveAiProvider === 'function' ? getActiveAiProvider() : 'gemini';
                 const activeAiKey = typeof getAvailableAiKey === 'function' ? getAvailableAiKey(activeAiProvider) : '';
+                const canUseSharedAi = Boolean(
+                    typeof isSharedAiFallbackEnabled === 'function' &&
+                    isSharedAiFallbackEnabled() &&
+                    !(typeof isSharedAiPoolTemporarilyExhausted === 'function' && isSharedAiPoolTemporarilyExhausted())
+                );
+                const hasAiAccess = Boolean(activeAiKey || canUseSharedAi);
                 const alreadyAiAttempted = firstBlockedQue.dataset.amaesAiAttempted === 'true' ||
                     Boolean(firstBlockedQue.querySelector('.amaes-ai-matching-suggestion, .amaes-ai-suggested-choice, .amaes-ai-text-badge, .amaes-ai-thinking-indicator'));
-                if (activeAiKey && aiQuizEnabled && isEligibleChoice && !alreadyAiAttempted) {
+                if (hasAiAccess && aiQuizEnabled && isEligibleChoice && !alreadyAiAttempted) {
                     firstBlockedQue.dataset.amaesAiAttempted = 'true';
-                    // Check if client-side or cooldown rate limit is currently active
-                    const rateLimitStatus = getAiRateLimitStatus();
+                    // Skip personal-key rate limit cooldown when using Community Shared AI or non-Gemini providers
+                    const rateLimitStatus = (activeAiKey && activeAiProvider === 'gemini' && typeof getAiRateLimitStatus === 'function')
+                        ? getAiRateLimitStatus()
+                        : { isLimited: false, remainingSec: 0 };
                     if (rateLimitStatus.isLimited) {
                         firstBlockedQue.querySelectorAll('.amaes-blockage-hud').forEach(el => el.remove());
                         copyQuestionWithOptionalImage(firstBlockedQue, aiPromptText).catch(() => {});
@@ -2284,8 +2292,13 @@
                         promptText: promptText,
                         isManual: false,
                         onSuccess: async (matched) => {
-                            if (matched && matched.choiceText && !matched.matchingRows) {
-                                recordAttemptAnswerEvidence(firstBlockedQue, matched.choiceText, 'ai_inference');
+                            const matchedList = (matched && Array.isArray(matched.matches) && matched.matches.length > 0)
+                                ? matched.matches
+                                : (matched && (matched.input || matched.row) ? [matched] : []);
+                            const displayChoiceText = (matched && matched.choiceText) ||
+                                matchedList.map(m => m && m.choiceText).filter(Boolean).join(', ');
+                            if (displayChoiceText && !(matched && matched.matchingRows)) {
+                                recordAttemptAnswerEvidence(firstBlockedQue, displayChoiceText, 'ai_inference');
                             }
                             // Ensure blockage HUD is removed upon successful AI resolution
                             firstBlockedQue.querySelectorAll('.amaes-blockage-hud, .amaes-unanswered-hint').forEach(el => el.remove());
@@ -2295,19 +2308,26 @@
                             firstBlockedQue.style.outline = '2px solid rgba(139, 92, 246, 0.7)';
                             firstBlockedQue.style.borderRadius = '8px';
                             setQuestionAiTag(firstBlockedQue, true);
+                            if (typeof applyAiChoiceHighlight === 'function') {
+                                matchedList.forEach(m => {
+                                    if (m && m.row) applyAiChoiceHighlight(m.row);
+                                });
+                            }
                             if (matched && Array.isArray(matched.matchingRows)) {
                                 showToast(`Gemini suggested ${matched.matchingRows.length} matching answer${matched.matchingRows.length === 1 ? '' : 's'} (unverified).`, 3500);
                                 setLog(`[AI Suggestion] Gemini suggested ${matched.matchingRows.length} matching row answers (unverified). Review them before continuing.`, "var(--accent-purple)");
-                            } else if (aiAutoSelect && matched && matched.input && !isQuestionManuallyEdited(firstBlockedQue) && !isAutoQuizPausedState()) {
+                            } else if (aiAutoSelect && matchedList.some(m => m && m.input) && !isQuestionManuallyEdited(firstBlockedQue) && !isAutoQuizPausedState()) {
                                 const anyChecked = Boolean(firstBlockedQue.querySelector('.answer input[type="radio"]:checked, .answer input[type="checkbox"]:checked'));
                                 if (!anyChecked) {
-                                    safelySelectInput(matched.input);
+                                    matchedList.forEach(m => {
+                                        if (m && m.input) safelySelectInput(m.input);
+                                    });
                                 }
-                                showToast(`Gemini selected a choice for #${qData ? qData.qNum : ''}. (Paused for review)`, 3000);
-                                setLog(`[AI Suggestion] Gemini selected <b>${escapeHtml(matched.choiceText)}</b> for #${qData ? qData.qNum : ''}. (Prompt copied) Paused for review—press <b>N</b> or click Next page when ready.`, "var(--accent-purple)");
+                                showToast(`Gemini selected ${matchedList.length > 1 ? `${matchedList.length} choices` : 'a choice'} for #${qData ? qData.qNum : ''}. (Paused for review)`, 3000);
+                                setLog(`[AI Suggestion] Gemini selected <b>${escapeHtml(displayChoiceText)}</b> for #${qData ? qData.qNum : ''}. (Prompt copied) Paused for review—press <b>N</b> or click Next page when ready.`, "var(--accent-purple)");
                             } else {
                                 showToast(`Gemini suggested an answer for #${qData ? qData.qNum : ''} (Paused for review)`, 3000);
-                                setLog(`[AI Suggestion] Gemini suggested <b>${escapeHtml(matched ? matched.choiceText : '')}</b> for #${qData ? qData.qNum : ''}. (Prompt copied) Paused for review—click to select and proceed.`, "var(--accent-purple)");
+                                setLog(`[AI Suggestion] Gemini suggested <b>${escapeHtml(displayChoiceText)}</b> for #${qData ? qData.qNum : ''}. (Prompt copied) Paused for review—click to select and proceed.`, "var(--accent-purple)");
                             }
                             // Feature 2: Auto-Advance after AI answer if setting is enabled
                             if (aiAutoNextOnAiAnswer || autoNextVerified) {
@@ -2333,16 +2353,30 @@
                                     promptText: oPrompt,
                                     isManual: false,
                                     onSuccess: async (oMatched) => {
-                                        if (oMatched && oMatched.choiceText && !oMatched.matchingRows) {
-                                            recordAttemptAnswerEvidence(oQue, oMatched.choiceText, 'ai_inference');
+                                        const oMatchedList = (oMatched && Array.isArray(oMatched.matches) && oMatched.matches.length > 0)
+                                            ? oMatched.matches
+                                            : (oMatched && (oMatched.input || oMatched.row) ? [oMatched] : []);
+                                        const oChoiceText = (oMatched && oMatched.choiceText) ||
+                                            oMatchedList.map(m => m && m.choiceText).filter(Boolean).join(', ');
+                                        if (oChoiceText && !(oMatched && oMatched.matchingRows)) {
+                                            recordAttemptAnswerEvidence(oQue, oChoiceText, 'ai_inference');
                                         }
                                         oQue.querySelectorAll('.amaes-blockage-hud, .amaes-unanswered-hint').forEach(el => el.remove());
                                         oQue.style.outline = '2px solid rgba(139, 92, 246, 0.7)';
                                         oQue.style.borderRadius = '8px';
                                         setQuestionAiTag(oQue, true);
-                                        if (aiAutoSelect && oMatched && oMatched.input && !isQuestionManuallyEdited(oQue) && !isAutoQuizPausedState()) {
+                                        if (typeof applyAiChoiceHighlight === 'function') {
+                                            oMatchedList.forEach(m => {
+                                                if (m && m.row) applyAiChoiceHighlight(m.row);
+                                            });
+                                        }
+                                        if (aiAutoSelect && oMatchedList.some(m => m && m.input) && !isQuestionManuallyEdited(oQue) && !isAutoQuizPausedState()) {
                                             const anyChecked = Boolean(oQue.querySelector('.answer input[type="radio"]:checked, .answer input[type="checkbox"]:checked'));
-                                            if (!anyChecked) safelySelectInput(oMatched.input);
+                                            if (!anyChecked) {
+                                                oMatchedList.forEach(m => {
+                                                    if (m && m.input) safelySelectInput(m.input);
+                                                });
+                                            }
                                         }
                                     }
                                 }).catch(() => {});
@@ -2364,10 +2398,17 @@
 
                     // Built-in acceleration: even if first question requires manual intervention, background-solve remaining eligible questions
                     if (fastQuizMode && queContainers.length > 1 && unverifiedQuestions.length > 1 && !(typeof isAutoAiStopped === 'function' && isAutoAiStopped())) {
+                        const bgAiProvider = typeof getActiveAiProvider === 'function' ? getActiveAiProvider() : 'gemini';
                         const activeKey = typeof getAvailableAiKey === 'function'
-                            ? getAvailableAiKey(typeof getActiveAiProvider === 'function' ? getActiveAiProvider() : 'gemini')
+                            ? getAvailableAiKey(bgAiProvider)
                             : '';
-                        if (activeKey && aiQuizEnabled) {
+                        const bgHasAiAccess = Boolean(
+                            activeKey ||
+                            (typeof isSharedAiFallbackEnabled === 'function' &&
+                                isSharedAiFallbackEnabled() &&
+                                !(typeof isSharedAiPoolTemporarilyExhausted === 'function' && isSharedAiPoolTemporarilyExhausted()))
+                        );
+                        if (bgHasAiAccess && aiQuizEnabled) {
                             const courseInfo = detectCourseInfo();
                             const courseCode = courseInfo.subjectCode || '';
                             unverifiedQuestions.slice(1).forEach(oQue => {
@@ -2381,18 +2422,33 @@
                                         promptText: oPrompt,
                                         isManual: false,
                                         onSuccess: async (oMatched) => {
-                                            if (oMatched && oMatched.choiceText && !oMatched.matchingRows) {
-                                                recordAttemptAnswerEvidence(oQue, oMatched.choiceText, 'ai_inference');
+                                            const oMatchedList = (oMatched && Array.isArray(oMatched.matches) && oMatched.matches.length > 0)
+                                                ? oMatched.matches
+                                                : (oMatched && (oMatched.input || oMatched.row) ? [oMatched] : []);
+                                            const oChoiceText = (oMatched && oMatched.choiceText) ||
+                                                oMatchedList.map(m => m && m.choiceText).filter(Boolean).join(', ');
+                                            if (oChoiceText && !(oMatched && oMatched.matchingRows)) {
+                                                recordAttemptAnswerEvidence(oQue, oChoiceText, 'ai_inference');
                                             }
                                             oQue.querySelectorAll('.amaes-blockage-hud, .amaes-unanswered-hint').forEach(el => el.remove());
                                             oQue.style.outline = '2px solid rgba(139, 92, 246, 0.7)';
                                             oQue.style.borderRadius = '8px';
                                             setQuestionAiTag(oQue, true);
+                                            if (typeof applyAiChoiceHighlight === 'function') {
+                                                oMatchedList.forEach(m => {
+                                                    if (m && m.row) applyAiChoiceHighlight(m.row);
+                                                });
+                                            }
                                             const allowDropdownAutoPick = typeof getRemoteRule === 'function'
                                                 ? getRemoteRule('autoAnswerDropdownAndDrag', false) === true
                                                 : false;
-                                            if (aiAutoSelect && oMatched && oMatched.input && !isQuestionManuallyEdited(oQue) && !isAutoQuizPausedState()) {
-                                                safelySelectInput(oMatched.input);
+                                            if (aiAutoSelect && oMatchedList.some(m => m && m.input) && !isQuestionManuallyEdited(oQue) && !isAutoQuizPausedState()) {
+                                                const anyChecked = Boolean(oQue.querySelector('.answer input[type="radio"]:checked, .answer input[type="checkbox"]:checked'));
+                                                if (!anyChecked) {
+                                                    oMatchedList.forEach(m => {
+                                                        if (m && m.input) safelySelectInput(m.input);
+                                                    });
+                                                }
                                             } else if (aiAutoSelect && allowDropdownAutoPick && oMatched && Array.isArray(oMatched.matchingRows) && !isQuestionManuallyEdited(oQue) && !isAutoQuizPausedState()) {
                                                 oMatched.matchingRows.forEach(item => {
                                                     if (item.select && item.option) {
@@ -3827,20 +3883,17 @@
             const inputElements = Array.from(targetQue.querySelectorAll('.answer input[type="radio"], .answer input[type="checkbox"]'));
             if (inputElements.length === 0) {
                 // Check for Short-Answer or fill-in-the-blank text inputs
-                const textInputs = Array.from(targetQue.querySelectorAll('input[type="text"], input.form-control, input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]):not([type="submit"]):not([type="button"]):not([type="reset"])'));
+                const textInputs = getQuestionTextInputs(targetQue);
                 if (textInputs.length > 0) {
                     const cleanedAnswer = cleanText
                         .replace(/^Answer:\s*/i, '')
                         .replace(/^The correct answer is:\s*/i, '')
-                        .replace(/^[a-e][.)]\s*/i, '')
+                        .replace(/^[a-z][.)]\s+/i, '')
                         .replace(/^["']|["']$/g, '')
                         .trim();
-                    textInputs[0].value = cleanedAnswer;
-                    textInputs[0].dispatchEvent(new Event('input', { bubbles: true }));
-                    textInputs[0].dispatchEvent(new Event('change', { bubbles: true }));
-                    textInputs[0].dispatchEvent(new Event('blur', { bubbles: true }));
+                    setInputValueWithEvents(textInputs[0], cleanedAnswer);
                     showToast(`Pasted to Text Box: ${cleanedAnswer}`);
-                    setLog(`AI Paste: Filled text input with <b>${cleanedAnswer}</b>`, "var(--accent-green)");
+                    setLog(`AI Paste: Filled text input with <b>${escapeHtml(cleanedAnswer)}</b>`, "var(--accent-green)");
                     if (autoNextQuiz) {
                         scheduleAutoNextAfterAnswer(1000, true);
                     }
@@ -3980,39 +4033,156 @@
                 return;
             }
 
-            const isCheckbox = targetQue.querySelectorAll('.answer input[type="checkbox"]').length > 0;
+            const normalizeRawTextSafe = (str) => {
+                if (!str) return '';
+                if (typeof DOMParser !== 'undefined' && typeof normalizeText === 'function') {
+                    return normalizeText(str);
+                }
+                let s = String(str).replace(/<[^>]+>/g, ' ').toLowerCase().trim();
+                if (typeof unscriptDigits === 'function') s = unscriptDigits(s);
+                return s
+                    .replace(/[\u2010-\u2014\u2212]/g, '-')
+                    .replace(/\s+/g, ' ')
+                    .replace(/[.:?!;,]+$/, '')
+                    .trim();
+            };
 
-            // 1. Multi-letter matching for multi-choice checkbox questions (e.g. "a, c", "a and d", "A, B, C, E, F")
-            const multiLetters = cleanText.match(/\b([a-zA-Z])\b/g);
-            if (isCheckbox && multiLetters && multiLetters.length > 1) {
-                const uniqueLetters = Array.from(new Set(multiLetters.map(l => l.toUpperCase())));
-                let checkedCount = 0;
-                uniqueLetters.forEach(letter => {
-                    const idx = letter.charCodeAt(0) - 65;
-                    if (inputElements[idx] && idx >= 0 && idx < inputElements.length) {
-                        safelySelectInput(inputElements[idx]);
-                        checkedCount++;
-                    }
-                });
-                if (checkedCount > 0) {
-                    showToast(`Auto-selected Options ${uniqueLetters.join(', ')} from AI clipboard`);
-                    setLog(`AI Paste: Selected multiple choices <b>${uniqueLetters.join(', ')}</b>`, "var(--accent-green)");
+            const isCheckbox = targetQue.querySelectorAll('.answer input[type="checkbox"]').length > 0;
+            const normChoiceFn = typeof normalizeChoice === 'function' ? normalizeChoice : normalizeRawTextSafe;
+            const choiceEntries = inputElements.map((inp, idx) => {
+                const row = (typeof inp.closest === 'function' ? inp.closest('div.r0, div.r1, tr, li, label, div') : null) || inp.parentElement;
+                const labelEl = (row && typeof row.querySelector === 'function' ? row.querySelector('label') : null) || row;
+                const rawChoice = labelEl
+                    ? (typeof cleanDOMToAI === 'function' ? cleanDOMToAI(labelEl) : (labelEl.innerText || labelEl.textContent || '')).trim()
+                    : '';
+                return {
+                    idx,
+                    inp,
+                    label: String.fromCharCode(65 + idx),
+                    rawChoice,
+                    normChoice: normChoiceFn(rawChoice),
+                    rawNormChoice: normalizeRawTextSafe(rawChoice)
+                };
+            });
+
+            const cleanTextBody = cleanText
+                .replace(/^(?:the\s+correct\s+answers?\s+(?:is|are)|correct\s+answers?|answers?)\s*[:\-–]?\s*/i, '')
+                .replace(/^["']|["']$/g, '')
+                .trim();
+            const candidateExactText = cleanTextBody || cleanText;
+            const normClipExact = normChoiceFn(candidateExactText);
+            const rawNormClipExact = normalizeRawTextSafe(candidateExactText);
+            const isExactChoiceMatch = (entry, candidateText) => {
+                const normCandidate = normChoiceFn(candidateText);
+                const rawNormCandidate = normalizeRawTextSafe(candidateText);
+                if (entry.normChoice && normCandidate && entry.normChoice === normCandidate) return true;
+                if (entry.rawNormChoice && rawNormCandidate && entry.rawNormChoice === rawNormCandidate) return true;
+                if (entry.normChoice && rawNormCandidate && rawNormCandidate.length > 1 && !/^[a-z]$/i.test(rawNormCandidate) && entry.normChoice === rawNormCandidate) return true;
+                return false;
+            };
+
+            // 1. Exact normalized choice-text matching BEFORE letter matching
+            if (normClipExact || rawNormClipExact) {
+                const exactSingle = choiceEntries.find(c => isExactChoiceMatch(c, candidateExactText));
+                if (exactSingle) {
+                    safelySelectInput(exactSingle.inp);
+                    showToast(`Auto-selected Option ${exactSingle.label} from AI clipboard`);
+                    setLog(`AI Paste: Exact-matched choice <b>${exactSingle.label}</b> from clipboard`, "var(--accent-green)");
                     if (autoNextQuiz) {
-                        scheduleAutoNextAfterAnswer(1200, true);
+                        scheduleAutoNextAfterAnswer(isCheckbox ? 1200 : 800, true);
                     }
                     return;
                 }
+
+                if (isCheckbox) {
+                    const rawSegments = typeof splitMultiBlankAnswersSafe === 'function'
+                        ? splitMultiBlankAnswersSafe(candidateExactText)
+                        : candidateExactText.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+                    if (rawSegments.length > 1) {
+                        const matchedEntries = [];
+                        const seenIdx = new Set();
+                        for (const seg of rawSegments) {
+                            if (!normChoiceFn(seg) && !normalizeRawTextSafe(seg)) continue;
+                            const found = choiceEntries.find(c => isExactChoiceMatch(c, seg));
+                            if (found && !seenIdx.has(found.idx)) {
+                                seenIdx.add(found.idx);
+                                matchedEntries.push(found);
+                            }
+                        }
+                        if (matchedEntries.length > 0 && matchedEntries.length === rawSegments.filter(Boolean).length) {
+                            matchedEntries.forEach(m => safelySelectInput(m.inp));
+                            const labels = matchedEntries.map(m => m.label);
+                            showToast(`Auto-selected Options ${labels.join(', ')} from AI clipboard`);
+                            setLog(`AI Paste: Selected multiple choices <b>${labels.join(', ')}</b>`, "var(--accent-green)");
+                            if (autoNextQuiz) {
+                                scheduleAutoNextAfterAnswer(1200, true);
+                            }
+                            return;
+                        }
+                    }
+                }
             }
 
-            // 2. Direct single letter matching: Look for option letter (A through Z)
-            const matchLetter = cleanText.match(/(?:^|\b)(?:answer|option|choice|the correct answer is)?\s*[:\-–*]*\s*([a-zA-Z])(?:\.|\)|:|\s|$)/i);
-            if (matchLetter && matchLetter[1]) {
-                const letter = matchLetter[1].toUpperCase();
-                const idx = letter.charCodeAt(0) - 65;
+            const extractExplicitChoiceLetter = (segment) => {
+                const s = String(segment || '').trim();
+                if (!s) return null;
+                const mExact = s.match(/^\(?([a-zA-Z])\)?$/);
+                if (mExact) return mExact[1].toUpperCase();
+                const mOptionWord = s.match(/^(?:option|choice)\s+\(?([a-zA-Z])\)?(?:\b|$)/i);
+                if (mOptionWord) return mOptionWord[1].toUpperCase();
+                const mAnswerWord = s.match(/^answer\s+\(?([a-zA-Z])\)?(?:$|[.):\-–]\s*)/i);
+                if (mAnswerWord) return mAnswerWord[1].toUpperCase();
+                const mPunct = s.match(/^\(?([a-zA-Z])[.):\-–](?:\s+|$)/);
+                if (mPunct) return mPunct[1].toUpperCase();
+                return null;
+            };
+
+            // 2. Multi-letter matching for multi-choice checkbox questions (explicit choice markers only)
+            if (isCheckbox) {
+                const strippedPrefix = cleanText
+                    .replace(/^(?:the\s+correct\s+answers?\s+(?:are|is)|correct\s+answers?|answers?|options?|choices?)\s*[:\-–]\s*/i, '')
+                    .trim();
+                const rawParts = strippedPrefix
+                    .split(/(?:\r?\n|[,;&+]|\band\b)+/i)
+                    .map(p => p.trim())
+                    .filter(Boolean);
+                if (rawParts.length > 1) {
+                    const parsedLetters = rawParts.map(extractExplicitChoiceLetter);
+                    if (parsedLetters.every(Boolean)) {
+                        const uniqueLetters = Array.from(new Set(parsedLetters));
+                        let checkedCount = 0;
+                        uniqueLetters.forEach(letter => {
+                            const idx = letter.charCodeAt(0) - 65;
+                            if (inputElements[idx] && idx >= 0 && idx < inputElements.length) {
+                                safelySelectInput(inputElements[idx]);
+                                checkedCount++;
+                            }
+                        });
+                        if (checkedCount > 0) {
+                            showToast(`Auto-selected Options ${uniqueLetters.join(', ')} from AI clipboard`);
+                            setLog(`AI Paste: Selected multiple choices <b>${uniqueLetters.join(', ')}</b>`, "var(--accent-green)");
+                            if (autoNextQuiz) {
+                                scheduleAutoNextAfterAnswer(1200, true);
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 3. Direct single explicit letter matching (A through Z)
+            const singleLetter = extractExplicitChoiceLetter(cleanText) ||
+                extractExplicitChoiceLetter(cleanTextBody) ||
+                (() => {
+                    const mAns = cleanText.match(/^(?:the\s+correct\s+)?answer\s*(?:is)?\s*[:\-–]\s*\(?([a-zA-Z])\)?(?:$|[.):\-–]\s*)/i);
+                    return mAns ? mAns[1].toUpperCase() : null;
+                })();
+            if (singleLetter) {
+                const idx = singleLetter.charCodeAt(0) - 65;
                 if (inputElements[idx] && idx >= 0 && idx < inputElements.length) {
                     safelySelectInput(inputElements[idx]);
-                    showToast(`Auto-selected Option ${letter} from AI clipboard`);
-                    setLog(`AI Paste: Selected Option <b>${letter}</b> from clipboard`, "var(--accent-green)");
+                    showToast(`Auto-selected Option ${singleLetter} from AI clipboard`);
+                    setLog(`AI Paste: Selected Option <b>${singleLetter}</b> from clipboard`, "var(--accent-green)");
                     if (autoNextQuiz) {
                         scheduleAutoNextAfterAnswer(isCheckbox ? 1200 : 800, true);
                     }
@@ -4020,49 +4190,60 @@
                 }
             }
 
-            // 2. Fuzzy text matching: match clipboard text with choice labels
-            const normClip = normalizeText(cleanText);
+            // 4. Unified [0, 1] fuzzy text matching: match clipboard text with choice labels
+            const normClip = normClipExact || normalizeRawTextSafe(cleanText);
             let bestInput = null;
             let bestScore = 0;
             let bestLabel = '';
 
-            inputElements.forEach((inp, idx) => {
-                const container = inp.closest('div, li, label') || inp.parentElement;
-                const choiceText = container ? container.innerText.trim() : '';
-                const normChoice = normalizeText(choiceText);
-                if (!normChoice) return;
+            choiceEntries.forEach(entry => {
+                const normChoice = entry.normChoice;
+                if (!normChoice || !normClip) return;
 
-                if (normClip.includes(normChoice) || normChoice.includes(normClip)) {
-                    if (normChoice.length > bestScore) {
-                        bestScore = normChoice.length;
-                        bestInput = inp;
-                        bestLabel = String.fromCharCode(65 + idx);
-                    }
+                let score = 0;
+                const escapedChoice = normChoice.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const escapedClip = normClip.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const choiceWordMatch = new RegExp(`(?:^|\\s)${escapedChoice}(?:$|\\s)`).test(normClip);
+                const clipWordMatch = new RegExp(`(?:^|\\s)${escapedClip}(?:$|\\s)`).test(normChoice);
+
+                if ((normChoice.length >= 4 && normClip.includes(normChoice)) || (normChoice.length >= 2 && choiceWordMatch)) {
+                    const lenRatio = Math.min(normChoice.length, normClip.length) / Math.max(normChoice.length, normClip.length);
+                    score = 0.75 + (0.25 * lenRatio);
+                } else if ((normClip.length >= 4 && normChoice.includes(normClip)) || (normClip.length >= 2 && clipWordMatch)) {
+                    const lenRatio = Math.min(normChoice.length, normClip.length) / Math.max(normChoice.length, normClip.length);
+                    score = 0.70 + (0.25 * lenRatio);
                 } else {
                     const cWords = normChoice.split(/\s+/).filter(w => w.length > 2);
-                    const matchedWords = cWords.filter(w => normClip.includes(w));
-                    const score = matchedWords.length / Math.max(1, cWords.length);
-                    if (score > 0.6 && score > bestScore) {
-                        bestScore = score;
-                        bestInput = inp;
-                        bestLabel = String.fromCharCode(65 + idx);
+                    const clipWords = new Set(normClip.split(/\s+/).filter(Boolean));
+                    if (cWords.length > 0) {
+                        const matchedWords = cWords.filter(w => clipWords.has(w) || (w.length >= 4 && normClip.includes(w)));
+                        const overlap = matchedWords.length / cWords.length;
+                        if (overlap > 0.6) {
+                            score = overlap;
+                        }
                     }
+                }
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestInput = entry.inp;
+                    bestLabel = entry.label;
                 }
             });
 
             if (bestInput) {
-                bestInput.click();
+                safelySelectInput(bestInput);
                 showToast(`Auto-selected ${bestLabel} from AI text match`);
                 setLog(`AI Paste: Auto-matched choice <b>${bestLabel}</b> from clipboard`, "var(--accent-green)");
                 if (autoNextQuiz) {
-                    scheduleAutoNextAfterAnswer(800, true);
+                    scheduleAutoNextAfterAnswer(isCheckbox ? 1200 : 800, true);
                 }
             } else {
                 showToast("Could not match AI response to any option. Select manually.");
                 setLog("AI Paste: Clipboard did not clearly match any choice.", "var(--accent-amber)");
             }
         } catch (err) {
-            logDebug("Clipboard read error: " + err);
+            if (typeof logDebug === 'function') logDebug("Clipboard read error: " + err);
             showToast("Clipboard access denied or unavailable");
         }
     }
@@ -6643,7 +6824,7 @@
                 });
                 return !isConfirmedWrong;
             });
-            const studyGuideAnswerKeys = new Set(candidates
+            const studyGuideAnswerKeys = new Set(validCandidates
                 .filter(candidate => Boolean(getStudyGuideInfo(candidate)))
                 .map(candidate => (Array.isArray(candidate.answers) && candidate.answers.length > 0
                     ? candidate.answers.map(normalizeChoice).filter(Boolean).sort().join('|')
@@ -7151,9 +7332,11 @@
 
                         // USER OVERRIDE SAFETY: If user already selected a choice on this question or manually edited it, NEVER overwrite!
                         const allowAiAutoSelect = typeof aiAutoSelect === 'boolean' && aiAutoSelect === true;
-                        const canSelectAnswer = (queManualSelect && hasVerifiedSource) || (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
-                            (hasVerifiedSource || (hasAiSource && allowAiAutoSelect) ||
-                                (isStudyGuide && autoPickStudyGuideFallback)));
+                        const canSelectAnswer = (queManualSelect && hasVerifiedSource) ||
+                            (queAutoSelect && queManualSelect && isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict) ||
+                            (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
+                                (hasVerifiedSource || (hasAiSource && allowAiAutoSelect) ||
+                                    (isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict)));
                         const anyRadioChecked = isRadio && Boolean(que.querySelector('.answer input[type="radio"]:checked'));
                         const shouldSelect = canSelectAnswer && input && !input.checked && !anyRadioChecked && !isManuallyEdited;
                         if (shouldSelect) {
@@ -7164,7 +7347,7 @@
                                 isAdaptiveProbe: false
                             });
                         }
-                        if (isStudyGuide && autoPickStudyGuideFallback && Boolean(autoSelect) && (autoPickQuiz || autoQuizMode) &&
+                        if (isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict && Boolean(autoSelect) && (autoPickQuiz || autoQuizMode || queManualSelect) &&
                             input && input.checked) {
                             que.dataset.amaesStudyGuideFallbackPicked = 'true';
                         }
@@ -7542,9 +7725,10 @@
                                 ? getRemoteRule('autoAnswerTextInputs', true) !== false
                                 : true;
                             const canAutoFill = allowTextAutoFill && canAutoAnswerThisQue && ((queManualSelect && confirmedShortAns) ||
+                                (queAutoSelect && queManualSelect && isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict) ||
                                 (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
                                     (confirmedShortAns ||
-                                        (isStudyGuide && autoPickStudyGuideFallback))));
+                                        (isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict))));
                             const hasExistingInput = Boolean(String(textInput.value || '').trim());
                             const currentInputNorm = hasExistingInput ? normalizeChoice(textInput.value || '') : '';
                             const currentInputIsKnownWrong = Boolean(currentInputNorm && allWrongList.some(w =>
@@ -7553,7 +7737,7 @@
                             if (canAutoFill && (!hasExistingInput || currentInputIsKnownWrong) && !(textInput.dataset && textInput.dataset.amaesUserEdited === 'true')) {
                                 setInputValueWithEvents(textInput, targetAns);
                                 hint.style.background = 'rgba(16, 185, 129, 0.16)';
-                                if (!confirmedShortAns && isStudyGuide && autoPickStudyGuideFallback) {
+                                if (!confirmedShortAns && isStudyGuide && autoPickStudyGuideFallback && !hasStudyGuideConflict) {
                                     que.dataset.amaesStudyGuideFallbackPicked = 'true';
                                 }
                             }

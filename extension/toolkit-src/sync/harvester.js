@@ -183,7 +183,9 @@
                 let curDeltaChanged = false;
                 cur.sources = cur.sources || [];
                 if (!cur.sources.includes(sourceLabel)) cur.sources.push(sourceLabel);
-                if (newItem.evidenceType) cur.evidenceType = newItem.evidenceType;
+                if (newItem.evidenceType && (!cur.verified || isIncomingGroundTruth || (newItem.verified === true && !isLowerTrustSource) || (!cur.evidenceType && !isLowerTrustSource))) {
+                    cur.evidenceType = newItem.evidenceType;
+                }
                 if ((!cur.period || cur.period === 'General') && newItem.period && newItem.period !== 'General') {
                     cur.period = newItem.period;
                 }

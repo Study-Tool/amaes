@@ -495,7 +495,7 @@
                                 updateTermCoverageUI(code);
                                 setLog(`Auto-scraped <b>${scraped.length}</b> answers from AMAUOED for <b>${code}</b>!`, 'var(--accent-green)');
                                 if (checkIsQuizPage()) {
-                                    highlightQuizAnswers(getCachedAnswers(code), false);
+                                    highlightQuizAnswers(getCachedAnswers(code), Boolean(autoQuizMode || autoPickQuiz));
                                 }
                             }
                         }
@@ -860,17 +860,42 @@
 
                 // Dashboard batch sync if no specific course is selected
                 if ((!targetCode || targetCode === 'DEFAULT' || targetCode === 'GENERAL') && dashCourses.length > 0) {
-                    btnCloudSync.innerHTML = `${ICONS.cloud} <span>Syncing ${dashCourses.length} Courses...</span>`;
-                    showToast(`Syncing community & AMAUOED databases for ${dashCourses.length} courses...`, 3000);
-                    setLog(`Syncing Cloud & AMAUOED databases for <b>${dashCourses.length} courses</b>...`, "var(--accent-blue)", "Connecting to Community Cloud and amauoed.com");
+                    const seenDashCodes = new Set();
+                    const uniqueDashCourses = [];
+                    dashCourses.forEach(c => {
+                        const code = c && c.code ? String(c.code).trim().toUpperCase() : '';
+                        if (!code || code === 'DEFAULT' || code === 'GENERAL' || seenDashCodes.has(code)) return;
+                        seenDashCodes.add(code);
+                        uniqueDashCourses.push({ ...c, code });
+                    });
+                    const orderedDashCourses = typeof sortDashboardCoursesMissingFirst === 'function'
+                        ? sortDashboardCoursesMissingFirst(uniqueDashCourses)
+                        : (() => {
+                            const missing = [];
+                            const present = [];
+                            uniqueDashCourses.forEach(c => {
+                                const cached = typeof getCachedAnswers === 'function' ? getCachedAnswers(c.code) : null;
+                                if (!Array.isArray(cached) || cached.length === 0) missing.push(c);
+                                else present.push(c);
+                            });
+                            return missing.concat(present);
+                        })();
+
+                    btnCloudSync.innerHTML = `${ICONS.cloud} <span>Syncing ${orderedDashCourses.length} Courses...</span>`;
+                    showToast(`Syncing community & AMAUOED databases for ${orderedDashCourses.length} courses...`, 3000);
+                    setLog(`Syncing Cloud & AMAUOED databases for <b>${orderedDashCourses.length} courses</b>...`, "var(--accent-blue)", "Connecting to Community Cloud and amauoed.com");
 
                     let totalSynced = 0;
                     let coursesProcessed = 0;
+                    const batchThrottleMs = typeof DASHBOARD_SYNC_THROTTLE_MS === 'number' ? DASHBOARD_SYNC_THROTTLE_MS : 400;
 
-                    for (let i = 0; i < dashCourses.length; i++) {
-                        const c = dashCourses[i];
-                        btnCloudSync.innerHTML = `${ICONS.cloud} <span>[${i + 1}/${dashCourses.length}] ${c.code}...</span>`;
-                        setLog(`[${i + 1}/${dashCourses.length}] Syncing <b>${c.code}</b> from Cloud Hub...`, "var(--accent-cyan)", `Checking database for ${c.code}`);
+                    for (let i = 0; i < orderedDashCourses.length; i++) {
+                        if (i > 0 && batchThrottleMs > 0) {
+                            await new Promise(resolve => setTimeout(resolve, batchThrottleMs));
+                        }
+                        const c = orderedDashCourses[i];
+                        btnCloudSync.innerHTML = `${ICONS.cloud} <span>[${i + 1}/${orderedDashCourses.length}] ${c.code}...</span>`;
+                        setLog(`[${i + 1}/${orderedDashCourses.length}] Syncing <b>${c.code}</b> from Cloud Hub...`, "var(--accent-cyan)", `Checking database for ${c.code}`);
 
                         try {
                             let res = null;
@@ -886,7 +911,7 @@
                             } else {
                                 const amauoedLink = await autoFindAmauoedLink(c.code, c.title || '');
                                 if (amauoedLink) {
-                                    setLog(`[${i + 1}/${dashCourses.length}] Scraping AMAUOED for <b>${c.code}</b>...`, "var(--accent-purple)", `Crawling questions from ${amauoedLink}`);
+                                    setLog(`[${i + 1}/${orderedDashCourses.length}] Scraping AMAUOED for <b>${c.code}</b>...`, "var(--accent-purple)", `Crawling questions from ${amauoedLink}`);
                                     const scraped = await loadAllAmauoedAnswers(amauoedLink);
                                     if (scraped && scraped.length > 0) {
                                         mergeAnswersIntoCache(c.code, scraped, 'AMAUOED');
@@ -900,8 +925,8 @@
                         }
                     }
 
-                    showToast(`Cloud Sync Complete! Found ${totalSynced} answer entries and study-guide suggestions across ${dashCourses.length} courses.`, 4000);
-                    setLog(`Cloud Sync Complete! Found <b>${totalSynced}</b> answer entries and study-guide suggestions across ${dashCourses.length} courses.`, "var(--accent-green)", "Guide suggestions remain unconfirmed and session-only");
+                    showToast(`Cloud Sync Complete! Found ${totalSynced} answer entries and study-guide suggestions across ${orderedDashCourses.length} courses.`, 4000);
+                    setLog(`Cloud Sync Complete! Found <b>${totalSynced}</b> answer entries and study-guide suggestions across ${orderedDashCourses.length} courses.`, "var(--accent-green)", "Guide suggestions remain unconfirmed and session-only");
                     btnCloudSync.classList.remove('amaes-pulse');
                     btnCloudSync.innerHTML = `${ICONS.check} <span>Synced ${totalSynced} Qs!</span>`;
                     injectDashboardCourseBadges();
@@ -957,7 +982,7 @@
                         updateTermCoverageUI(targetCode);
 
                         if (checkIsQuizPage()) {
-                            highlightQuizAnswers(finalDb.concat(jennyAnswers), false);
+                            highlightQuizAnswers(finalDb.concat(jennyAnswers), Boolean(autoQuizMode || autoPickQuiz));
                         }
                     } else {
                         // Fallback to AMAUOED auto-discovery!
@@ -979,7 +1004,7 @@
                                 btnCloudSync.innerHTML = `${ICONS.check} <span>Scraped ${scraped.length} Qs!</span>`;
                                 if (fetchBtnLabel) fetchBtnLabel.innerText = `Refresh Answers (${finalDb.length} cached)`;
                                 updateTermCoverageUI(targetCode);
-                                if (checkIsQuizPage()) highlightQuizAnswers(finalDb, false);
+                                if (checkIsQuizPage()) highlightQuizAnswers(finalDb, Boolean(autoQuizMode || autoPickQuiz));
                             } else {
                                 showToast(`No questions found on AMAUOED for ${targetCode}. Will harvest when you take quizzes!`, 4000);
                                 setLog(`No questions found for <b>${targetCode}</b> on AMAUOED.`, "var(--accent-amber)", "Answers will auto-harvest as you complete quizzes");

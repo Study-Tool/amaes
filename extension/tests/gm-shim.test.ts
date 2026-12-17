@@ -120,4 +120,138 @@ describe('createGmApi GM shim', () => {
     );
     vi.unstubAllGlobals();
   });
+
+  it('returns an abort handle that sends GM_XHR_ABORT and suppresses late callbacks', async () => {
+    const sentMessages: Array<Record<string, unknown>> = [];
+    const resolvers: Array<{ resolve: (v: unknown) => void; reject: (err: unknown) => void }> = [];
+
+    const sendMessage = vi.fn((msg: Record<string, unknown>) => {
+      sentMessages.push(msg);
+      if (msg.type === 'GM_XHR_ABORT') {
+        return Promise.resolve({ ok: true });
+      }
+      return new Promise((resolve, reject) => {
+        resolvers.push({ resolve, reject });
+      });
+    });
+
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          get: async () => ({}),
+          set: async () => {},
+          remove: async () => {},
+        },
+      },
+      runtime: {
+        sendMessage,
+      },
+    });
+
+    try {
+      const gm = await createGmApi();
+
+      const onload1 = vi.fn();
+      const onerror1 = vi.fn();
+      const ontimeout1 = vi.fn();
+      const handle1 = gm.GM_xmlhttpRequest({
+        url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        method: 'POST',
+        data: '{}',
+        onload: onload1,
+        onerror: onerror1,
+        ontimeout: ontimeout1,
+      });
+
+      const onload2 = vi.fn();
+      const onerror2 = vi.fn();
+      const ontimeout2 = vi.fn();
+      const handle2 = gm.GM_xmlhttpRequest({
+        url: 'https://api.openai.com/v1/chat/completions',
+        method: 'POST',
+        data: '{}',
+        onload: onload2,
+        onerror: onerror2,
+        ontimeout: ontimeout2,
+      });
+
+      const onload3 = vi.fn();
+      const onerror3 = vi.fn();
+      const ontimeout3 = vi.fn();
+      const handle3 = gm.GM_xmlhttpRequest({
+        url: 'https://api.anthropic.com/v1/messages',
+        method: 'POST',
+        data: '{}',
+        onload: onload3,
+        onerror: onerror3,
+        ontimeout: ontimeout3,
+      });
+
+      expect(typeof handle1.abort).toBe('function');
+      const req1Msg = sentMessages[0];
+      const req2Msg = sentMessages[1];
+      const req3Msg = sentMessages[2];
+      expect(typeof req1Msg.requestId).toBe('string');
+      expect((req1Msg.requestId as string).length).toBeGreaterThan(0);
+      expect(req1Msg.requestId).not.toBe(req2Msg.requestId);
+      expect(req2Msg.requestId).not.toBe(req3Msg.requestId);
+
+      // Abort all three requests (calling abort twice on handle1 should only send one GM_XHR_ABORT).
+      handle1.abort();
+      handle1.abort();
+      handle2.abort();
+      handle3.abort();
+
+      const abortMessages = sentMessages.filter((m) => m.type === 'GM_XHR_ABORT');
+      expect(abortMessages).toEqual([
+        { type: 'GM_XHR_ABORT', requestId: req1Msg.requestId },
+        { type: 'GM_XHR_ABORT', requestId: req2Msg.requestId },
+        { type: 'GM_XHR_ABORT', requestId: req3Msg.requestId },
+      ]);
+
+      // Settle the underlying promises with late success, late timeout, and late rejection.
+      resolvers[0].resolve({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        responseText: '{"late":true}',
+      });
+      resolvers[1].resolve({
+        ok: false,
+        timedOut: true,
+        status: 0,
+        statusText: 'Aborted',
+      });
+      resolvers[2].reject(new Error('Late network rejection'));
+
+      await new Promise((r) => setTimeout(r, 15));
+
+      expect(onload1).not.toHaveBeenCalled();
+      expect(onerror1).not.toHaveBeenCalled();
+      expect(ontimeout1).not.toHaveBeenCalled();
+
+      expect(onload2).not.toHaveBeenCalled();
+      expect(onerror2).not.toHaveBeenCalled();
+      expect(ontimeout2).not.toHaveBeenCalled();
+
+      expect(onload3).not.toHaveBeenCalled();
+      expect(onerror3).not.toHaveBeenCalled();
+      expect(ontimeout3).not.toHaveBeenCalled();
+
+      // Verify abort() swallows messaging rejections/errors without throwing.
+      sendMessage.mockImplementationOnce(() => new Promise(() => {}));
+      sendMessage.mockImplementationOnce(() => Promise.reject(new Error('Extension context invalidated')));
+      const handle4 = gm.GM_xmlhttpRequest({ url: 'https://api.openai.com/v1/models' });
+      expect(() => handle4.abort()).not.toThrow();
+
+      sendMessage.mockImplementationOnce(() => new Promise(() => {}));
+      sendMessage.mockImplementationOnce(() => {
+        throw new Error('Synchronous runtime disconnect');
+      });
+      const handle5 = gm.GM_xmlhttpRequest({ url: 'https://api.openai.com/v1/models' });
+      expect(() => handle5.abort()).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

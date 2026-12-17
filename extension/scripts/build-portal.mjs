@@ -633,8 +633,8 @@ async function main() {
   }
 
   const latestVersion = fs.existsSync(EXT_PKG_PATH)
-    ? JSON.parse(fs.readFileSync(EXT_PKG_PATH, 'utf8')).version || '0.1.10'
-    : '0.1.10';
+    ? JSON.parse(fs.readFileSync(EXT_PKG_PATH, 'utf8')).version || '0.1.11'
+    : '0.1.11';
 
   const esbuild = await loadEsbuild();
   fs.mkdirSync(ASSETS_DIR, { recursive: true });

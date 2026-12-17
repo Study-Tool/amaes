@@ -1,3 +1,129 @@
+    const DASHBOARD_SYNC_THROTTLE_MS = 400;
+    const dashboardSyncPendingQueue = [];
+    const dashboardSyncQueuedCodes = new Set();
+    let dashboardSyncInFlightCode = null;
+    let isDashboardSyncRunning = false;
+    let activeDashboardSyncPromise = null;
+
+    function isCourseMissingFromLocalDb(code) {
+        if (!code || typeof getCachedAnswers !== 'function') return true;
+        const cached = getCachedAnswers(code);
+        return !Array.isArray(cached) || cached.length === 0;
+    }
+
+    function sortDashboardCoursesMissingFirst(courses) {
+        if (!Array.isArray(courses)) return [];
+        const missing = [];
+        const present = [];
+        courses.forEach(c => {
+            if (!c || !c.code) return;
+            const code = String(c.code).trim().toUpperCase();
+            if (!code) return;
+            if (isCourseMissingFromLocalDb(code)) {
+                missing.push(c);
+            } else {
+                present.push(c);
+            }
+        });
+        return missing.concat(present);
+    }
+
+    function enqueueDashboardCourseSync(courses, options = {}) {
+        const list = Array.isArray(courses) ? courses : [];
+        list.forEach(c => {
+            const rawCode = c && c.code ? String(c.code).trim().toUpperCase() : '';
+            if (!rawCode || rawCode === 'DEFAULT' || rawCode === 'GENERAL') return;
+            if (dashboardSyncQueuedCodes.has(rawCode) || dashboardSyncInFlightCode === rawCode) return;
+            if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(`amaes_cloud_synced_${rawCode}`) === '1') {
+                return;
+            }
+            dashboardSyncQueuedCodes.add(rawCode);
+            dashboardSyncPendingQueue.push({
+                ...c,
+                code: rawCode
+            });
+        });
+
+        if (dashboardSyncPendingQueue.length > 1) {
+            const sorted = sortDashboardCoursesMissingFirst(dashboardSyncPendingQueue);
+            dashboardSyncPendingQueue.splice(0, dashboardSyncPendingQueue.length, ...sorted);
+        }
+
+        if (isDashboardSyncRunning && activeDashboardSyncPromise) {
+            return activeDashboardSyncPromise;
+        }
+        if (dashboardSyncPendingQueue.length === 0) {
+            return Promise.resolve();
+        }
+
+        const throttleMs = (options && typeof options.throttleMs === 'number' && Number.isFinite(options.throttleMs))
+            ? Math.max(0, options.throttleMs)
+            : DASHBOARD_SYNC_THROTTLE_MS;
+
+        isDashboardSyncRunning = true;
+        activeDashboardSyncPromise = (async () => {
+            let processedCount = 0;
+            try {
+                while (dashboardSyncPendingQueue.length > 0) {
+                    const course = dashboardSyncPendingQueue.shift();
+                    const code = course.code;
+                    dashboardSyncQueuedCodes.delete(code);
+
+                    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(`amaes_cloud_synced_${code}`) === '1') {
+                        continue;
+                    }
+
+                    if (processedCount > 0 && throttleMs > 0) {
+                        await new Promise(resolve => setTimeout(resolve, throttleMs));
+                    }
+                    processedCount += 1;
+                    dashboardSyncInFlightCode = code;
+
+                    let syncSucceeded = false;
+                    try {
+                        const res = await syncAnswersFromCloud(code, null, course.title || '');
+                        syncSucceeded = true;
+                        if (res && res.count > 0 && typeof injectDashboardCourseBadges === 'function') {
+                            injectDashboardCourseBadges();
+                        }
+                    } catch (e) {
+                        logDebug(`Dashboard auto-sync note for ${code}: ${e.message}`);
+                        if (typeof autoScrapeAmauoed !== 'undefined' && autoScrapeAmauoed) {
+                            try {
+                                const link = await autoFindAmauoedLink(code, course.title || '');
+                                if (link) {
+                                    const scraped = await loadAllAmauoedAnswers(link);
+                                    if (scraped && scraped.length > 0) {
+                                        mergeAnswersIntoCache(code, scraped, 'AMAUOED');
+                                        syncSucceeded = true;
+                                        if (typeof injectDashboardCourseBadges === 'function') {
+                                            injectDashboardCourseBadges();
+                                        }
+                                    }
+                                }
+                            } catch (scrapeErr) {
+                                logDebug(`Dashboard AMAUOED fallback note for ${code}: ${scrapeErr.message}`);
+                            }
+                        }
+                    } finally {
+                        if (syncSucceeded && typeof sessionStorage !== 'undefined') {
+                            try {
+                                sessionStorage.setItem(`amaes_cloud_synced_${code}`, '1');
+                            } catch (_) {}
+                        }
+                        dashboardSyncInFlightCode = null;
+                    }
+                }
+            } finally {
+                isDashboardSyncRunning = false;
+                dashboardSyncInFlightCode = null;
+                activeDashboardSyncPromise = null;
+            }
+        })();
+
+        return activeDashboardSyncPromise;
+    }
+
     async function initializeToolkit() {
         await handleAccountSwitcherNavigation();
         if (isUserLoggedIn()) {
@@ -229,7 +355,7 @@
                                     const lbl = document.getElementById('fetch-btn-label');
                                     if (lbl && fresh) lbl.innerText = `Refresh Answers (${fresh.length} cached)`;
                                     if (checkIsQuizPage()) {
-                                        highlightQuizAnswers(fresh, false);
+                                        highlightQuizAnswers(fresh, Boolean(autoQuizMode || autoPickQuiz));
                                     }
                                 }
                             }
@@ -246,28 +372,7 @@
                 if (isDashboard) {
                     setTimeout(() => {
                         const dashCourses = detectDashboardCourses();
-                        dashCourses.forEach(c => {
-                            if (c.code && !sessionStorage.getItem(`amaes_cloud_synced_${c.code}`)) {
-                                sessionStorage.setItem(`amaes_cloud_synced_${c.code}`, '1');
-                                syncAnswersFromCloud(c.code, null, c.title || '').then(res => {
-                                    if (res && res.count > 0) {
-                                        injectDashboardCourseBadges();
-                                    }
-                                }).catch(async (e) => {
-                                    logDebug(`Dashboard auto-sync note for ${c.code}: ${e.message}`);
-                                    if (autoScrapeAmauoed) {
-                                        const link = await autoFindAmauoedLink(c.code, c.title || '');
-                                        if (link) {
-                                            const scraped = await loadAllAmauoedAnswers(link);
-                                            if (scraped && scraped.length > 0) {
-                                                mergeAnswersIntoCache(c.code, scraped, 'AMAUOED');
-                                                injectDashboardCourseBadges();
-                                            }
-                                        }
-                                    }
-                                });
-                            }
-                        });
+                        enqueueDashboardCourseSync(dashCourses);
                     }, 1200);
                 }
             } catch (e) {
@@ -284,28 +389,7 @@
                     if (debounceTimer) clearTimeout(debounceTimer);
                     debounceTimer = setTimeout(() => {
                         const dashCourses = detectDashboardCourses();
-                        dashCourses.forEach(c => {
-                            if (c.code && !sessionStorage.getItem(`amaes_cloud_synced_${c.code}`)) {
-                                sessionStorage.setItem(`amaes_cloud_synced_${c.code}`, '1');
-                                syncAnswersFromCloud(c.code, null, c.title || '').then(res => {
-                                    if (res && res.count > 0) {
-                                        injectDashboardCourseBadges();
-                                    }
-                                }).catch(async (e) => {
-                                    logDebug(`Dashboard observer auto-sync note for ${c.code}: ${e.message}`);
-                                    if (autoScrapeAmauoed) {
-                                        const link = await autoFindAmauoedLink(c.code, c.title || '');
-                                        if (link) {
-                                            const scraped = await loadAllAmauoedAnswers(link);
-                                            if (scraped && scraped.length > 0) {
-                                                mergeAnswersIntoCache(c.code, scraped, 'AMAUOED');
-                                                injectDashboardCourseBadges();
-                                            }
-                                        }
-                                    }
-                                });
-                            }
-                        });
+                        enqueueDashboardCourseSync(dashCourses);
                     }, 1500);
                 }
             });

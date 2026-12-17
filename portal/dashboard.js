@@ -6,7 +6,7 @@
   const DB_BLOB_BASE = 'https://github.com/Study-Tool/database/blob/main/data';
   const PAGE_SIZE = 60;
   const versionMeta = document.querySelector('meta[name="amaes-version"]');
-  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.10').trim();
+  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.11').trim();
 
   let catalog = [];
   let activeDept = 'ALL';

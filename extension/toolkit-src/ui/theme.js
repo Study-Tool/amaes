@@ -252,6 +252,7 @@
     const AI_PROVIDER_STORAGE_KEY = 'amaes_ai_provider';
     const AI_KEYS_BY_PROVIDER_STORAGE_KEY = 'amaes_ai_keys_by_provider';
     const AI_MODEL_HINT_STORAGE_KEY = 'amaes_ai_model_hint';
+    const AI_MODEL_HINTS_BY_PROVIDER_STORAGE_KEY = 'amaes_ai_model_hints_by_provider';
     const AI_BASE_URL_STORAGE_KEY = 'amaes_ai_base_url';
     const SUPPORTED_AI_PROVIDERS = ['gemini', 'anthropic', 'openai', 'openai_compatible'];
     const GEMINI_MODEL = 'gemini-1.5-flash';
@@ -281,14 +282,72 @@
         return clean;
     }
 
-    function getAiModelHint() {
-        return String(toolkitStorage.get(AI_MODEL_HINT_STORAGE_KEY) || '').trim();
+    function normalizeModelHintForProvider(provider, modelHint) {
+        const prov = normalizeAiProvider(provider);
+        let clean = String(modelHint || '').trim();
+        if (prov === 'gemini') {
+            clean = clean.replace(/^(?:models\/)+/i, '').trim();
+        }
+        return clean;
     }
 
-    function setAiModelHint(val) {
-        const clean = String(val || '').trim();
-        if (clean) toolkitStorage.set(AI_MODEL_HINT_STORAGE_KEY, clean);
-        else toolkitStorage.remove(AI_MODEL_HINT_STORAGE_KEY);
+    function isModelHintCompatibleWithProvider(provider, modelHint) {
+        const prov = normalizeAiProvider(provider);
+        const clean = normalizeModelHintForProvider(prov, modelHint);
+        if (!clean) return true;
+        if (prov === 'gemini') return /^gemini-[A-Za-z0-9._-]+$/i.test(clean);
+        if (prov === 'anthropic') return /^claude-[A-Za-z0-9._-]+$/i.test(clean);
+        if (prov === 'openai') return /^(?:gpt-[A-Za-z0-9._-]+|o[1-9][A-Za-z0-9._-]*|chatgpt-[A-Za-z0-9._-]+)$/i.test(clean);
+        if (prov === 'openai_compatible') return clean.length <= 128 && /^[A-Za-z0-9._:/-]+$/.test(clean);
+        return false;
+    }
+
+    function getAllAiModelHintsByProvider() {
+        try {
+            const raw = toolkitStorage.get(AI_MODEL_HINTS_BY_PROVIDER_STORAGE_KEY);
+            if (raw) {
+                const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+            }
+        } catch (_) {}
+        return {};
+    }
+
+    function getAiModelHint(provider = getAiProvider()) {
+        const prov = normalizeAiProvider(provider);
+        const byProv = getAllAiModelHintsByProvider();
+        if (Object.prototype.hasOwnProperty.call(byProv, prov)) {
+            const normalized = normalizeModelHintForProvider(prov, byProv[prov]);
+            return (normalized && isModelHintCompatibleWithProvider(prov, normalized)) ? normalized : '';
+        }
+        const legacyHint = normalizeModelHintForProvider(prov, toolkitStorage.get(AI_MODEL_HINT_STORAGE_KEY) || '');
+        if (legacyHint && isModelHintCompatibleWithProvider(prov, legacyHint)) {
+            return legacyHint;
+        }
+        return '';
+    }
+
+    function setAiModelHint(val, provider = getAiProvider()) {
+        const prov = normalizeAiProvider(provider);
+        const normalized = normalizeModelHintForProvider(prov, val);
+        const clean = (normalized && isModelHintCompatibleWithProvider(prov, normalized)) ? normalized : '';
+        const byProv = getAllAiModelHintsByProvider();
+        if (clean) {
+            byProv[prov] = clean;
+        } else {
+            delete byProv[prov];
+        }
+        try {
+            if (Object.keys(byProv).length > 0) {
+                toolkitStorage.set(AI_MODEL_HINTS_BY_PROVIDER_STORAGE_KEY, JSON.stringify(byProv));
+            } else {
+                toolkitStorage.remove(AI_MODEL_HINTS_BY_PROVIDER_STORAGE_KEY);
+            }
+        } catch (_) {}
+        if (prov === getAiProvider()) {
+            if (clean) toolkitStorage.set(AI_MODEL_HINT_STORAGE_KEY, clean);
+            else toolkitStorage.remove(AI_MODEL_HINT_STORAGE_KEY);
+        }
     }
 
     function getAiBaseUrl() {
@@ -447,7 +506,8 @@
             : (opts && typeof opts === 'object' ? opts : {});
         const rawKey = String(config.apiKey || config.geminiKey || '').trim();
         const provider = normalizeAiProvider(config.provider || 'gemini');
-        const modelHint = String(config.modelHint || '').trim();
+        const normalizedHint = normalizeModelHintForProvider(provider, config.modelHint || '');
+        const modelHint = (normalizedHint && isModelHintCompatibleWithProvider(provider, normalizedHint)) ? normalizedHint : '';
         const baseUrl = String(config.baseUrl || '').trim();
         const mode = config.mode === 'private' ? 'private' : 'contributor';
 
@@ -815,6 +875,26 @@
             }
         } catch (_) {}
         return null;
+    }
+
+    function clearCachedAiAnswer(qData) {
+        if (!qData) return;
+        const qKey = typeof normalizeText === 'function'
+            ? normalizeText(qData.qText || '')
+            : String(qData.qText || '').trim().toLowerCase();
+        if (!qKey) return;
+        aiAnswerSessionCache.delete(qKey);
+        try {
+            const storageKey = getAiSessionCacheStorageKey();
+            const raw = sessionStorage.getItem(storageKey);
+            if (raw) {
+                const cacheObj = JSON.parse(raw);
+                if (cacheObj && typeof cacheObj === 'object' && Object.prototype.hasOwnProperty.call(cacheObj, qKey)) {
+                    delete cacheObj[qKey];
+                    sessionStorage.setItem(storageKey, JSON.stringify(cacheObj));
+                }
+            }
+        } catch (_) {}
     }
 
     function isChoiceRowEliminated(row) {

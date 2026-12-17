@@ -4,6 +4,22 @@ All notable changes to **AMAES Toolkit** (`Study-Tool/amaes`) and its companion 
 
 ---
 
+## [0.1.11] - 2026-12-17
+
+### AI Reliability & Provider Cleanup
+- Implemented C1-C9 AI reliability fixes across the extension (`extension/entrypoints/background.ts`, `extension/utils/gm-shim.ts`, `extension/toolkit-src/ai/gemini.js`, `extension/toolkit-src/core/config.js`, `extension/toolkit-src/ui/theme.js`, `extension/toolkit-src/quiz/solver.js`) and Cloudflare Worker relay (`database/relay/worker.js`):
+  - Added `GM_XHR_ABORT` cancellation via `activeGmXhrControllers` and an explicit `aborted` guard.
+  - Added per-provider model hint normalization/compatibility (`amaes_ai_model_hints_by_provider`), multi-choice AI highlight/selection support, and shared AI fallback gating (`canUseSharedAi`).
+  - Added Gemini `400` invalid/blocked/expired key detection (`isProviderAuthFailure`), `404` model fallback retry without key revocation, `MAX_TOKENS`/`SAFETY`/`RECITATION` empty-text non-cooldown guard, SQL filtering for minute/daily contributor limits, and `MAX_ACTIVE_KEYS_PER_OWNER = 5`.
+- Removed the legacy TypeSafe Jev AI provider (`extension/toolkit-src/ai/jev.js`, `https://api.typesafe.ai/*` host permission, `POST /ai/jev`, and `TYPESAFE_API_KEY` / Workers AI Jev fallback).
+- Added D1 migration `0006_contributor_pool_selection_index.sql` (`idx_contributor_keys_community_pool`, `idx_contributor_keys_owner_active`) for contributor pool selection performance.
+
+### Study-Guide Scraping, Queueing & Fallback Auto-Selection
+- **Sequential Dashboard Course Queueing (Gap A):** Replaced concurrent `dashCourses.forEach(...)` sync bursts in `extension/toolkit-src/init.js` and `extension/toolkit-src/quiz/events.js` with a deduplicated sequential queue that prioritizes courses missing from local cache, throttles between courses, and sets `amaes_cloud_synced_*` session flags only after sync completion.
+- **Brand-New Course Study-Guide Refresh Support (Gap B):** Updated `POST /study-guides/refresh` in `database/relay/worker.js` and `database/scripts/refresh_study_guides.py` to validate and scrape courses present in `data/amauoed/<CODE>.json` or the live `amauoed.com/courses` catalog (such as `CS6302`) before a primary `database/data/<CODE>.json` exists, returning `503` on upstream catalog lookup errors and `404` only when confirmed absent.
+- **7-Course AMAUOED Multi-Page Scrape & Legacy Migration:** Crawled all `?page=2..N` subpages for `IT6200`, `GE6116`, `ITE6202`, `CS6209`, `MATH6200`, `CS6207`, and `CS6302` into clean unverified `tier: "study_guide"` snapshots in `database/data/amauoed/`, added `--migrate-legacy` to `refresh_study_guides.py` for the 5 legacy files whose verified rows already live in `data/` and `data/verified/`, and protected `study_guide` snapshots from Tier 3 overwrites in `database/scripts/merge_contributions.py`.
+- **Unverified AMAUOED Study-Guide Fallback Auto-Selection:** Enabled fallback auto-selection of unverified AMAUOED study-guide answers when no verified Moodle/community answer exists (preserving strict precedence of verified answers, `isCourseNonReviewable` display-only restrictions, `allWrongList` elimination guards, and verified `evidenceType` protection in `extension/toolkit-src/sync/harvester.js`).
+
 ## [0.1.10] - 2026-12-17
 
 ### Security, Privacy & Telemetry Alignment

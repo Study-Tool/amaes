@@ -4,7 +4,7 @@
   const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
   const versionMeta = document.querySelector('meta[name="amaes-version"]');
   const rootMeta = document.querySelector('meta[name="amaes-root"]');
-  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.10').trim();
+  const BUILD_VERSION = (versionMeta && versionMeta.getAttribute('content') || '0.1.11').trim();
   const REL_ROOT = (rootMeta && rootMeta.getAttribute('content') || '.').replace(/\/+$/, '');
   let latestVersion = BUILD_VERSION;
 

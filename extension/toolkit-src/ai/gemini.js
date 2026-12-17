@@ -57,20 +57,15 @@
             ? getAiKeysForProvider(provider)
             : getGeminiApiKeys();
         const isPersonalSet = keys.length > 0;
-        const isJevSet = typeof isJevConfigured === 'function' && isJevConfigured() && isJevEnabled();
-        const isConfigured = isPersonalSet || isJevSet;
+        const isConfigured = isPersonalSet;
 
         const badge = document.getElementById('gemini-status-badge');
         if (badge) {
             const activeModel = provider === 'gemini'
                 ? (cachedWorkingEndpoint ? cachedWorkingEndpoint.model : 'Gemini Flash')
-                : (typeof getAiModelHint === 'function' && getAiModelHint()) || getActiveAiProviderLabel(provider);
+                : (typeof getAiModelHint === 'function' && getAiModelHint(provider)) || getActiveAiProviderLabel(provider);
             badge.style.color = isConfigured ? 'var(--accent-green)' : 'var(--text-muted)';
-            if (isPersonalSet && isJevSet) {
-                badge.innerHTML = `Ready (${activeModel} + Jev)`;
-            } else if (isJevSet) {
-                badge.innerHTML = `Ready (TypeSafe Jev)`;
-            } else if (isPersonalSet) {
+            if (isPersonalSet) {
                 badge.innerHTML = keys.length > 1
                     ? `Ready (${keys.length} keys)`
                     : `Ready (${activeModel})`;
@@ -254,13 +249,16 @@
 
         const activeProvider = getActiveAiProvider();
         const apiKey = typeof getAvailableAiKey === 'function' ? getAvailableAiKey(activeProvider) : getAvailableGeminiKey();
-        if (!apiKey && !isSharedAiFallbackEnabled()) {
+        if (!apiKey && !(typeof isSharedAiFallbackEnabled === 'function' && isSharedAiFallbackEnabled())) {
             showToast("AI is not configured. Please set up your AI API key.", 3500);
             return null;
         }
 
         const abortCtrl = new AbortController();
         if (!isManual) activeAutoAiAbortControllers.add(abortCtrl);
+        const timeoutId = setTimeout(() => {
+            try { abortCtrl.abort(); } catch (_) {}
+        }, GEMINI_TIMEOUT_MS);
         try {
             let resText = null;
             if (apiKey) {
@@ -268,12 +266,12 @@
                     provider: activeProvider,
                     apiKey,
                     prompt,
-                    maxOutputTokens: 64,
+                    maxOutputTokens: 128,
                     signal: abortCtrl.signal
                 });
                 resText = res ? res.text : null;
             } else {
-                const sharedResult = await callSharedAiFallback({ prompt, maxOutputTokens: 64, signal: abortCtrl.signal });
+                const sharedResult = await callSharedAiFallback({ prompt, maxOutputTokens: 128, signal: abortCtrl.signal });
                 resText = sharedResult ? (sharedResult.text || sharedResult.answer) : null;
             }
             if (!resText) return null;
@@ -298,6 +296,7 @@
                 logDebug(`Single-row matching AI error: ${err.message}`);
             }
         } finally {
+            clearTimeout(timeoutId);
             if (!isManual) activeAutoAiAbortControllers.delete(abortCtrl);
         }
         return null;
@@ -429,7 +428,7 @@
                 if (eliminatedSet.has(normC) || eliminatedSet.has(unscriptDigits(normC))) {
                     isElim = true;
                 } else if (que) {
-                    const choiceRows = que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr, .answer label');
+                    const choiceRows = getChoiceRows(que);
                     if (choiceRows.length > idx && isChoiceRowEliminated(choiceRows[idx])) {
                         isElim = true;
                     }
@@ -498,72 +497,124 @@
     } catch (_) {}
 
     // Low-level request executor for a specific candidate version and model
-    function executeGeminiRequest({ apiKey, prompt, maxOutputTokens = 64, signal, version = 'v1beta', model = GEMINI_MODEL }) {
+    function executeGeminiRequest({ apiKey, prompt, maxOutputTokens = 128, signal, version = 'v1beta', model = GEMINI_MODEL }) {
         return new Promise((resolve, reject) => {
             if (!apiKey) return reject(new Error('Missing Gemini API key'));
             // Use standard clean endpoint without query parameter to prevent multiple auth credential rejections
             const url = `https://generativelanguage.googleapis.com/${version}/models/${model}:generateContent`;
+            const shouldDisableThinking = /^gemini-(?:2\.5|3)(?!.*pro)/i.test(String(model || ''));
+            const generationConfig = {
+                temperature: 0.1,
+                maxOutputTokens: maxOutputTokens
+            };
+            if (shouldDisableThinking) {
+                generationConfig.thinkingConfig = { thinkingBudget: 0 };
+            }
             const payload = JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: {
-                    temperature: 0.1,
-                    maxOutputTokens: maxOutputTokens
-                }
+                generationConfig
             });
+
+            const extractGeminiText = (data) => {
+                const parts = data?.candidates?.[0]?.content?.parts;
+                const text = Array.isArray(parts)
+                    ? parts
+                        .filter(p => p && !p.thought && typeof p.text === 'string')
+                        .map(p => p.text)
+                        .join('')
+                        .trim()
+                    : '';
+                if (!text) {
+                    const finishReason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || 'EMPTY_OUTPUT';
+                    const emptyErr = new Error(`Gemini returned empty output (${finishReason})`);
+                    emptyErr.finishReason = finishReason;
+                    throw emptyErr;
+                }
+                return text;
+            };
 
             const gmReq = (typeof GM_xmlhttpRequest !== 'undefined') ? GM_xmlhttpRequest :
                           (typeof GM !== 'undefined' && GM.xmlHttpRequest) ? GM.xmlHttpRequest : null;
 
             if (gmReq) {
+                let settled = false;
                 let aborted = false;
                 let reqHandle = null;
+                let onAbort = null;
+
+                const cleanupAbort = () => {
+                    if (signal && onAbort && typeof signal.removeEventListener === 'function') {
+                        try { signal.removeEventListener('abort', onAbort); } catch (_) {}
+                    }
+                    onAbort = null;
+                };
 
                 if (signal) {
                     if (signal.aborted) {
                         return reject(new Error('Request aborted'));
                     }
-                    signal.addEventListener('abort', () => {
+                    onAbort = () => {
+                        if (settled) return;
+                        settled = true;
                         aborted = true;
+                        cleanupAbort();
                         if (reqHandle && typeof reqHandle.abort === 'function') {
                             try { reqHandle.abort(); } catch (_) {}
                         }
                         reject(new Error('Request aborted'));
-                    });
+                    };
+                    signal.addEventListener('abort', onAbort, { once: true });
                 }
 
-                reqHandle = gmReq({
-                    method: "POST",
-                    url: url,
-                    headers: {
-                        "Content-Type": "application/json",
-                        "x-goog-api-key": apiKey
-                    },
-                    data: payload,
-                    timeout: GEMINI_TIMEOUT_MS,
-                    onload: function (res) {
-                        if (aborted) return;
-                        try {
-                            const data = JSON.parse(res.responseText || '{}');
-                            if (res.status >= 200 && res.status < 300) {
-                                const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                                resolve({ success: true, text: text.trim(), data, modelUsed: model, versionUsed: version });
-                            } else {
-                                const errMsg = data?.error?.message || `HTTP ${res.status}: ${res.statusText}`;
-                                reject(new Error(errMsg));
+                try {
+                    reqHandle = gmReq({
+                        method: "POST",
+                        url: url,
+                        headers: {
+                            "Content-Type": "application/json",
+                            "x-goog-api-key": apiKey
+                        },
+                        data: payload,
+                        timeout: GEMINI_TIMEOUT_MS,
+                        onload: function (res) {
+                            cleanupAbort();
+                            if (aborted || settled) return;
+                            settled = true;
+                            try {
+                                const data = JSON.parse(res.responseText || '{}');
+                                if (res.status >= 200 && res.status < 300) {
+                                    const text = extractGeminiText(data);
+                                    resolve({ success: true, text, data, modelUsed: model, versionUsed: version });
+                                } else {
+                                    const errMsg = data?.error?.message || `HTTP ${res.status}: ${res.statusText}`;
+                                    const err = new Error(errMsg);
+                                    err.status = res.status;
+                                    reject(err);
+                                }
+                            } catch (e) {
+                                reject(e instanceof Error && e.finishReason ? e : new Error(`Failed to parse response: ${e.message}`));
                             }
-                        } catch (e) {
-                            reject(new Error(`Failed to parse response: ${e.message}`));
+                        },
+                        ontimeout: function () {
+                            cleanupAbort();
+                            if (aborted || settled) return;
+                            settled = true;
+                            reject(new Error('Request timed out after 8 seconds'));
+                        },
+                        onerror: function (err) {
+                            cleanupAbort();
+                            if (aborted || settled) return;
+                            settled = true;
+                            reject(new Error(err?.error || err?.statusText || 'Network connection error'));
                         }
-                    },
-                    ontimeout: function () {
-                        if (aborted) return;
-                        reject(new Error('Request timed out after 8 seconds'));
-                    },
-                    onerror: function (err) {
-                        if (aborted) return;
-                        reject(new Error(err?.error || err?.statusText || 'Network connection error'));
+                    });
+                } catch (syncErr) {
+                    cleanupAbort();
+                    if (!settled) {
+                        settled = true;
+                        reject(syncErr);
                     }
-                });
+                }
             } else {
                 fetch(url, {
                     method: 'POST',
@@ -577,10 +628,12 @@
                 .then(async res => {
                     const data = await res.json().catch(() => ({}));
                     if (res.ok) {
-                        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                        resolve({ success: true, text: text.trim(), data, modelUsed: model, versionUsed: version });
+                        const text = extractGeminiText(data);
+                        resolve({ success: true, text, data, modelUsed: model, versionUsed: version });
                     } else {
-                        reject(new Error(data?.error?.message || `HTTP ${res.status}`));
+                        const err = new Error(data?.error?.message || `HTTP ${res.status}`);
+                        err.status = res.status;
+                        reject(err);
                     }
                 })
                 .catch(reject);
@@ -589,7 +642,7 @@
     }
 
     // Cross-origin and test-runner compatible Gemini API request executor with multi-endpoint fallback
-    async function callGeminiApi({ apiKey, prompt, maxOutputTokens = 64, signal }) {
+    async function callGeminiApi({ apiKey, prompt, maxOutputTokens = 128, signal }) {
         if (!apiKey) throw new Error('Missing Gemini API key');
 
         const remotePriority = typeof getRemoteRule === 'function' ? getRemoteRule('geminiModelPriority', null) : null;
@@ -649,7 +702,8 @@
             } catch (err) {
                 lastError = err;
                 const errLower = (err.message || '').toLowerCase();
-                const isModelUnavailable = errLower.includes('not found') || 
+                const isModelUnavailable = err.status === 404 ||
+                                           errLower.includes('not found') || 
                                            errLower.includes('not supported') || 
                                            errLower.includes('404') ||
                                            errLower.includes('does not exist');
@@ -670,14 +724,9 @@
                     throw err;
                 }
 
-                // If authentication is rejected (wrong key, blocked, or unauthenticated) or user aborted, fail fast
-                if (errLower.includes('api key not valid') || 
-                    errLower.includes('unauthenticated') || 
-                    errLower.includes('api_key_service_blocked') || 
-                    errLower.includes('access_token_type_unsupported') || 
-                    errLower.includes('aborted')) {
-                    throw err;
-                }
+                // Immediately rethrow all other errors (auth, 5xx, network, timeout, empty text / MAX_TOKENS / SAFETY)
+                // so broken endpoints are never cached and the outer retry loop handles backoff.
+                throw err;
             }
         }
 
@@ -691,47 +740,78 @@
                           (typeof GM !== 'undefined' && GM.xmlHttpRequest) ? GM.xmlHttpRequest : null;
 
             if (gmReq) {
+                let settled = false;
                 let aborted = false;
                 let reqHandle = null;
+                let onAbort = null;
+
+                const cleanupAbort = () => {
+                    if (signal && onAbort && typeof signal.removeEventListener === 'function') {
+                        try { signal.removeEventListener('abort', onAbort); } catch (_) {}
+                    }
+                    onAbort = null;
+                };
+
                 if (signal) {
                     if (signal.aborted) return reject(new Error('Request aborted'));
-                    signal.addEventListener('abort', () => {
+                    onAbort = () => {
+                        if (settled) return;
+                        settled = true;
                         aborted = true;
+                        cleanupAbort();
                         if (reqHandle && typeof reqHandle.abort === 'function') {
                             try { reqHandle.abort(); } catch (_) {}
                         }
                         reject(new Error('Request aborted'));
-                    });
+                    };
+                    signal.addEventListener('abort', onAbort, { once: true });
                 }
-                reqHandle = gmReq({
-                    method: 'POST',
-                    url,
-                    headers,
-                    data: payload,
-                    timeout: timeoutMs,
-                    onload: (res) => {
-                        if (aborted) return;
-                        try {
-                            const data = JSON.parse(res.responseText || '{}');
-                            if (res.status >= 200 && res.status < 300) {
-                                resolve({ status: res.status, data });
-                            } else {
-                                const errMsg = data?.error?.message || data?.error || `HTTP ${res.status}: ${res.statusText}`;
-                                reject(new Error(typeof errMsg === 'string' ? errMsg : `HTTP ${res.status}`));
+
+                try {
+                    reqHandle = gmReq({
+                        method: 'POST',
+                        url,
+                        headers,
+                        data: payload,
+                        timeout: timeoutMs,
+                        onload: (res) => {
+                            cleanupAbort();
+                            if (aborted || settled) return;
+                            settled = true;
+                            try {
+                                const data = JSON.parse(res.responseText || '{}');
+                                if (res.status >= 200 && res.status < 300) {
+                                    resolve({ status: res.status, data });
+                                } else {
+                                    const errMsg = data?.error?.message || data?.error || `HTTP ${res.status}: ${res.statusText}`;
+                                    const err = new Error(typeof errMsg === 'string' ? errMsg : `HTTP ${res.status}`);
+                                    err.status = res.status;
+                                    reject(err);
+                                }
+                            } catch (e) {
+                                reject(new Error(`Failed to parse response: ${e.message}`));
                             }
-                        } catch (e) {
-                            reject(new Error(`Failed to parse response: ${e.message}`));
+                        },
+                        ontimeout: () => {
+                            cleanupAbort();
+                            if (aborted || settled) return;
+                            settled = true;
+                            reject(new Error('Request timed out'));
+                        },
+                        onerror: (err) => {
+                            cleanupAbort();
+                            if (aborted || settled) return;
+                            settled = true;
+                            reject(new Error(err?.error || err?.statusText || 'Network connection error'));
                         }
-                    },
-                    ontimeout: () => {
-                        if (aborted) return;
-                        reject(new Error('Request timed out'));
-                    },
-                    onerror: (err) => {
-                        if (aborted) return;
-                        reject(new Error(err?.error || err?.statusText || 'Network connection error'));
+                    });
+                } catch (syncErr) {
+                    cleanupAbort();
+                    if (!settled) {
+                        settled = true;
+                        reject(syncErr);
                     }
-                });
+                }
             } else {
                 fetch(url, {
                     method: 'POST',
@@ -745,7 +825,9 @@
                         resolve({ status: res.status, data });
                     } else {
                         const errMsg = data?.error?.message || data?.error || `HTTP ${res.status}`;
-                        reject(new Error(typeof errMsg === 'string' ? errMsg : `HTTP ${res.status}`));
+                        const err = new Error(typeof errMsg === 'string' ? errMsg : `HTTP ${res.status}`);
+                        err.status = res.status;
+                        reject(err);
                     }
                 })
                 .catch(reject);
@@ -753,7 +835,7 @@
         });
     }
 
-    async function callAnthropicApi({ apiKey, prompt, maxOutputTokens = 64, modelHint = '', signal }) {
+    async function callAnthropicApi({ apiKey, prompt, maxOutputTokens = 128, modelHint = '', signal }) {
         const model = String(modelHint || '').trim() || 'claude-3-5-haiku-latest';
         const { data } = await executeJsonPostRequest({
             url: 'https://api.anthropic.com/v1/messages',
@@ -778,7 +860,7 @@
         return { success: true, text, data, provider: 'anthropic', modelUsed: model };
     }
 
-    async function callOpenAiApi({ apiKey, prompt, maxOutputTokens = 64, modelHint = '', baseUrl = 'https://api.openai.com/v1', provider = 'openai', signal }) {
+    async function callOpenAiApi({ apiKey, prompt, maxOutputTokens = 128, modelHint = '', baseUrl = 'https://api.openai.com/v1', provider = 'openai', signal }) {
         const cleanBase = String(baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
         const model = String(modelHint || '').trim() || 'gpt-4o-mini';
         const endpoint = `${cleanBase}/chat/completions`;
@@ -802,7 +884,7 @@
         return { success: true, text, data, provider, modelUsed: model };
     }
 
-    async function callRelayPrivateProxy({ prompt, maxOutputTokens = 64, provider = 'openai_compatible', signal }) {
+    async function callRelayPrivateProxy({ prompt, maxOutputTokens = 128, provider = 'openai_compatible', signal }) {
         const keyId = typeof getContributorValue === 'function' ? getContributorValue(CONTRIBUTOR_KEY_ID_STORAGE_KEY) : '';
         const ownerToken = typeof getContributorValue === 'function' ? getContributorValue(CONTRIBUTOR_OWNER_TOKEN_STORAGE_KEY) : '';
         if (!keyId || !ownerToken) {
@@ -837,11 +919,11 @@
             text: String(data.text).trim(),
             data,
             provider: data.provider || provider,
-            modelUsed: data.modelUsed || (typeof getAiModelHint === 'function' ? getAiModelHint() : '') || provider
+            modelUsed: data.modelUsed || (typeof getAiModelHint === 'function' ? getAiModelHint(provider) : '') || provider
         };
     }
 
-    async function callActiveAiProvider({ provider = getActiveAiProvider(), apiKey, prompt, maxOutputTokens = 64, modelHint = '', baseUrl = '', signal }) {
+    async function callActiveAiProvider({ provider = getActiveAiProvider(), apiKey, prompt, maxOutputTokens = 128, modelHint = '', baseUrl = '', signal }) {
         const prov = typeof normalizeAiProvider === 'function' ? normalizeAiProvider(provider) : (provider || 'gemini');
         if (prov === 'gemini') {
             return callGeminiApi({ apiKey, prompt, maxOutputTokens, signal });
@@ -851,7 +933,7 @@
                 apiKey,
                 prompt,
                 maxOutputTokens,
-                modelHint: modelHint || (typeof getAiModelHint === 'function' ? getAiModelHint() : ''),
+                modelHint: modelHint || (typeof getAiModelHint === 'function' ? getAiModelHint(prov) : ''),
                 signal
             });
         }
@@ -860,13 +942,13 @@
                 apiKey,
                 prompt,
                 maxOutputTokens,
-                modelHint: modelHint || (typeof getAiModelHint === 'function' ? getAiModelHint() : ''),
+                modelHint: modelHint || (typeof getAiModelHint === 'function' ? getAiModelHint(prov) : ''),
                 provider: 'openai',
                 signal
             });
         }
         const effectiveBaseUrl = baseUrl || (typeof getAiBaseUrl === 'function' ? getAiBaseUrl() : '');
-        const effectiveModelHint = modelHint || (typeof getAiModelHint === 'function' ? getAiModelHint() : '');
+        const effectiveModelHint = modelHint || (typeof getAiModelHint === 'function' ? getAiModelHint(prov) : '');
         if (!effectiveBaseUrl) {
             throw new Error('Base URL is required for OpenAI-Compatible provider');
         }
@@ -911,8 +993,8 @@
         sharedAiPoolExhaustedUntil = Date.now() + (cooldownSec * 1000);
     }
 
-    async function callSharedAiFallback({ prompt, maxOutputTokens = 64, signal }) {
-        if (!isSharedAiFallbackEnabled()) {
+    async function callSharedAiFallback({ prompt, maxOutputTokens = 128, signal }) {
+        if (typeof isSharedAiFallbackEnabled === 'function' && !isSharedAiFallbackEnabled()) {
             throw new Error('Shared AI fallback is disabled');
         }
         const installationHeaders = {
@@ -954,83 +1036,206 @@
         return requestFallback('community');
     }
 
+    function getChoiceRows(que) {
+        if (!que || typeof que.querySelectorAll !== 'function') return [];
+        const inputs = Array.from(que.querySelectorAll('.answer input[type="radio"], .answer input[type="checkbox"]'));
+        const rows = [];
+        const seen = new Set();
+        if (inputs.length > 0) {
+            for (const inp of inputs) {
+                const row = (typeof inp.closest === 'function' && (
+                    inp.closest('.r0, .r1, tr, li') ||
+                    inp.closest('.answer > div') ||
+                    inp.closest('label') ||
+                    inp.closest('div')
+                )) || inp.parentElement || inp;
+                if (row && !seen.has(row)) {
+                    seen.add(row);
+                    rows.push(row);
+                }
+            }
+            if (rows.length > 0) return rows;
+        }
+        const rawRows = Array.from(que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr'));
+        for (const r of rawRows) {
+            if (r && !seen.has(r)) {
+                seen.add(r);
+                rows.push(r);
+            }
+        }
+        if (rows.length > 0) return rows;
+        return Array.from(que.querySelectorAll('.answer label'));
+    }
+
     // Match AI answer text to the correct choice option in the question
     function matchAiAnswerToChoice(aiResponseText, que, qData) {
-        if (!aiResponseText || !que || !qData || !qData.choices) return null;
-        const cleanAi = aiResponseText.trim();
+        if (!aiResponseText || !que || !qData || !Array.isArray(qData.choices) || qData.choices.length === 0) return null;
+        const cleanAi = String(aiResponseText).trim();
+        if (!cleanAi) return null;
 
-        // 1. Match by choice prefix letter (e.g. "b. ROM", "b) ROM", "Option B", or standalone "b")
-        const letterMatch = cleanAi.match(/^(?:option\s+|choice\s+)?\(?([a-eA-E])\)?(?:\b|[.:\)\-–\s]|$)/i) || cleanAi.match(/^([a-eA-E])[.:\)\-–\s]/);
-        let matchedChoiceIndex = -1;
-        if (letterMatch) {
-            const letter = letterMatch[1].toLowerCase();
-            const charCode = letter.charCodeAt(0) - 97; // 'a' -> 0, 'b' -> 1
-            if (charCode >= 0 && charCode < qData.choices.length) {
-                matchedChoiceIndex = charCode;
-            }
-        }
+        const explicitMarkerPrefixRe = /^(?:(?:option|choice)\s+([a-zA-Z])\b[\s.:)\-–]*|\(([a-zA-Z])\)(?:\s+|[\s.:)\-–]*$)|([a-zA-Z])(?:[.):]\s*|[\-–]\s+))/i;
+        const stripExplicitPrefix = (text) => String(text || '').trim().replace(explicitMarkerPrefixRe, '').trim();
 
-        // 2. Match normalized choice content text
-        const cleanAnswerText = normalizeChoice(cleanAi.replace(/^(?:option\s+|choice\s+)?\(?[a-eA-E]\)?(?:\b|[.:\)\-–\s]|$)/i, ''));
-        if (matchedChoiceIndex === -1 && cleanAnswerText) {
+        const normRaw = (text) => (typeof normalizeText === 'function'
+            ? normalizeText(text)
+            : String(text || '').toLowerCase().replace(/\s+/g, ' ').trim());
+
+        const findExactChoiceIndex = (segment) => {
+            const rawSeg = String(segment || '').trim();
+            if (!rawSeg) return -1;
+            const normSeg = normalizeChoice(rawSeg);
+            const strippedSeg = stripExplicitPrefix(rawSeg);
+            const normStripped = strippedSeg ? normalizeChoice(strippedSeg) : '';
+            const rawNormSeg = normRaw(rawSeg);
+            const rawNormStripped = strippedSeg ? normRaw(strippedSeg) : '';
+
             for (let i = 0; i < qData.choices.length; i++) {
                 const normChoice = normalizeChoice(qData.choices[i]);
-                if (!normChoice) continue;
-                if (normChoice === cleanAnswerText) {
-                    matchedChoiceIndex = i;
-                    break;
+                const rawNormChoice = normRaw(qData.choices[i]);
+                if (normChoice && ((normSeg && normChoice === normSeg) || (normStripped && normChoice === normStripped))) {
+                    return i;
                 }
-                // Guard against short substring false matches (require at least 4 chars)
-                if (cleanAnswerText.length >= 4 && (normChoice.includes(cleanAnswerText) || cleanAnswerText.includes(normChoice))) {
-                    matchedChoiceIndex = i;
-                    break;
+                if (rawNormChoice && ((rawNormSeg && rawNormChoice === rawNormSeg) || (rawNormStripped && rawNormChoice === rawNormStripped))) {
+                    return i;
+                }
+                if (normChoice && rawNormSeg && rawNormSeg.length > 1 && !/^[a-z]$/i.test(rawNormSeg) && normChoice === rawNormSeg) {
+                    return i;
+                }
+                if (normChoice && rawNormStripped && rawNormStripped.length > 1 && !/^[a-z]$/i.test(rawNormStripped) && normChoice === rawNormStripped) {
+                    return i;
                 }
             }
-        }
-
-        // 3. True / False matching
-        if (matchedChoiceIndex === -1) {
-            const lowerAi = cleanAi.toLowerCase();
-            if (lowerAi.includes('true')) {
-                matchedChoiceIndex = qData.choices.findIndex(c => normalizeChoice(c).includes('true'));
-            } else if (lowerAi.includes('false')) {
-                matchedChoiceIndex = qData.choices.findIndex(c => normalizeChoice(c).includes('false'));
-            }
-        }
-
-        if (matchedChoiceIndex === -1) return null;
-
-        // Resolve DOM element corresponding to matched choice index
-        let choiceRows = que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr');
-        if (choiceRows.length === 0) {
-            choiceRows = que.querySelectorAll('.answer div.r0, .answer div.r1, .answer li, .answer tr');
-        }
-        if (choiceRows.length === 0) {
-            choiceRows = que.querySelectorAll('.answer label');
-        }
-
-        let targetRow = null;
-        let targetInput = null;
-
-        if (choiceRows.length > matchedChoiceIndex) {
-            targetRow = choiceRows[matchedChoiceIndex];
-            targetInput = targetRow.querySelector('input[type="radio"], input[type="checkbox"]');
-        }
-
-        if (!targetInput) {
-            const allInputs = que.querySelectorAll('.answer input[type="radio"], .answer input[type="checkbox"]');
-            if (allInputs.length > matchedChoiceIndex) {
-                targetInput = allInputs[matchedChoiceIndex];
-                targetRow = targetInput.closest('label, div.r0, div.r1, tr, li, div') || targetInput.parentElement;
-            }
-        }
-
-        return {
-            choiceIndex: matchedChoiceIndex,
-            choiceText: qData.choices[matchedChoiceIndex],
-            row: targetRow,
-            input: targetInput
+            return -1;
         };
+
+        const findLetterChoiceIndex = (segment) => {
+            const rawSeg = String(segment || '').trim();
+            if (!rawSeg) return -1;
+            const standaloneMatch = rawSeg.match(/^([a-zA-Z])$/);
+            const optionChoiceMatch = rawSeg.match(/^(?:option|choice)\s+([a-zA-Z])\b/i);
+            const prefixedMatch = rawSeg.match(/^\(([a-zA-Z])\)(?:\s+|$|[.:\-–])/) || rawSeg.match(/^([a-zA-Z])(?:[.):]\s*|[\-–]\s+)/);
+            const letterMatch = standaloneMatch || optionChoiceMatch || prefixedMatch;
+            if (!letterMatch) return -1;
+            const letter = letterMatch[1].toLowerCase();
+            const charCode = letter.charCodeAt(0) - 97; // 'a' -> 0 ... 'z' -> 25
+            if (charCode >= 0 && charCode < qData.choices.length) {
+                return charCode;
+            }
+            return -1;
+        };
+
+        const findFuzzyOrTrueFalseIndex = (segment) => {
+            const rawSeg = String(segment || '').trim();
+            if (!rawSeg) return -1;
+            const strippedSeg = stripExplicitPrefix(rawSeg);
+            const normCandidate = normalizeChoice(strippedSeg || rawSeg);
+            if (normCandidate && normCandidate.length >= 4) {
+                for (let i = 0; i < qData.choices.length; i++) {
+                    const normChoice = normalizeChoice(qData.choices[i]);
+                    if (!normChoice || normChoice.length < 4) continue;
+                    if (normChoice.includes(normCandidate) || normCandidate.includes(normChoice)) {
+                        return i;
+                    }
+                }
+            }
+            const lowerSeg = rawSeg.toLowerCase();
+            if (/\btrue\b/.test(lowerSeg)) {
+                return qData.choices.findIndex(c => normalizeChoice(c).includes('true'));
+            }
+            if (/\bfalse\b/.test(lowerSeg)) {
+                return qData.choices.findIndex(c => normalizeChoice(c).includes('false'));
+            }
+            return -1;
+        };
+
+        const matchSingleChoiceIndex = (segment) => {
+            const raw = String(segment || '').trim();
+            if (!raw) return -1;
+            const exactIdx = findExactChoiceIndex(raw);
+            if (exactIdx !== -1) return exactIdx;
+            const withoutAnswerLabel = raw.replace(/^(?:the\s+correct\s+answer\s+is|answer)\s*:\s*/i, '').trim();
+            if (withoutAnswerLabel && withoutAnswerLabel !== raw) {
+                const labelExactIdx = findExactChoiceIndex(withoutAnswerLabel);
+                if (labelExactIdx !== -1) return labelExactIdx;
+            }
+            const targetSeg = withoutAnswerLabel || raw;
+            const letterIdx = findLetterChoiceIndex(targetSeg);
+            if (letterIdx !== -1) return letterIdx;
+            return findFuzzyOrTrueFalseIndex(targetSeg);
+        };
+
+        const choiceRows = getChoiceRows(que);
+        const allInputs = Array.from(que.querySelectorAll('.answer input[type="radio"], .answer input[type="checkbox"]'));
+
+        const buildMatchEntry = (idx) => {
+            let targetRow = null;
+            let targetInput = null;
+            if (choiceRows.length > idx) {
+                targetRow = choiceRows[idx];
+                targetInput = targetRow.querySelector('input[type="radio"], input[type="checkbox"]');
+            }
+            if (!targetInput && allInputs.length > idx) {
+                targetInput = allInputs[idx];
+                targetRow = (typeof targetInput.closest === 'function' && (
+                    targetInput.closest('.r0, .r1, tr, li') ||
+                    targetInput.closest('.answer > div') ||
+                    targetInput.closest('label') ||
+                    targetInput.closest('div')
+                )) || targetInput.parentElement;
+            }
+            return {
+                choiceIndex: idx,
+                choiceText: qData.choices[idx],
+                row: targetRow,
+                input: targetInput
+            };
+        };
+
+        const isCheckboxQuestion = que.querySelectorAll('.answer input[type="checkbox"]').length > 0;
+        if (isCheckboxQuestion) {
+            const wholeExactIdx = findExactChoiceIndex(cleanAi);
+            if (wholeExactIdx !== -1) {
+                const entry = buildMatchEntry(wholeExactIdx);
+                return { ...entry, matches: [entry] };
+            }
+
+            const segments = [];
+            cleanAi.split(/\r?\n+/).forEach(line => {
+                const trimmedLine = line.replace(/^\s*[-*]\s*/, '').trim();
+                if (!trimmedLine) return;
+                if (findExactChoiceIndex(trimmedLine) !== -1) {
+                    segments.push(trimmedLine);
+                } else {
+                    trimmedLine.split(/[,;|]+/).forEach(part => {
+                        const p = part.trim();
+                        if (p) segments.push(p);
+                    });
+                }
+            });
+
+            const seenIndexes = new Set();
+            const matches = [];
+            for (const seg of segments) {
+                const idx = matchSingleChoiceIndex(seg);
+                if (idx !== -1 && !seenIndexes.has(idx)) {
+                    seenIndexes.add(idx);
+                    matches.push(buildMatchEntry(idx));
+                }
+            }
+            if (matches.length > 0) {
+                return {
+                    choiceIndex: matches[0].choiceIndex,
+                    choiceText: matches[0].choiceText,
+                    row: matches[0].row,
+                    input: matches[0].input,
+                    matches
+                };
+            }
+        }
+
+        const matchedChoiceIndex = matchSingleChoiceIndex(cleanAi);
+        if (matchedChoiceIndex === -1) return null;
+        return buildMatchEntry(matchedChoiceIndex);
     }
 
     // Injects a prominent, clean card-level pill indicating the question was answered by Google Gemini AI
@@ -1426,9 +1631,9 @@
         updateStopAiControls();
     }
 
-    async function handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered = false, isManual = false }) {
+    async function handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered = false, isManual = false, bypassCache = false }) {
         if (isManual) {
-            return _executeGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, jobGeneration: autoAiGeneration });
+            return _executeGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache, jobGeneration: autoAiGeneration });
         }
 
         const jobGeneration = autoAiGeneration;
@@ -1447,18 +1652,33 @@
             if (autoAiStopped || jobGeneration !== autoAiGeneration) {
                 return;
             }
-            return await _executeGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: false, jobGeneration });
+            return await _executeGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: false, bypassCache, jobGeneration });
         } finally {
             releaseLock();
         }
     }
 
     // Handles thinking indicator, watchdog timeout, configurable retries, wrong choice elimination guard, session caching, and auto-copy on fail
-    async function _executeGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered = false, isManual = false, jobGeneration = autoAiGeneration }) {
+    async function _executeGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered = false, isManual = false, bypassCache = false, jobGeneration = autoAiGeneration }) {
         if (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration)) {
             return;
         }
         que.querySelectorAll('.amaes-ai-thinking-indicator, .amaes-ai-fallback-bar').forEach(el => el.remove());
+        if (bypassCache) {
+            que.querySelectorAll('.amaes-ai-suggested-choice').forEach(el => {
+                el.classList.remove('amaes-ai-suggested-choice');
+                if (el.style) {
+                    el.style.outline = '';
+                    el.style.backgroundColor = '';
+                    el.style.boxShadow = '';
+                    el.style.borderRadius = '';
+                    el.style.padding = '';
+                }
+            });
+            que.querySelectorAll('.amaes-ai-suggested-badge, .amaes-ai-question-tag, .amaes-ai-text-badge, .amaes-ai-matching-suggestion').forEach(el => el.remove());
+            if (que.dataset) delete que.dataset.amaesAiFailed;
+            if (typeof clearCachedAiAnswer === 'function') clearCachedAiAnswer(qData);
+        }
 
         if (typeof isFeatureDisabledByAdmin === 'function' && isFeatureDisabledByAdmin('aiSolver')) {
             setLog("[Admin Notice] AI Solver is temporarily disabled by administrator.", "var(--accent-amber)");
@@ -1481,7 +1701,7 @@
             : false;
 
         // 0. Cache Check: If this question was already solved by AI in this session or on-screen, reuse it with 0 API requests!
-        const existingAiChoice = que.querySelector('.amaes-ai-suggested-choice');
+        const existingAiChoice = bypassCache ? null : que.querySelector('.amaes-ai-suggested-choice');
         if (existingAiChoice && !isChoiceRowEliminated(existingAiChoice)) {
             const lbl = existingAiChoice.querySelector('label') || existingAiChoice;
             const choiceText = cleanDOMToAI(lbl);
@@ -1506,15 +1726,22 @@
             return;
         }
 
-        const cachedAns = getCachedAiAnswer(qData);
+        const cachedAns = bypassCache ? null : getCachedAiAnswer(qData);
         if (cachedAns && cachedAns.choiceText && qData.questionType !== 'match') {
-            const textInput = que.querySelector('input[type="text"].form-control, input.form-control, input[type="text"], input[type="number"], textarea');
+            const cachedTextInputs = typeof getQuestionTextInputs === 'function'
+                ? getQuestionTextInputs(que)
+                : Array.from(que.querySelectorAll('input[type="text"].form-control, input.form-control, input[type="text"], input[type="number"], textarea'));
+            const textInput = cachedTextInputs[0] || null;
             if (textInput && (qData.isShortAnswer || (!qData.choices || qData.choices.length === 0)) && que.querySelectorAll('select').length === 0) {
                 if (allowAiAutoSelect && !String(textInput.value || '').trim()) {
-                    textInput.value = cachedAns.choiceText;
-                    textInput.dispatchEvent(new Event('input', { bubbles: true }));
-                    textInput.dispatchEvent(new Event('change', { bubbles: true }));
-                    textInput.dispatchEvent(new Event('blur', { bubbles: true }));
+                    if (typeof setInputValueWithEvents === 'function') {
+                        setInputValueWithEvents(textInput, cachedAns.choiceText);
+                    } else {
+                        textInput.value = cachedAns.choiceText;
+                        textInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        textInput.dispatchEvent(new Event('change', { bubbles: true }));
+                        textInput.dispatchEvent(new Event('blur', { bubbles: true }));
+                    }
                 }
                 applyAiTextHighlight(que, textInput, cachedAns.choiceText);
                 setLog(`[AI Cache] Reusing previously solved answer for Question #${qData ? qData.qNum : ''} (0 API requests)`, "var(--accent-purple)");
@@ -1573,12 +1800,19 @@
                 }
             }
             const matched = matchAiAnswerToChoice(cachedAns.choiceText, que, qData);
-            if (matched && matched.row && !isChoiceRowEliminated(matched.row)) {
-                applyAiChoiceHighlight(matched.row);
+            const cachedEntries = (matched && Array.isArray(matched.matches) && matched.matches.length > 0)
+                ? matched.matches.filter(m => m && m.row && !isChoiceRowEliminated(m.row))
+                : (matched && matched.row && !isChoiceRowEliminated(matched.row) ? [matched] : []);
+            if (cachedEntries.length > 0) {
+                cachedEntries.forEach(entry => applyAiChoiceHighlight(entry.row));
+                const combinedAnswer = cachedEntries
+                    .map(entry => String(entry.choiceText || '').replace(/^[a-zA-Z0-9][.)]\s*/, '').trim())
+                    .filter(Boolean)
+                    .join(', ');
                 if (typeof renderQuestionAnswerCopyCard === 'function') {
                     renderQuestionAnswerCopyCard(que, [{
                         label: '',
-                        answer: String(matched.choiceText || cachedAns.choiceText).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim(),
+                        answer: combinedAnswer || String(matched.choiceText || cachedAns.choiceText).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim(),
                         sourceLabel: 'AI Suggestion',
                         sourceColor: '#8b5cf6',
                         sourceBg: 'rgba(139, 92, 246, 0.09)',
@@ -1591,51 +1825,18 @@
                 setLog(`[AI Cache] Reusing previously solved answer for Question #${qData ? qData.qNum : ''} (0 API requests)`, "var(--accent-purple)");
                 showToast(`Reused cached AI choice for #${qData ? qData.qNum : ''}.`, 2000);
                 if (typeof onSuccess === 'function') {
-                    await onSuccess(matched);
+                    await onSuccess(cachedEntries.length > 1 ? { ...cachedEntries[0], matches: cachedEntries } : cachedEntries[0]);
                 }
                 return;
             }
         }
 
-        // Jev Decision Provider: If configured and enabled, evaluate with Jev System One first
-        if (typeof isJevConfigured === 'function' && typeof isJevEnabled === 'function' && isJevConfigured() && isJevEnabled()) {
-            try {
-                const courseInfo = detectCourseInfo();
-                const courseCode = courseInfo.subjectCode || '';
-                const jevResult = await evaluateQuestionWithJev({ que, qData, courseCode });
-                if (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration)) return;
-                if (jevResult && jevResult.row && jevResult.choiceText) {
-                    applyAiChoiceHighlight(jevResult.row);
-                    saveAiAnswerToCache(qData, jevResult);
-                    if (typeof renderQuestionAnswerCopyCard === 'function') {
-                        renderQuestionAnswerCopyCard(que, [{
-                            label: '',
-                            answer: String(jevResult.choiceText).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim(),
-                            sourceLabel: 'AI Suggestion (Jev)',
-                            sourceColor: '#8b5cf6',
-                            sourceBg: 'rgba(139, 92, 246, 0.09)',
-                            sourceUrl: null,
-                            isVerified: false,
-                            isStudyGuide: false,
-                            isAi: true
-                        }]);
-                    }
-                    const probPct = Math.round((jevResult.probability || jevResult.confidence || 0.5) * 100);
-                    setLog(`[Jev AI] Suggested <b>${escapeHtml(jevResult.choiceText)}</b> (${probPct}% probability) for #${qData ? qData.qNum : ''}.`, "var(--accent-purple)");
-                    showToast(`Jev suggested: "${jevResult.choiceText}" (${probPct}%)`, 3000);
-                    if (typeof onSuccess === 'function') {
-                        await onSuccess(jevResult);
-                    }
-                    return;
-                }
-            } catch (jevErr) {
-                logDebug(`Jev evaluation fallback: ${jevErr.message}`);
-            }
-        }
-
         // 0.1 Rate Limit Guard: If user is on Free Tier and 15 RPM cap is reached or cooling down from 429:
         const activeProvider = getActiveAiProvider();
-        const rateLimitStatus = activeProvider === 'gemini' ? getAiRateLimitStatus() : { isLimited: false, remainingSec: 0 };
+        const activeAiKey = typeof getAvailableAiKey === 'function' ? getAvailableAiKey(activeProvider) : getAvailableGeminiKey();
+        const rateLimitStatus = (activeProvider === 'gemini' && activeAiKey !== '')
+            ? getAiRateLimitStatus()
+            : { isLimited: false, remainingSec: 0 };
         if (rateLimitStatus.isLimited) {
             if (getAiAutoCopyOnFail()) {
                 copyQuestionWithOptionalImage(que, promptText).catch(() => {});
@@ -1645,7 +1846,7 @@
             showToast(`AI rate limit: available in ${rateLimitStatus.remainingSec}s`, 3500);
 
             showAiFallbackBar(que, qData, promptText, async () => {
-                await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true });
+                await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
             }, {
                 reason: rlMsg,
                 isRateLimit: true,
@@ -1700,7 +1901,7 @@
         formulation.insertBefore(thinkingEl, formulation.firstChild);
 
         let isAborted = false;
-        let timedOut = false;
+        let lastAttemptTimedOut = false;
         const abortCtrl = new AbortController();
         activeAiAbortController = abortCtrl;
         if (!isManual) {
@@ -1723,23 +1924,25 @@
 
         setLog(`[AI Assistant] Asking ${getActiveAiProviderLabel(activeProvider)} for Question #${qData ? qData.qNum : ''}...`, "var(--accent-purple)");
 
-        let timeoutId = setTimeout(() => {
-            timedOut = true;
-            abortCtrl.abort();
-        }, GEMINI_TIMEOUT_MS);
-
         let answerText = null;
         let attempt = 0;
         let lastError = null;
         const retryAttempts = getAiRetryCount();
         const maxAttempts = 1 + retryAttempts; // 1 initial request + configurable retries (default: 1 + 2 = 3)
         let sharedFallbackAttempted = false;
+        const isGapSelectOrEssay = Boolean(
+            qData && (
+                qData.isGapSelect ||
+                qData.isEssay ||
+                (que && que.querySelectorAll('select').length > 0 && (!qData.choices || qData.choices.length === 0))
+            )
+        );
         const maxOutputTokens = qData && qData.questionType === 'match'
-            ? Math.max(256, (qData.matchPairs || []).length * 32)
-            : 64;
+            ? Math.min(2048, Math.max(512, (qData.matchPairs || []).length * 48))
+            : (isGapSelectOrEssay ? 512 : 128);
 
         try {
-            while (attempt < maxAttempts && !answerText && !isAborted && !timedOut) {
+            while (attempt < maxAttempts && !answerText && !isAborted && !abortCtrl.signal.aborted) {
                 if (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration)) {
                     isAborted = true;
                     abortCtrl.abort();
@@ -1751,6 +1954,19 @@
                     break;
                 }
                 attempt++;
+                lastAttemptTimedOut = false;
+                const attemptAbortCtrl = new AbortController();
+                let attemptTimedOut = false;
+                const onOuterAbort = () => {
+                    attemptAbortCtrl.abort();
+                };
+                abortCtrl.signal.addEventListener('abort', onOuterAbort, { once: true });
+                const attemptTimeoutId = setTimeout(() => {
+                    attemptTimedOut = true;
+                    lastAttemptTimedOut = true;
+                    attemptAbortCtrl.abort();
+                }, GEMINI_TIMEOUT_MS);
+
                 try {
                     if (attempt > 1) {
                         const statusTextEl = thinkingEl.querySelector('.amaes-ai-status-text');
@@ -1761,7 +1977,8 @@
                     }
                     const apiKey = typeof getAvailableAiKey === 'function' ? getAvailableAiKey(activeProvider) : getAvailableGeminiKey();
                     if (!apiKey) {
-                        if (isSharedAiFallbackEnabled() && !isSharedAiPoolTemporarilyExhausted()) {
+                        if (typeof isSharedAiFallbackEnabled === 'function' && isSharedAiFallbackEnabled() &&
+                            !(typeof isSharedAiPoolTemporarilyExhausted === 'function' && isSharedAiPoolTemporarilyExhausted())) {
                             const sharedStatusTextEl = thinkingEl.querySelector('.amaes-ai-status-text');
                             if (sharedStatusTextEl) {
                                 sharedStatusTextEl.textContent = 'Using community shared AI pool...';
@@ -1771,28 +1988,43 @@
                                 const sharedResult = await callSharedAiFallback({
                                     prompt: promptText,
                                     maxOutputTokens,
-                                    signal: abortCtrl.signal
+                                    signal: attemptAbortCtrl.signal
                                 });
+                                clearTimeout(attemptTimeoutId);
                                 if (sharedResult && sharedResult.text) {
                                     answerText = sharedResult.text;
                                     setLog('[AI Assistant] Shared AI responded. The answer is still a suggestion—please review it.', "var(--accent-blue)");
                                     break;
                                 }
                             } catch (sharedError) {
-                                if (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration)) {
+                                clearTimeout(attemptTimeoutId);
+                                if (isAborted || abortCtrl.signal.aborted || (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration))) {
                                     isAborted = true;
                                     break;
                                 }
-                                markSharedAiPoolExhausted(60);
+                                if (attemptTimedOut) {
+                                    lastError = sharedError;
+                                    if (attempt < maxAttempts) {
+                                        await new Promise(r => setTimeout(r, 800));
+                                        continue;
+                                    }
+                                    break;
+                                }
+                                if (typeof markSharedAiPoolExhausted === 'function') markSharedAiPoolExhausted(60);
                                 logDebug(`Shared AI fallback failed: ${sharedError.message}`);
-                                showToast("Shared AI pool is unavailable. Please configure your AI key.", 4000);
-                                showGeminiSetupModal("The community shared AI pool is currently unavailable or exhausted. Add your AI API key to continue solving questions instantly.");
+                                if (isManual) {
+                                    showToast("Shared AI pool is unavailable. Please configure your AI key.", 4000);
+                                    showGeminiSetupModal("The community shared AI pool is currently unavailable or exhausted. Add your AI API key to continue solving questions instantly.");
+                                }
                                 lastError = sharedError;
                                 break;
                             }
                         } else {
-                            showToast("AI is not configured. Please set your AI API key.", 3500);
-                            showGeminiSetupModal("AI is not configured. Set up your AI API key below to get started.");
+                            clearTimeout(attemptTimeoutId);
+                            if (isManual) {
+                                showToast("AI is not configured. Please set your AI API key.", 3500);
+                                showGeminiSetupModal("AI is not configured. Set up your AI API key below to get started.");
+                            }
                             lastError = new Error('AI is not configured');
                             break;
                         }
@@ -1802,23 +2034,25 @@
                             apiKey: apiKey,
                             prompt: promptText,
                             maxOutputTokens,
-                            signal: abortCtrl.signal
+                            signal: attemptAbortCtrl.signal
                         });
+                        clearTimeout(attemptTimeoutId);
                         if (res && res.text) {
                             answerText = res.text;
                             break;
                         }
                     }
                 } catch (err) {
-                    if (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration)) {
+                    clearTimeout(attemptTimeoutId);
+                    if (isAborted || abortCtrl.signal.aborted || (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration))) {
                         isAborted = true;
                         break;
                     }
                     lastError = err;
-                    if (isAborted || timedOut) break;
                     logDebug(`AI attempt ${attempt} error: ${err.message}`);
                     const errLower = (err.message || '').toLowerCase();
-                    if (errLower.includes('api key not valid') ||
+                    if (!attemptTimedOut && (
+                        errLower.includes('api key not valid') ||
                         errLower.includes('unauthenticated') ||
                         errLower.includes('api_key_service_blocked') ||
                         errLower.includes('access_token_type_unsupported') ||
@@ -1827,8 +2061,10 @@
                         errLower.includes('quota') ||
                         errLower.includes('429') ||
                         errLower.includes('rate limit') ||
-                        errLower.includes('resource_exhausted')) {
-                        if (!sharedFallbackAttempted && isSharedAiFallbackEnabled() && !isSharedAiPoolTemporarilyExhausted()) {
+                        errLower.includes('resource_exhausted'))) {
+                        if (!sharedFallbackAttempted &&
+                            typeof isSharedAiFallbackEnabled === 'function' && isSharedAiFallbackEnabled() &&
+                            !(typeof isSharedAiPoolTemporarilyExhausted === 'function' && isSharedAiPoolTemporarilyExhausted())) {
                             sharedFallbackAttempted = true;
                             const sharedStatusTextEl = thinkingEl.querySelector('.amaes-ai-status-text');
                             if (sharedStatusTextEl) {
@@ -1847,11 +2083,11 @@
                                     break;
                                 }
                             } catch (sharedError) {
-                                if (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration)) {
+                                if (isAborted || abortCtrl.signal.aborted || (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration))) {
                                     isAborted = true;
                                     break;
                                 }
-                                markSharedAiPoolExhausted(60);
+                                if (typeof markSharedAiPoolExhausted === 'function') markSharedAiPoolExhausted(60);
                                 logDebug(`Shared AI fallback unavailable: ${sharedError.message}`);
                                 if (sharedStatusTextEl) {
                                     sharedStatusTextEl.textContent = 'Shared AI help is currently full. Returning to your personal-key options...';
@@ -1864,22 +2100,27 @@
                     if (attempt < maxAttempts) {
                         await new Promise(r => setTimeout(r, 800));
                     }
+                } finally {
+                    clearTimeout(attemptTimeoutId);
+                    abortCtrl.signal.removeEventListener('abort', onOuterAbort);
                 }
             }
         } finally {
-            clearTimeout(timeoutId);
             thinkingEl.remove();
+            if (activeAiAbortController === abortCtrl) activeAiAbortController = null;
             if (!isManual) {
                 activeAutoAiAbortControllers.delete(abortCtrl);
                 updateStopAiControls();
             }
         }
 
-        if (isAborted || (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration))) return;
+        if (isAborted || abortCtrl.signal.aborted || (!isManual && (autoAiStopped || jobGeneration !== autoAiGeneration))) return;
 
         if (answerText) {
             // Check for Short-Answer / Fill-in-the-Blank text inputs
-            const textInputs = Array.from(que.querySelectorAll('input[type="text"].form-control, input.form-control, input[type="text"], input[type="number"], textarea'));
+            const textInputs = typeof getQuestionTextInputs === 'function'
+                ? getQuestionTextInputs(que)
+                : Array.from(que.querySelectorAll('input[type="text"].form-control, input.form-control, input[type="text"], input[type="number"], textarea'));
             if (textInputs.length > 0 && (qData.isShortAnswer || (!qData.choices || qData.choices.length === 0)) && que.querySelectorAll('select').length === 0) {
                 let cleaned = answerText
                     .replace(/^Answer:\s*/i, '')
@@ -1930,10 +2171,14 @@
                             const val = multiAnswers[tIdx] || '';
                             if (val) {
                                 if (allowAiAutoSelect && !String(ti.value || '').trim()) {
-                                    ti.value = val;
-                                    ti.dispatchEvent(new Event('input', { bubbles: true }));
-                                    ti.dispatchEvent(new Event('change', { bubbles: true }));
-                                    ti.dispatchEvent(new Event('blur', { bubbles: true }));
+                                    if (typeof setInputValueWithEvents === 'function') {
+                                        setInputValueWithEvents(ti, val);
+                                    } else {
+                                        ti.value = val;
+                                        ti.dispatchEvent(new Event('input', { bubbles: true }));
+                                        ti.dispatchEvent(new Event('change', { bubbles: true }));
+                                        ti.dispatchEvent(new Event('blur', { bubbles: true }));
+                                    }
                                 }
                                 applyAiTextHighlight(que, ti, val, { skipCleanup: true, skipCard: true });
                                 const subLbl = (typeof extractControlSubPrompt === 'function' ? extractControlSubPrompt(ti, que) : '') || `Blank ${tIdx + 1}`;
@@ -1956,10 +2201,14 @@
                     } else {
                         const textInput = textInputs[0];
                         if (allowAiAutoSelect && !String(textInput.value || '').trim()) {
-                            textInput.value = cleaned;
-                            textInput.dispatchEvent(new Event('input', { bubbles: true }));
-                            textInput.dispatchEvent(new Event('change', { bubbles: true }));
-                            textInput.dispatchEvent(new Event('blur', { bubbles: true }));
+                            if (typeof setInputValueWithEvents === 'function') {
+                                setInputValueWithEvents(textInput, cleaned);
+                            } else {
+                                textInput.value = cleaned;
+                                textInput.dispatchEvent(new Event('input', { bubbles: true }));
+                                textInput.dispatchEvent(new Event('change', { bubbles: true }));
+                                textInput.dispatchEvent(new Event('blur', { bubbles: true }));
+                            }
                         }
                         applyAiTextHighlight(que, textInput, cleaned);
                     }
@@ -2077,7 +2326,7 @@
                 setLog(`[AI Matching] Bulk AI parsing could not resolve all rows.`, "var(--accent-purple)");
                 const mismatchReason = "AI could not resolve all matching rows. Retry AI or select matching options manually.";
                 showAiFallbackBar(que, qData, promptText, async () => {
-                    await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true });
+                    await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
                 }, { reason: mismatchReason, isAuthError: false });
                 showToast(mismatchReason, 4500);
                 if (typeof onFallback === 'function') onFallback();
@@ -2168,11 +2417,18 @@
 
             const matched = matchAiAnswerToChoice(answerText, que, qData);
             if (matched && matched.row) {
-                // Hard Safety Guard: Check if the AI returned a confirmed WRONG choice!
-                if (isChoiceRowEliminated(matched.row)) {
+                const matchedEntries = (Array.isArray(matched.matches) && matched.matches.length > 0)
+                    ? matched.matches.filter(m => m && m.row)
+                    : [matched];
+                const validEntries = matchedEntries.filter(m => !isChoiceRowEliminated(m.row));
+
+                // Hard Safety Guard: Check if all matched choices are confirmed WRONG!
+                if (validEntries.length === 0) {
                     logDebug(`Gemini suggested eliminated choice "${matched.choiceText}". Guard rejecting.`);
                     // Deduction: Check if only 1 uneliminated choice remains!
-                    const choiceRows = Array.from(que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr, .answer label'));
+                    const choiceRows = typeof getChoiceRows === 'function'
+                        ? getChoiceRows(que)
+                        : Array.from(que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr'));
                     const validRows = choiceRows.filter(r => !isChoiceRowEliminated(r));
                     if (validRows.length === 1) {
                         const deducedRow = validRows[0];
@@ -2212,7 +2468,7 @@
                             copyQuestionWithOptionalImage(que, promptText).catch(() => {});
                         }
                         showAiFallbackBar(que, qData, promptText, async () => {
-                            await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true });
+                            await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
                         }, { reason: wrongReason, isAuthError: false });
                         showToast(wrongReason, 4500);
                         setLog(`[AI Wrong Answer Blocked] Question #${qData ? qData.qNum : ''}: ${wrongReason}`, "var(--accent-pink)");
@@ -2221,13 +2477,21 @@
                     }
                 }
 
-                // Valid answer that is NOT eliminated
-                saveAiAnswerToCache(qData, matched);
-                applyAiChoiceHighlight(matched.row);
+                // Valid answer(s) that are NOT eliminated
+                const primaryValid = validEntries[0];
+                const cacheChoiceText = validEntries.length > 1
+                    ? validEntries.map(e => e.choiceText).filter(Boolean).join('\n')
+                    : primaryValid.choiceText;
+                saveAiAnswerToCache(qData, { choiceIndex: primaryValid.choiceIndex, choiceText: cacheChoiceText });
+                validEntries.forEach(entry => applyAiChoiceHighlight(entry.row));
+                const combinedCleanAnswer = validEntries
+                    .map(entry => String(entry.choiceText || '').replace(/^[a-zA-Z0-9][.)]\s*/, '').trim())
+                    .filter(Boolean)
+                    .join(', ');
                 if (typeof renderQuestionAnswerCopyCard === 'function') {
                     renderQuestionAnswerCopyCard(que, [{
                         label: '',
-                        answer: String(matched.choiceText || '').replace(/^[a-zA-Z0-9][.)]\s*/, '').trim(),
+                        answer: combinedCleanAnswer,
                         sourceLabel: 'AI Suggestion',
                         sourceColor: '#8b5cf6',
                         sourceBg: 'rgba(139, 92, 246, 0.09)',
@@ -2242,7 +2506,7 @@
                 try {
                     const courseInfo = detectCourseInfo();
                     const sCode = courseInfo.subjectCode || 'GENERAL';
-                    const rawAns = (matched.choiceText || '').replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
+                    const rawAns = combinedCleanAnswer;
                     if (rawAns && qData && qData.qText) {
                         const aiEntry = {
                             qRaw: qData.qText,
@@ -2265,7 +2529,7 @@
                 } catch (_) {}
 
                 if (typeof onSuccess === 'function') {
-                    await onSuccess(matched);
+                    await onSuccess(validEntries.length > 1 ? { ...primaryValid, matches: validEntries } : primaryValid);
                 }
                 return;
             } else {
@@ -2276,7 +2540,7 @@
                     copyQuestionWithOptionalImage(que, promptText).catch(() => {});
                 }
                 showAiFallbackBar(que, qData, promptText, async () => {
-                    await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true });
+                    await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
                 }, { reason: mismatchReason, isAuthError: false });
                 showToast(mismatchReason, 4500);
                 setLog(`[AI Choice Mismatch] Question #${qData ? qData.qNum : ''}: ${mismatchReason}`, "var(--accent-amber)");
@@ -2291,7 +2555,7 @@
         let isRateLimit = false;
         let waitSeconds = 0;
 
-        if (timedOut) {
+        if (lastAttemptTimedOut) {
             failureReason = 'AI took too long to respond (timed out after 8s).';
         } else if (lastError) {
             const errMsg = lastError.message || '';
@@ -2305,7 +2569,7 @@
                 isAuthError = true;
             } else if (errLower.includes('quota') || errLower.includes('429') || errLower.includes('rate limit') || errLower.includes('resource_exhausted')) {
                 isRateLimit = true;
-                const status = getAiRateLimitStatus();
+                const status = (activeProvider === 'gemini' && activeAiKey !== '') ? getAiRateLimitStatus() : { isLimited: false, remainingSec: 20 };
                 waitSeconds = status.isLimited ? status.remainingSec : 20;
                 failureReason = `AI Studio rate limit / quota exceeded. (Available in ${waitSeconds}s)`;
             } else if (errLower.includes('not found') || errLower.includes('no available gemini model') || errLower.includes('404')) {
@@ -2324,7 +2588,7 @@
 
         // Failure or timeout: inject fallback bar with clear reason and direct configure button if auth error
         showAiFallbackBar(que, qData, promptText, async () => {
-            await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true });
+            await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
         }, {
             reason: failureReason,
             isAuthError: isAuthError,
@@ -2400,12 +2664,12 @@
         const activeProvider = getActiveAiProvider();
         const keys = typeof getAiKeysForProvider === 'function' ? getAiKeysForProvider(activeProvider) : getGeminiApiKeys();
         if (keys.length === 0) {
-            if (!isSharedAiFallbackEnabled()) {
+            if (!(typeof isSharedAiFallbackEnabled === 'function' && isSharedAiFallbackEnabled())) {
                 showToast("AI is not configured. Please set your AI API key.", 3500);
                 showGeminiSetupModal("AI is not configured. Set up your AI API key below to get started.");
                 return;
             }
-            if (isSharedAiPoolTemporarilyExhausted()) {
+            if (typeof isSharedAiPoolTemporarilyExhausted === 'function' && isSharedAiPoolTemporarilyExhausted()) {
                 showToast("Shared AI pool is temporarily busy. Add your own key for instant answers.", 3500);
                 showGeminiSetupModal("The community shared AI pool is currently busy or rate-limited. Please configure your own API key below to solve questions without waiting.");
                 return;
@@ -2444,6 +2708,7 @@
             promptText,
             isManual: true,
             allowAnswered: true,
+            bypassCache: true,
             onSuccess: async (matched) => {
                 if (matched && matched.choiceText) {
                     recordAttemptAnswerEvidence(que, matched.choiceText, 'ai_inference');
@@ -2461,19 +2726,22 @@
                     ? getRemoteRule('autoAnswerDropdownAndDrag', false) === true
                     : false;
 
-                if (allowAiAutoSelect && matched && matched.input) {
-                    if (matched.input.type === 'radio' || matched.input.type === 'checkbox') {
-                        if (typeof safelySelectInput === 'function') {
-                            safelySelectInput(matched.input);
-                        } else {
-                            if (!matched.input.checked) {
-                                matched.input.click();
-                                if (!matched.input.checked) matched.input.checked = true;
-                                matched.input.dispatchEvent(new Event('input', { bubbles: true }));
-                                matched.input.dispatchEvent(new Event('change', { bubbles: true }));
+                const matchedEntries = (matched && Array.isArray(matched.matches) && matched.matches.length > 0)
+                    ? matched.matches
+                    : (matched && matched.input ? [matched] : []);
+                if (allowAiAutoSelect && matchedEntries.length > 0 && matchedEntries.some(e => e && e.input)) {
+                    matchedEntries.forEach(entry => {
+                        if (!entry || !entry.input) return;
+                        if (entry.input.type === 'radio' || entry.input.type === 'checkbox') {
+                            if (typeof safelySelectInput === 'function') {
+                                safelySelectInput(entry.input);
+                            } else if (!entry.input.checked) {
+                                entry.input.checked = true;
+                                entry.input.dispatchEvent(new Event('input', { bubbles: true }));
+                                entry.input.dispatchEvent(new Event('change', { bubbles: true }));
                             }
                         }
-                    }
+                    });
                 } else if (allowAiAutoSelect && allowDropdownAutoPick && matched && Array.isArray(matched.matchingRows)) {
                     matched.matchingRows.forEach(item => {
                         if (item.select && item.option) {
@@ -2632,11 +2900,11 @@
                         <div id="amaes-ai-provider-extra" style="display: ${initialProvider === 'gemini' ? 'none' : 'flex'}; flex-direction: column; gap: 6px;">
                             <div id="amaes-ai-baseurl-row" style="display: ${initialProvider === 'openai_compatible' ? 'flex' : 'none'}; align-items: center; gap: 6px;">
                                 <span style="font-size: 10px; color: var(--text-muted, #94a3b8); min-width: 90px;">Base URL:</span>
-                                <input id="amaes-ai-base-url" type="url" placeholder="https://api.example.com/v1" value="${escapeHtml(typeof getAiBaseUrl === 'function' ? getAiBaseUrl() : '')}" style="flex:1; background:var(--surface,#1e293b); color:var(--text-primary,#f8fafc); border:1px solid var(--border,#334155); padding:5px 8px; border-radius:5px; font-size:11px; outline:none; font-family:monospace;" />
+                                <input id="amaes-ai-base-url" type="url" placeholder="https://api.example.com/v1" value="${escapeHtml(initialProvider === 'openai_compatible' && typeof getAiBaseUrl === 'function' ? getAiBaseUrl() : '')}" style="flex:1; background:var(--surface,#1e293b); color:var(--text-primary,#f8fafc); border:1px solid var(--border,#334155); padding:5px 8px; border-radius:5px; font-size:11px; outline:none; font-family:monospace;" />
                             </div>
                             <div style="display: flex; align-items: center; gap: 6px;">
                                 <span style="font-size: 10px; color: var(--text-muted, #94a3b8); min-width: 90px;">Model Hint:</span>
-                                <input id="amaes-ai-model-hint" type="text" placeholder="Optional model ID (e.g. gpt-4o-mini)" value="${escapeHtml(typeof getAiModelHint === 'function' ? getAiModelHint() : '')}" style="flex:1; background:var(--surface,#1e293b); color:var(--text-primary,#f8fafc); border:1px solid var(--border,#334155); padding:5px 8px; border-radius:5px; font-size:11px; outline:none; font-family:monospace;" />
+                                <input id="amaes-ai-model-hint" type="text" placeholder="Optional model ID (e.g. gpt-4o-mini)" value="${escapeHtml(typeof getAiModelHint === 'function' ? getAiModelHint(initialProvider) : '')}" style="flex:1; background:var(--surface,#1e293b); color:var(--text-primary,#f8fafc); border:1px solid var(--border,#334155); padding:5px 8px; border-radius:5px; font-size:11px; outline:none; font-family:monospace;" />
                             </div>
                         </div>
 
@@ -2696,40 +2964,10 @@
                             </div>
                         </div>
                         <label style="display: flex; gap: 7px; align-items: center; cursor: pointer;">
-                            <input id="amaes-shared-ai-fallback" type="checkbox" ${isSharedAiFallbackEnabled() ? 'checked' : ''} style="accent-color: #10b981;" />
+                            <input id="amaes-shared-ai-fallback" type="checkbox" ${typeof isSharedAiFallbackEnabled === 'function' && isSharedAiFallbackEnabled() ? 'checked' : ''} style="accent-color: #10b981;" />
                             <span style="font-size: 10.5px; color: var(--text-primary, #f8fafc);">Use shared community AI if personal key is busy</span>
                         </label>
                     </div>
-
-                    <!-- Collapsible Advanced Settings (TypeSafe Jev Classifier) -->
-                    <details style="padding: 0; margin: 0;">
-                        <summary style="font-size: 11px; font-weight: 600; color: var(--text-muted, #94a3b8); cursor: pointer; display: flex; align-items: center; gap: 6px; user-select: none;">
-                            <span>Advanced Settings (TypeSafe Jev Classifier)</span>
-                        </summary>
-                        <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding-left: 4px;">
-                            <div style="display: flex; flex-direction: column; gap: 8px; background: var(--bg, #0f172a); padding: 12px; border-radius: 8px; border: 1px solid var(--border-subtle, #334155);">
-                                <div style="display: flex; align-items: center; justify-content: space-between;">
-                                    <div style="display: flex; align-items: center; gap: 6px;">
-                                        <span style="font-weight: 700; color: #60a5fa; font-size: 11.5px;">TypeSafe Jev</span>
-                                        <span style="font-size: 9px; background: rgba(59, 130, 246, 0.25); color: #bfdbfe; padding: 1px 5px; border-radius: 4px; font-weight: 600;">Fast Classifier</span>
-                                    </div>
-                                    <a href="https://console.typesafe.ai" target="_blank" rel="noopener noreferrer" style="color: #93c5fd; font-size: 10.5px; text-decoration: none; font-weight: 600;">Get Key</a>
-                                </div>
-
-                                <label style="display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-primary, #f8fafc); cursor: pointer;">
-                                    <input id="amaes-jev-enable-checkbox" type="checkbox" ${typeof isJevEnabled === 'function' && isJevEnabled() ? 'checked' : ''} style="cursor: pointer; accent-color: #3b82f6;" />
-                                    <span>Enable for Multiple Choice & True/False questions</span>
-                                </label>
-
-                                <div style="display: flex; gap: 5px; align-items: center;">
-                                    <input id="amaes-jev-input-key" type="password" placeholder="TypeSafe API key (or leave empty if using relay)..." value="${escapeHtml(typeof getJevApiKey === 'function' ? getJevApiKey() : '')}" style="flex:1; background:var(--surface,#1e293b); color:var(--text-primary,#f8fafc); border:1px solid var(--border,#334155); padding:5px 8px; border-radius:5px; font-size:11px; outline:none; font-family:monospace;" />
-                                    <button id="amaes-jev-btn-paste" type="button" style="background:var(--surface,#1e293b); border:1px solid var(--border,#334155); color:#60a5fa; border-radius:5px; padding:4px 8px; font-size:10px; cursor:pointer;">Paste</button>
-                                    <button id="amaes-jev-btn-test" type="button" style="background:rgba(59,130,246,0.2); border:1px solid rgba(59,130,246,0.4); color:#93c5fd; border-radius:5px; padding:4px 9px; font-size:10px; font-weight:600; cursor:pointer;">Test Jev</button>
-                                </div>
-                                <div id="amaes-jev-status-feedback" style="display: none; padding: 5px 8px; border-radius: 4px; font-size: 10.5px; font-weight: 600;"></div>
-                            </div>
-                        </div>
-                    </details>
 
                     <!-- Status Feedback -->
                     <div id="amaes-gemini-status-feedback" style="display: none; padding: 8px 10px; border-radius: 6px; font-size: 11px; font-weight: 600;"></div>
@@ -2876,13 +3114,20 @@
                         testBtn.textContent = 'Testing...';
                         try {
                             const prov = getModalProvider();
+                            let probeModelHint = (prov !== 'gemini' && modelHintInput) ? modelHintInput.value.trim() : '';
+                            if (probeModelHint && typeof normalizeModelHintForProvider === 'function') {
+                                probeModelHint = normalizeModelHintForProvider(prov, probeModelHint);
+                            }
+                            if (probeModelHint && typeof isModelHintCompatibleWithProvider === 'function' && !isModelHintCompatibleWithProvider(prov, probeModelHint)) {
+                                probeModelHint = '';
+                            }
                             const res = await callActiveAiProvider({
                                 provider: prov,
                                 apiKey: inpVal,
-                                modelHint: modelHintInput ? modelHintInput.value.trim() : '',
-                                baseUrl: baseUrlInput ? baseUrlInput.value.trim() : '',
+                                modelHint: probeModelHint,
+                                baseUrl: (prov === 'openai_compatible' && baseUrlInput) ? baseUrlInput.value.trim() : '',
                                 prompt: 'Reply with OK',
-                                maxOutputTokens: 8
+                                maxOutputTokens: 16
                             });
                             if (res && res.success) {
                                 testedValidKeys.add(inpVal);
@@ -2939,6 +3184,12 @@
             providerSelect.onchange = () => {
                 const nextProv = getModalProvider();
                 syncProviderHeaderUI(nextProv);
+                if (modelHintInput) {
+                    modelHintInput.value = typeof getAiModelHint === 'function' ? getAiModelHint(nextProv) : '';
+                }
+                if (baseUrlInput) {
+                    baseUrlInput.value = nextProv === 'openai_compatible' && typeof getAiBaseUrl === 'function' ? getAiBaseUrl() : '';
+                }
                 const nextKeys = typeof getAiKeysForProvider === 'function' ? getAiKeysForProvider(nextProv) : [];
                 testedValidKeys.clear();
                 nextKeys.forEach(k => testedValidKeys.add(k));
@@ -2957,61 +3208,12 @@
             };
         }
 
-        // Jev Decision Engine elements
-        const jevInput = modal.querySelector('#amaes-jev-input-key');
-        const jevPasteBtn = modal.querySelector('#amaes-jev-btn-paste');
-        const jevTestBtn = modal.querySelector('#amaes-jev-btn-test');
-        const jevCheckbox = modal.querySelector('#amaes-jev-enable-checkbox');
-        const jevFeedback = modal.querySelector('#amaes-jev-status-feedback');
-
-        if (jevPasteBtn && jevInput) {
-            jevPasteBtn.onclick = async () => {
-                try {
-                    if (navigator.clipboard && navigator.clipboard.readText) {
-                        const t = await navigator.clipboard.readText();
-                        if (t) jevInput.value = t.trim();
-                    } else { jevInput.focus(); jevInput.select(); }
-                } catch (_) { jevInput.focus(); }
-            };
-        }
-
-        if (jevTestBtn && jevInput && jevFeedback) {
-            jevTestBtn.onclick = async () => {
-                const testKey = jevInput.value.trim();
-                jevTestBtn.disabled = true;
-                jevTestBtn.textContent = 'Testing...';
-                jevFeedback.style.display = 'block';
-                jevFeedback.style.background = 'rgba(59, 130, 246, 0.15)';
-                jevFeedback.style.color = '#60a5fa';
-                jevFeedback.style.border = '1px solid rgba(59, 130, 246, 0.3)';
-                jevFeedback.textContent = 'Testing TypeSafe Jev System One endpoint...';
-
-                try {
-                    const testRes = await testJevConnection(testKey || null);
-                    jevFeedback.style.background = 'rgba(16, 185, 129, 0.15)';
-                    jevFeedback.style.color = '#34d399';
-                    jevFeedback.style.border = '1px solid rgba(16, 185, 129, 0.3)';
-                    jevFeedback.textContent = `Jev Connected! Decision: "${testRes.decision}" (${Math.round((testRes.confidence || 0.9) * 100)}% conf in ${testRes.durationMs}ms)`;
-                } catch (e) {
-                    jevFeedback.style.background = 'rgba(239, 68, 68, 0.15)';
-                    jevFeedback.style.color = '#f87171';
-                    jevFeedback.style.border = '1px solid rgba(239, 68, 68, 0.3)';
-                    jevFeedback.textContent = `Jev Error: ${e.message.slice(0, 100)}`;
-                } finally {
-                    jevTestBtn.disabled = false;
-                    jevTestBtn.textContent = 'Test Jev';
-                }
-            };
-        }
-
         if (removeBtn) {
             removeBtn.onclick = async () => {
                 const selectedProv = getModalProvider();
                 await deleteContributorKey().catch(() => {});
                 if (typeof setAiKeysForProvider === 'function') setAiKeysForProvider(selectedProv, []);
                 else setGeminiApiKeys([]);
-                if (typeof setJevApiKey === 'function') setJevApiKey('');
-                if (typeof setJevEnabled === 'function') setJevEnabled(false);
                 showToast('AI API keys removed.');
                 closeModal();
             };
@@ -3020,38 +3222,28 @@
         if (testSaveBtn && feedback) {
             testSaveBtn.onclick = async () => {
                 const selectedProvider = getModalProvider();
-                const modelHintVal = modelHintInput ? modelHintInput.value.trim() : '';
-                const baseUrlVal = baseUrlInput ? baseUrlInput.value.trim() : '';
+                const rawModelHintVal = modelHintInput ? modelHintInput.value.trim() : '';
+                let modelHintVal = selectedProvider === 'gemini' ? '' : rawModelHintVal;
+                if (modelHintVal) {
+                    if (typeof normalizeModelHintForProvider === 'function') {
+                        modelHintVal = normalizeModelHintForProvider(selectedProvider, modelHintVal);
+                    }
+                    if (typeof isModelHintCompatibleWithProvider === 'function' && !isModelHintCompatibleWithProvider(selectedProvider, modelHintVal)) {
+                        modelHintVal = '';
+                    }
+                }
+                const baseUrlVal = (selectedProvider === 'openai_compatible' && baseUrlInput) ? baseUrlInput.value.trim() : '';
                 const allKeyVals = Array.from(keyRowsContainer.querySelectorAll('.amaes-key-row input'))
                     .map(inp => inp.value.trim())
                     .filter(Boolean);
                 const rawKey = allKeyVals[0] || '';
-                const jevKeyVal = jevInput ? jevInput.value.trim() : '';
-
-                if (jevInput && typeof setJevApiKey === 'function') {
-                    setJevApiKey(jevKeyVal);
-                }
-                if (jevCheckbox && typeof setJevEnabled === 'function') {
-                    setJevEnabled(jevCheckbox.checked);
-                }
 
                 if (!rawKey) {
-                    if (jevKeyVal || (jevCheckbox && jevCheckbox.checked)) {
-                        feedback.style.display = 'block';
-                        feedback.style.background = 'rgba(16, 185, 129, 0.15)';
-                        feedback.style.color = '#34d399';
-                        feedback.style.border = '1px solid rgba(16, 185, 129, 0.3)';
-                        feedback.innerText = 'TypeSafe Jev settings saved successfully!';
-                        showToast('TypeSafe Jev settings saved.');
-                        updateAiAssistantUI();
-                        setTimeout(closeModal, 1000);
-                        return;
-                    }
                     feedback.style.display = 'block';
                     feedback.style.background = 'rgba(239, 68, 68, 0.15)';
                     feedback.style.color = '#f87171';
                     feedback.style.border = '1px solid rgba(239, 68, 68, 0.3)';
-                    feedback.innerText = 'Please paste or type your AI API key or TypeSafe Jev key.';
+                    feedback.innerText = 'Please paste or type your AI API key.';
                     return;
                 }
 
@@ -3085,7 +3277,7 @@
                             res = await callOpenAiApi({
                                 apiKey: rawKey,
                                 prompt: 'Reply with OK',
-                                maxOutputTokens: 8,
+                                maxOutputTokens: 16,
                                 modelHint: modelHintVal,
                                 baseUrl: baseUrlVal,
                                 provider: 'openai_compatible'
@@ -3102,7 +3294,7 @@
                             try {
                                 res = await callRelayPrivateProxy({
                                     prompt: 'Reply with OK',
-                                    maxOutputTokens: 8,
+                                    maxOutputTokens: 16,
                                     provider: 'openai_compatible'
                                 });
                             } catch (proxyErr) {
@@ -3124,15 +3316,15 @@
                             modelHint: modelHintVal,
                             baseUrl: baseUrlVal,
                             prompt: 'Ping',
-                            maxOutputTokens: 8
+                            maxOutputTokens: 16
                         });
                     }
 
                     if (res && res.success) {
                         allKeyVals.forEach(k => testedValidKeys.add(k));
                         if (typeof setAiProvider === 'function') setAiProvider(selectedProvider);
-                        if (typeof setAiModelHint === 'function') setAiModelHint(modelHintVal);
-                        if (typeof setAiBaseUrl === 'function') setAiBaseUrl(baseUrlVal);
+                        if (typeof setAiModelHint === 'function') setAiModelHint(modelHintVal, selectedProvider);
+                        if (selectedProvider === 'openai_compatible' && typeof setAiBaseUrl === 'function') setAiBaseUrl(baseUrlVal);
                         if (typeof setAiKeysForProvider === 'function') setAiKeysForProvider(selectedProvider, allKeyVals);
                         else setGeminiApiKeys(allKeyVals);
 
@@ -3204,6 +3396,8 @@
                         feedback.innerText = `Validation Failed: Key was rejected by Google. In Google AI Studio, ensure you click "Create API key in new project" so the Generative Language API is automatically enabled.`;
                     } else if (msgLower.includes('quota') || msgLower.includes('429') || msgLower.includes('rate limit') || msgLower.includes('resource_exhausted')) {
                         if (typeof setAiProvider === 'function') setAiProvider(selectedProvider);
+                        if (typeof setAiModelHint === 'function') setAiModelHint(modelHintVal, selectedProvider);
+                        if (selectedProvider === 'openai_compatible' && typeof setAiBaseUrl === 'function') setAiBaseUrl(baseUrlVal);
                         if (typeof setAiKeysForProvider === 'function') setAiKeysForProvider(selectedProvider, allKeyVals);
                         else setGeminiApiKeys(allKeyVals);
                         logDebug(`AI validation quota response: ${msg}`);

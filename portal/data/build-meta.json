@@ -1,8 +1,8 @@
 {
-  "portalBuildId": "03e6faa5f737",
-  "builtAt": "2026-12-17T01:31:35Z",
+  "portalBuildId": "e1bd1534625e",
+  "builtAt": "2026-12-17T13:14:37Z",
   "manifestGeneratedAt": "2026-12-17T01:02:59Z",
-  "latestVersion": "0.1.10",
+  "latestVersion": "0.1.11",
   "totals": {
     "courses": 54,
     "verifiedAnswers": 11430,

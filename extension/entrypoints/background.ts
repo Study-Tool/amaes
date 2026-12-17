@@ -5,12 +5,18 @@ const CONFIG_ALARM_NAME = 'amaes-refresh-config';
 
 interface GmXhrMessage {
   type: 'GM_XHR';
+  requestId?: string;
   url: string;
   method?: string;
   headers?: Record<string, string>;
   data?: string | null;
   timeout?: number;
   responseType?: 'text' | 'json' | 'blob';
+}
+
+interface GmXhrAbortMessage {
+  type: 'GM_XHR_ABORT';
+  requestId?: string;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -35,6 +41,7 @@ const NOTIFY_DEDUPE_WINDOW_MS = 5000;
 const notificationTabMap = new Map<string, { tabId?: number; windowId?: number }>();
 const recentNotificationKeys = new Map<string, { id: string; timestamp: number }>();
 const clearingNotificationIds = new Set<string>();
+const activeGmXhrControllers = new Map<string, AbortController>();
 
 function pruneRecentNotificationKeys(now: number) {
   for (const [key, entry] of recentNotificationKeys.entries()) {
@@ -138,11 +145,28 @@ export default defineBackground(() => {
         }));
     }
 
+    if (msg.type === 'GM_XHR_ABORT') {
+      const req = message as GmXhrAbortMessage;
+      const requestId = typeof req.requestId === 'string' ? req.requestId : '';
+      if (requestId) {
+        const controller = activeGmXhrControllers.get(requestId);
+        if (controller) {
+          activeGmXhrControllers.delete(requestId);
+          controller.abort();
+        }
+      }
+      return Promise.resolve({ ok: true });
+    }
+
     if (msg.type === 'GM_XHR') {
       const req = message as GmXhrMessage;
+      const requestId = typeof req.requestId === 'string' && req.requestId ? req.requestId : '';
       const method = (req.method || 'GET').toUpperCase();
       const timeoutMs = Number(req.timeout) > 0 ? Number(req.timeout) : 15000;
       const controller = new AbortController();
+      if (requestId) {
+        activeGmXhrControllers.set(requestId, controller);
+      }
       let timedOut = false;
       const timer = setTimeout(() => {
         timedOut = true;
@@ -165,7 +189,6 @@ export default defineBackground(() => {
         signal: controller.signal,
       })
         .then(async (res) => {
-          clearTimeout(timer);
           const headerLines: string[] = [];
           res.headers.forEach((value, key) => {
             headerLines.push(`${key}: ${value}`);
@@ -195,18 +218,22 @@ export default defineBackground(() => {
             finalUrl: res.url || req.url,
           };
         })
-        .catch((err) => {
+        .catch((err) => ({
+          ok: false,
+          timedOut,
+          aborted: !timedOut && controller.signal.aborted,
+          status: 0,
+          statusText: String(err?.message || err),
+          responseText: '',
+          responseHeaders: '',
+          finalUrl: req.url,
+          error: String(err?.message || err),
+        }))
+        .finally(() => {
           clearTimeout(timer);
-          return {
-            ok: false,
-            timedOut,
-            status: 0,
-            statusText: String(err?.message || err),
-            responseText: '',
-            responseHeaders: '',
-            finalUrl: req.url,
-            error: String(err?.message || err),
-          };
+          if (requestId) {
+            activeGmXhrControllers.delete(requestId);
+          }
         });
     }
 

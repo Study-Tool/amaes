@@ -115,7 +115,7 @@ function createTelemetryHarness(options: {
   };
 
   const context = vm.createContext({
-    SCRIPT_VERSION: 'v0.1.10',
+    SCRIPT_VERSION: 'v0.1.11',
     COMMUNITY_RELAY_URL: 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev',
     communityRelayUrl: undefined,
     fastQuizMode: true,
@@ -154,11 +154,11 @@ function createTelemetryHarness(options: {
 }
 
 describe('toolkit-bundle', () => {
-  it('contains zero legacy Acads-Tools/amaestoolkit/GreasyFork references and uses Cloudflare v0.1.10 endpoints', () => {
+  it('contains zero legacy Acads-Tools/amaestoolkit/GreasyFork references and uses Cloudflare v0.1.11 endpoints', () => {
     const bundlePath = path.resolve(import.meta.dirname, '..', 'utils', 'toolkit-bundle.js');
     const code = fs.readFileSync(bundlePath, 'utf8');
 
-    expect(code).toContain('const SCRIPT_VERSION = "v0.1.10";');
+    expect(code).toContain('const SCRIPT_VERSION = "v0.1.11";');
     expect(code).toContain('https://amaes-community-relay.study-tool-amaes-relay.workers.dev');
     expect(code).toContain('https://study-tool-amaes.pages.dev/');
     expect(code).toContain('/v1/config?_t=');
@@ -193,7 +193,7 @@ describe('toolkit-bundle', () => {
       url: 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev/telemetry',
       body: {
         anon_id: '11111111-2222-4333-8444-555555555555',
-        version: '0.1.10',
+        version: '0.1.11',
         event: 'heartbeat',
         session_quizzes_solved: 0,
         fast_mode_enabled: true,
@@ -262,7 +262,7 @@ describe('toolkit-bundle', () => {
       GM_xmlhttpRequest: () => {},
     });
 
-    expect(attrs['data-amaes-toolkit-version']).toBe('0.1.10');
+    expect(attrs['data-amaes-toolkit-version']).toBe('0.1.11');
     expect(events).toContain('amaes-toolkit-detected');
     vi.unstubAllGlobals();
   });

@@ -34,10 +34,16 @@ export interface GmApi {
         }
       | string,
   ) => void;
-  GM_xmlhttpRequest: (details: GmXhrDetails) => void;
+  GM_xmlhttpRequest: (details: GmXhrDetails) => { abort: () => void };
 }
 
 const STORAGE_PREFIX = 'gm_';
+let nextGmXhrRequestId = 0;
+
+function createGmXhrRequestId(): string {
+  nextGmXhrRequestId += 1;
+  return `gm-xhr-${Date.now()}-${nextGmXhrRequestId}`;
+}
 
 function decodeBase64ToBlob(base64: string, contentType: string): Blob {
   const binary = atob(base64);
@@ -99,9 +105,13 @@ export async function createGmApi(): Promise<GmApi> {
     },
 
     GM_xmlhttpRequest(details: GmXhrDetails) {
+      const requestId = createGmXhrRequestId();
+      let callerAborted = false;
+
       void browser.runtime
         .sendMessage({
           type: 'GM_XHR',
+          requestId,
           url: details.url,
           method: details.method || 'GET',
           headers: details.headers || {},
@@ -110,6 +120,7 @@ export async function createGmApi(): Promise<GmApi> {
           responseType: details.responseType || 'text',
         })
         .then((res: unknown) => {
+          if (callerAborted) return;
           const r = res as {
             ok?: boolean;
             timedOut?: boolean;
@@ -154,12 +165,30 @@ export async function createGmApi(): Promise<GmApi> {
           });
         })
         .catch((err) => {
+          if (callerAborted) return;
           details.onerror?.({
             status: 0,
             statusText: String(err?.message || err),
             error: String(err?.message || err),
           });
         });
+
+      return {
+        abort: () => {
+          if (callerAborted) return;
+          callerAborted = true;
+          try {
+            void Promise.resolve(
+              browser.runtime.sendMessage({
+                type: 'GM_XHR_ABORT',
+                requestId,
+              }),
+            ).catch(() => {});
+          } catch {
+            // Ignore messaging errors if runtime is unavailable.
+          }
+        },
+      };
     },
   };
 }
