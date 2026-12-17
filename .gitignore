@@ -1,5 +1,19 @@
+# Separate sibling repository and local scratch/legacy artifacts
+/database/
+/amaes-toolkit-privacy-fix/
+/amaes-moodle-toolkit-backup/
+/amaes-toolkit.user.js
+/dashboard.html
+
+# Build outputs, toolchains, and secrets
+.wrangler/
 extension/node_modules/
 extension/.output/
 extension/.wxt/
+node_modules/
+.env
+.env.*
 *.log
 .DS_Store
+__pycache__/
+*.pyc

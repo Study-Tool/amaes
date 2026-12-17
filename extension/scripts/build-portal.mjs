@@ -244,21 +244,20 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
 
 function updateUpdatesJson(latestVersion) {
   const xpiPath = path.join(PORTAL_DIR, 'downloads', 'amaes-toolkit.xpi');
-  const firefoxZipName = `amaes-toolkit-firefox-v${latestVersion}.zip`;
-  const updateLink = fs.existsSync(xpiPath)
-    ? 'https://study-tool-amaes.pages.dev/downloads/amaes-toolkit.xpi'
-    : `https://study-tool-amaes.pages.dev/downloads/${firefoxZipName}`;
+  const updates = fs.existsSync(xpiPath)
+    ? [
+        {
+          version: latestVersion,
+          update_link: 'https://study-tool-amaes.pages.dev/downloads/amaes-toolkit.xpi',
+          update_info_url: 'https://study-tool-amaes.pages.dev/install'
+        }
+      ]
+    : [];
 
   const payload = {
     addons: {
       'amaes-toolkit@study-tool.org': {
-        updates: [
-          {
-            version: latestVersion,
-            update_link: updateLink,
-            update_info_url: 'https://study-tool-amaes.pages.dev/install'
-          }
-        ]
+        updates
       }
     }
   };
@@ -267,6 +266,178 @@ function updateUpdatesJson(latestVersion) {
     `${JSON.stringify(payload, null, 2)}\n`,
     'utf8'
   );
+}
+
+function decodeQrSvgPayload(svg) {
+  const vbMatch = svg.match(/viewBox="0 0 (\d+) (\d+)"/);
+  if (!vbMatch) throw new Error('QR SVG missing viewBox');
+  const width = Number(vbMatch[1]);
+  const height = Number(vbMatch[2]);
+  if (!width || width !== height) throw new Error(`QR SVG unexpected dimensions: ${width}x${height}`);
+
+  const grid = Array.from({ length: width }, () => Array(width).fill(0));
+  const transMatch = svg.match(/transform="translate\((\d+),\s*(\d+)\)"/);
+  const ox = transMatch ? Number(transMatch[1]) : 0;
+  const oy = transMatch ? Number(transMatch[2]) : 0;
+
+  for (const m of svg.matchAll(/<rect[^>]*x="(\d+)"[^>]*y="(\d+)"[^>]*width="(\d+)"[^>]*height="(\d+)"[^>]*fill="#000000"/g)) {
+    const x = Number(m[1]) + ox;
+    const y = Number(m[2]) + oy;
+    const rw = Number(m[3]);
+    const rh = Number(m[4]);
+    for (let dy = 0; dy < rh; dy += 1) {
+      for (let dx = 0; dx < rw; dx += 1) {
+        if (grid[y + dy] && x + dx < width) grid[y + dy][x + dx] = 1;
+      }
+    }
+  }
+
+  const pathMatch = svg.match(/<path[^>]*stroke="#000000"[^>]*d="([^"]+)"/);
+  if (pathMatch) {
+    let cx = 0;
+    let cy = 0;
+    for (const cmd of pathMatch[1].matchAll(/([MmHh])([^MmHh]*)/g)) {
+      const op = cmd[1];
+      const nums = (cmd[2].trim().match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+      if (op === 'M') {
+        cx = nums[0];
+        cy = nums[1];
+      } else if (op === 'm') {
+        cx += nums[0];
+        cy += nums[1];
+      } else if (op === 'H') {
+        const nx = nums[0];
+        const y = Math.floor(cy);
+        for (let x = Math.min(cx, nx); x < Math.max(cx, nx); x += 1) grid[y][x] = 1;
+        cx = nx;
+      } else if (op === 'h') {
+        const len = nums[0];
+        const y = Math.floor(cy);
+        for (let x = cx; x < cx + len; x += 1) grid[y][x] = 1;
+        cx += len;
+      }
+    }
+  }
+
+  let minX = width;
+  let minY = width;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < width; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (grid[y][x]) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const size = maxX - minX + 1;
+  if (size < 21 || (size - 17) % 4 !== 0) {
+    throw new Error(`Invalid QR matrix size: ${size}`);
+  }
+  const version = (size - 17) / 4;
+  const mat = Array.from({ length: size }, (_, r) =>
+    Array.from({ length: size }, (_, c) => grid[minY + r][minX + c])
+  );
+
+  let fmt = 0;
+  const fmtCoords = [
+    [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+    [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]
+  ];
+  for (const [r, c] of fmtCoords) fmt = (fmt << 1) | mat[r][c];
+  fmt ^= 0x5412;
+  const maskIdx = (fmt >> 10) & 7;
+
+  const isFunc = Array.from({ length: size }, () => Array(size).fill(false));
+  const markRect = (r0, c0, h, w) => {
+    for (let r = Math.max(0, r0); r < Math.min(size, r0 + h); r += 1) {
+      for (let c = Math.max(0, c0); c < Math.min(size, c0 + w); c += 1) {
+        isFunc[r][c] = true;
+      }
+    }
+  };
+  markRect(0, 0, 9, 9);
+  markRect(0, size - 8, 9, 8);
+  markRect(size - 8, 0, 8, 9);
+  for (let i = 8; i < size - 8; i += 1) {
+    isFunc[6][i] = true;
+    isFunc[i][6] = true;
+  }
+  if (version >= 2) {
+    const alignCoords = version <= 6
+      ? [6, size - 7]
+      : [6, Math.floor((6 + size - 7) / 2), size - 7];
+    for (const r of alignCoords) {
+      for (const c of alignCoords) {
+        if ((r === 6 && c === 6) || (r === 6 && c === size - 7) || (r === size - 7 && c === 6)) continue;
+        markRect(r - 2, c - 2, 5, 5);
+      }
+    }
+  }
+  if (version >= 7) {
+    markRect(0, size - 11, 6, 3);
+    markRect(size - 11, 0, 3, 6);
+  }
+
+  const maskFns = [
+    (r, c) => (r + c) % 2 === 0,
+    (r) => r % 2 === 0,
+    (_, c) => c % 3 === 0,
+    (r, c) => (r + c) % 3 === 0,
+    (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+    (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+    (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+    (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0
+  ];
+  const maskFn = maskFns[maskIdx];
+
+  const bits = [];
+  let up = true;
+  for (let col = size - 1; col > 0; col -= 2) {
+    if (col === 6) col -= 1;
+    for (let i = 0; i < size; i += 1) {
+      const r = up ? size - 1 - i : i;
+      for (const c of [col, col - 1]) {
+        if (!isFunc[r][c]) {
+          bits.push(mat[r][c] ^ (maskFn(r, c) ? 1 : 0));
+        }
+      }
+    }
+    up = !up;
+  }
+
+  let pos = 0;
+  const readBits = (n) => {
+    let v = 0;
+    for (let i = 0; i < n; i += 1) v = (v << 1) | (bits[pos++] || 0);
+    return v;
+  };
+  let decoded = '';
+  while (pos + 4 <= bits.length) {
+    const mode = readBits(4);
+    if (mode === 0) break;
+    if (mode === 4) {
+      const len = readBits(version <= 9 ? 8 : 16);
+      const bytes = [];
+      for (let i = 0; i < len; i += 1) bytes.push(readBits(8));
+      decoded += Buffer.from(bytes).toString('utf8');
+    } else if (mode === 2) {
+      let len = readBits(version <= 9 ? 9 : 11);
+      const tbl = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+      while (len >= 2) {
+        const v = readBits(11);
+        decoded += tbl[Math.floor(v / 45)] + tbl[v % 45];
+        len -= 2;
+      }
+      if (len === 1) decoded += tbl[readBits(6)];
+    } else {
+      throw new Error(`Unsupported QR data mode: ${mode}`);
+    }
+  }
+  return decoded;
 }
 
 function extractTagNumbers(html, attrName) {
@@ -378,16 +549,56 @@ function verifyPortal() {
     }
   }
 
-  // Verify updates.json points to an existing file
+  // Verify updates.json only emits .xpi update_link entries and points to an existing file
   const updates = JSON.parse(fs.readFileSync(path.join(PORTAL_DIR, 'updates.json'), 'utf8'));
   const updateList = updates?.addons?.['amaes-toolkit@study-tool.org']?.updates || [];
   for (const item of updateList) {
-    if (item.update_link && item.update_link.startsWith('https://study-tool-amaes.pages.dev/')) {
+    if (!item.update_link || !item.update_link.endsWith('.xpi')) {
+      errors.push(`updates.json: update_link must point to a signed .xpi package (got ${item.update_link || 'empty'})`);
+      continue;
+    }
+    if (item.update_link.startsWith('https://study-tool-amaes.pages.dev/')) {
       const relLocal = item.update_link.replace('https://study-tool-amaes.pages.dev/', '');
       if (!fs.existsSync(path.join(PORTAL_DIR, relLocal))) {
         errors.push(`updates.json: dead update_link target ${relLocal}`);
       }
     }
+  }
+
+  // Verify QR SVG decodes to canonical portal URL
+  const qrSvgPath = path.join(ASSETS_DIR, 'amaes-toolkit-qr.svg');
+  if (!fs.existsSync(qrSvgPath)) {
+    errors.push('Missing portal/assets/amaes-toolkit-qr.svg');
+  } else {
+    try {
+      const qrDecoded = decodeQrSvgPayload(fs.readFileSync(qrSvgPath, 'utf8'));
+      if (qrDecoded !== 'https://study-tool-amaes.pages.dev/') {
+        errors.push(`amaes-toolkit-qr.svg: decoded payload "${qrDecoded}" !== "https://study-tool-amaes.pages.dev/"`);
+      }
+    } catch (err) {
+      errors.push(`amaes-toolkit-qr.svg: failed to decode QR payload (${err.message})`);
+    }
+  }
+
+  // Verify LICENSE and TERMS.md links on index.html and install.html
+  const indexHtml = fs.readFileSync(path.join(PORTAL_DIR, 'index.html'), 'utf8');
+  const installHtml = fs.readFileSync(path.join(PORTAL_DIR, 'install.html'), 'utf8');
+  for (const [pageName, html] of [['index.html', indexHtml], ['install.html', installHtml]]) {
+    if (html.includes('blob/main/LICENSE')) {
+      errors.push(`${pageName}: contains broken link blob/main/LICENSE (expected extension/LICENSE)`);
+    }
+    if (html.includes('blob/main/docs/TERMS.md')) {
+      errors.push(`${pageName}: contains broken link blob/main/docs/TERMS.md (expected extension/docs/TERMS.md)`);
+    }
+  }
+  if (!indexHtml.includes('https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE')) {
+    errors.push('index.html: missing canonical extension/LICENSE link');
+  }
+  if (!indexHtml.includes('https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md')) {
+    errors.push('index.html: missing canonical extension/docs/TERMS.md link');
+  }
+  if (!installHtml.includes('https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md')) {
+    errors.push('install.html: missing canonical extension/docs/TERMS.md link');
   }
 
   // Verify portal/_headers exists and has proper order

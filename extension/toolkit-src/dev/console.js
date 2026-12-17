@@ -3,9 +3,12 @@
     // ==========================================
     let devMeshInterval = null;
 
-    // Ultra-lightweight anonymous presence pulse (throttled to max 1 pulse per 6 hours)
+    // Ultra-lightweight anonymous presence pulse (enabled by default; opt-out via amaes_telemetry_opt_in === 'false'; throttled to max 1 pulse per 6 hours)
     function sendPassiveTelemetryPulse() {
-        // Deliberately disabled: the relay does not collect presence or identity telemetry.
+        const enabled = (typeof isTelemetryOptInEnabled === 'function')
+            ? isTelemetryOptInEnabled()
+            : !(typeof localStorage !== 'undefined' && localStorage.getItem('amaes_telemetry_opt_in') === 'false');
+        if (!enabled) return;
         if (typeof dispatchUsageTelemetry === 'function') {
             dispatchUsageTelemetry('heartbeat');
         }

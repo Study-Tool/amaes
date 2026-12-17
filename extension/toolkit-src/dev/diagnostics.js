@@ -619,6 +619,24 @@
         return 'unknown';
     }
 
+    function isTelemetryOptInEnabled() {
+        try {
+            if (typeof toolkitStorage !== 'undefined' && toolkitStorage && typeof toolkitStorage.get === 'function') {
+                const stored = toolkitStorage.get('amaes_telemetry_opt_in');
+                if (stored === 'false') return false;
+                if (stored === 'true') return true;
+            }
+        } catch (_) {}
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const localVal = localStorage.getItem('amaes_telemetry_opt_in');
+                if (localVal === 'false') return false;
+                if (localVal === 'true') return true;
+            }
+        } catch (_) {}
+        return true;
+    }
+
     function recordUnknownQuestionType(que, qData = null) {
         try {
             if (!que) return;
@@ -661,21 +679,33 @@
             localStorage.setItem('amaes_unknown_question_types', JSON.stringify(list));
             logDebug(`Recorded unknown question type signature: ${signature}`);
 
-            // Automatically push unknown question telemetry to the community database relay
-            try {
-                const courseInfo = (typeof detectCourseInfo === 'function') ? detectCourseInfo() : {};
-                const currentSubCode = courseInfo.subjectCode || (typeof subCode !== 'undefined' ? subCode : 'GENERAL');
-                pushUnknownQuestionToRelay(entry, currentSubCode);
-            } catch (_) {}
+            const telemetryEnabled = isTelemetryOptInEnabled();
+            // Push unknown question telemetry to the community database relay when enabled (default on; opt-out via amaes_telemetry_opt_in === 'false')
+            if (telemetryEnabled) {
+                try {
+                    const courseInfo = (typeof detectCourseInfo === 'function') ? detectCourseInfo() : {};
+                    const currentSubCode = courseInfo.subjectCode || (typeof subCode !== 'undefined' ? subCode : 'GENERAL');
+                    pushUnknownQuestionToRelay(entry, currentSubCode);
+                } catch (_) {}
+            }
 
             // Reassure user with a gentle notice without altering the question DOM or interrupting
             if (!hasNotifiedUnknownQuestion && (typeof checkIsQuizPage === 'function' ? checkIsQuizPage() : true)) {
                 hasNotifiedUnknownQuestion = true;
-                if (typeof showToast === 'function') {
-                    showToast("New question type detected — reported to maintainer.", 4000);
-                }
-                if (typeof setLog === 'function') {
-                    setLog("New question format detected. Reported to database for developer review.", "var(--accent-amber)");
+                if (telemetryEnabled) {
+                    if (typeof showToast === 'function') {
+                        showToast("New question type detected -- reported to maintainer.", 4000);
+                    }
+                    if (typeof setLog === 'function') {
+                        setLog("New question format detected. Reported to database for developer review.", "var(--accent-amber)");
+                    }
+                } else {
+                    if (typeof showToast === 'function') {
+                        showToast("New question format detected -- saved locally (use Report Bug to share).", 4000);
+                    }
+                    if (typeof setLog === 'function') {
+                        setLog("New question format detected -- saved locally (use Report Bug to share).", "var(--accent-amber)");
+                    }
                 }
             }
 
@@ -694,6 +724,7 @@
 
     function pushUnknownQuestionToRelay(entry, subjectCode = 'GENERAL') {
         try {
+            if (!isTelemetryOptInEnabled()) return;
             if (!entry || !entry.signature) return;
             if (pushedUnknownSignatures.has(entry.signature)) return;
             pushedUnknownSignatures.add(entry.signature);
@@ -762,6 +793,7 @@
 
     function dispatchUsageTelemetry(eventType = 'heartbeat') {
         try {
+            if (!isTelemetryOptInEnabled()) return;
             const now = Date.now();
             const lastPing = parseInt(localStorage.getItem('amaes_last_telemetry_ping') || '0', 10);
             if (eventType === 'heartbeat' && now - lastPing < 6 * 60 * 60 * 1000) {

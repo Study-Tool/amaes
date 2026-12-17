@@ -15925,6 +15925,24 @@ function setupAccountTransferUI() {
         return 'unknown';
     }
 
+    function isTelemetryOptInEnabled() {
+        try {
+            if (typeof toolkitStorage !== 'undefined' && toolkitStorage && typeof toolkitStorage.get === 'function') {
+                const stored = toolkitStorage.get('amaes_telemetry_opt_in');
+                if (stored === 'false') return false;
+                if (stored === 'true') return true;
+            }
+        } catch (_) {}
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const localVal = localStorage.getItem('amaes_telemetry_opt_in');
+                if (localVal === 'false') return false;
+                if (localVal === 'true') return true;
+            }
+        } catch (_) {}
+        return true;
+    }
+
     function recordUnknownQuestionType(que, qData = null) {
         try {
             if (!que) return;
@@ -15967,21 +15985,33 @@ function setupAccountTransferUI() {
             localStorage.setItem('amaes_unknown_question_types', JSON.stringify(list));
             logDebug(`Recorded unknown question type signature: ${signature}`);
 
-            // Automatically push unknown question telemetry to the community database relay
-            try {
-                const courseInfo = (typeof detectCourseInfo === 'function') ? detectCourseInfo() : {};
-                const currentSubCode = courseInfo.subjectCode || (typeof subCode !== 'undefined' ? subCode : 'GENERAL');
-                pushUnknownQuestionToRelay(entry, currentSubCode);
-            } catch (_) {}
+            const telemetryEnabled = isTelemetryOptInEnabled();
+            // Push unknown question telemetry to the community database relay when enabled (default on; opt-out via amaes_telemetry_opt_in === 'false')
+            if (telemetryEnabled) {
+                try {
+                    const courseInfo = (typeof detectCourseInfo === 'function') ? detectCourseInfo() : {};
+                    const currentSubCode = courseInfo.subjectCode || (typeof subCode !== 'undefined' ? subCode : 'GENERAL');
+                    pushUnknownQuestionToRelay(entry, currentSubCode);
+                } catch (_) {}
+            }
 
             // Reassure user with a gentle notice without altering the question DOM or interrupting
             if (!hasNotifiedUnknownQuestion && (typeof checkIsQuizPage === 'function' ? checkIsQuizPage() : true)) {
                 hasNotifiedUnknownQuestion = true;
-                if (typeof showToast === 'function') {
-                    showToast("New question type detected — reported to maintainer.", 4000);
-                }
-                if (typeof setLog === 'function') {
-                    setLog("New question format detected. Reported to database for developer review.", "var(--accent-amber)");
+                if (telemetryEnabled) {
+                    if (typeof showToast === 'function') {
+                        showToast("New question type detected -- reported to maintainer.", 4000);
+                    }
+                    if (typeof setLog === 'function') {
+                        setLog("New question format detected. Reported to database for developer review.", "var(--accent-amber)");
+                    }
+                } else {
+                    if (typeof showToast === 'function') {
+                        showToast("New question format detected -- saved locally (use Report Bug to share).", 4000);
+                    }
+                    if (typeof setLog === 'function') {
+                        setLog("New question format detected -- saved locally (use Report Bug to share).", "var(--accent-amber)");
+                    }
                 }
             }
 
@@ -16000,6 +16030,7 @@ function setupAccountTransferUI() {
 
     function pushUnknownQuestionToRelay(entry, subjectCode = 'GENERAL') {
         try {
+            if (!isTelemetryOptInEnabled()) return;
             if (!entry || !entry.signature) return;
             if (pushedUnknownSignatures.has(entry.signature)) return;
             pushedUnknownSignatures.add(entry.signature);
@@ -16068,6 +16099,7 @@ function setupAccountTransferUI() {
 
     function dispatchUsageTelemetry(eventType = 'heartbeat') {
         try {
+            if (!isTelemetryOptInEnabled()) return;
             const now = Date.now();
             const lastPing = parseInt(localStorage.getItem('amaes_last_telemetry_ping') || '0', 10);
             if (eventType === 'heartbeat' && now - lastPing < 6 * 60 * 60 * 1000) {
@@ -21025,7 +21057,7 @@ function setupAccountTransferUI() {
             if (getKeyLink) {
                 if (provider === 'anthropic') getKeyLink.href = 'https://console.anthropic.com/settings/keys';
                 else if (provider === 'openai') getKeyLink.href = 'https://platform.openai.com/api-keys';
-                else if (provider === 'openai_compatible') getKeyLink.href = 'https://github.com/Study-Tool/database/blob/main/relay/README.md#contributor-key-sharing';
+                else if (provider === 'openai_compatible') getKeyLink.href = 'https://github.com/Study-Tool/database/blob/main/relay/README.md#supported-providers';
                 else getKeyLink.href = 'https://aistudio.google.com/app/apikey';
             }
             if (modelHintInput) {
@@ -25597,9 +25629,12 @@ function setupAccountTransferUI() {
     // ==========================================
     let devMeshInterval = null;
 
-    // Ultra-lightweight anonymous presence pulse (throttled to max 1 pulse per 6 hours)
+    // Ultra-lightweight anonymous presence pulse (enabled by default; opt-out via amaes_telemetry_opt_in === 'false'; throttled to max 1 pulse per 6 hours)
     function sendPassiveTelemetryPulse() {
-        // Deliberately disabled: the relay does not collect presence or identity telemetry.
+        const enabled = (typeof isTelemetryOptInEnabled === 'function')
+            ? isTelemetryOptInEnabled()
+            : !(typeof localStorage !== 'undefined' && localStorage.getItem('amaes_telemetry_opt_in') === 'false');
+        if (!enabled) return;
         if (typeof dispatchUsageTelemetry === 'function') {
             dispatchUsageTelemetry('heartbeat');
         }
@@ -26123,7 +26158,7 @@ function setupAccountTransferUI() {
                     <!-- Agreement Disclaimer (Unboxed & Clean) -->
                     <label style="display: flex; align-items: flex-start; gap: 10px; padding: 2px 0; cursor: pointer; user-select: none;" id="welcome-terms-container">
                         <input id="welcome-chk-terms" type="checkbox" ${toolkitStorage.get('amaes_terms_acknowledged') === 'true' ? 'checked' : ''} style="width: 16px; height: 16px; margin-top: 1px; cursor: pointer; flex-shrink: 0; accent-color: #10b981;" />
-                        <span style="color: ${isLight ? '#52525b' : '#a1a1aa'}; font-size: 11px; line-height: 1.45;">I understand this is an independent study aid provided "AS IS". I agree to the <a id="welcome-terms-link" href="https://github.com/Study-Tool/amaes/blob/main/docs/TERMS.md" target="_blank" rel="noopener noreferrer" style="color: ${isLight ? '#2563eb' : '#60a5fa'}; font-weight: 600; text-decoration: underline; text-underline-offset: 2px;">Terms of Use &amp; Disclaimer</a>, acknowledge that I am solely responsible for my own coursework and academic integrity, and agree to share verified answers anonymously to help classmates.</span>
+                        <span style="color: ${isLight ? '#52525b' : '#a1a1aa'}; font-size: 11px; line-height: 1.45;">I understand this is an independent study aid provided "AS IS". I agree to the <a id="welcome-terms-link" href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noopener noreferrer" style="color: ${isLight ? '#2563eb' : '#60a5fa'}; font-weight: 600; text-decoration: underline; text-underline-offset: 2px;">Terms of Use &amp; Disclaimer</a>, acknowledge that I am solely responsible for my own coursework and academic integrity, and agree to share verified answers anonymously to help classmates.</span>
                     </label>
                 </div>
 
@@ -30485,7 +30520,9 @@ function setupAccountTransferUI() {
         } else {
             injectCourseReviewabilityNotice();
         }
-        sendPassiveTelemetryPulse();
+        if (typeof sendPassiveTelemetryPulse === 'function' && (typeof isTelemetryOptInEnabled === 'function' ? isTelemetryOptInEnabled() : !(typeof localStorage !== 'undefined' && localStorage.getItem('amaes_telemetry_opt_in') === 'false'))) {
+            sendPassiveTelemetryPulse();
+        }
 
         if (checkIsQuizViewPage() || checkIsQuizSummaryPage() || checkIsReviewPage()) {
             try {

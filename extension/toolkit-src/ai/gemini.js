@@ -2806,7 +2806,7 @@
             if (getKeyLink) {
                 if (provider === 'anthropic') getKeyLink.href = 'https://console.anthropic.com/settings/keys';
                 else if (provider === 'openai') getKeyLink.href = 'https://platform.openai.com/api-keys';
-                else if (provider === 'openai_compatible') getKeyLink.href = 'https://github.com/Study-Tool/database/blob/main/relay/README.md#contributor-key-sharing';
+                else if (provider === 'openai_compatible') getKeyLink.href = 'https://github.com/Study-Tool/database/blob/main/relay/README.md#supported-providers';
                 else getKeyLink.href = 'https://aistudio.google.com/app/apikey';
             }
             if (modelHintInput) {

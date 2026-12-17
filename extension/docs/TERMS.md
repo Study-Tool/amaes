@@ -1,6 +1,6 @@
 # Terms of Use and Disclaimer
 
-**Last Updated:** November 2026
+**Last Updated:** December 2026
 
 Please read these Terms of Use and Disclaimer ("Terms") carefully before downloading, installing, enabling, or using the **AMAES Toolkit** browser extension, installer website, associated scripts, or documentation (collectively, the "Software").
 
@@ -34,14 +34,18 @@ The Software is developed and released strictly for lawful study assistance, sel
 
 ---
 
-## 3. Anonymous Community Data Sharing
+## 3. Data Flows, Privacy &amp; Anonymous Community Sharing
 
-To facilitate shared knowledge and crowdsourced accuracy, the Software may include an optional, community-driven answer synchronization feature.
+AMAES Toolkit is built to minimize data collection and keep personal student records local to your browser:
 
-* **Strict Anonymity:** When enabled, the Software only synchronizes non-personal question-and-answer pairs extracted from confirmed post-quiz review feedback.
-* **Privacy by Default:** The Software does **not** collect or transmit your name, student ID number, email address, physical location, grades, or Moodle authentication cookies/tokens to toolkit services. Settings and API keys stay in your browser extension's local storage. If you explicitly save credentials in the optional Account Switcher, they are kept locally in browser extension storage and are used only to submit the target Moodle site's login form; they are not sent to toolkit services. Anyone with access to your browser profile may be able to view them.
-* **Client-Generated Tokens:** Submissions utilize an ephemeral, random client-side token strictly used to deduplicate repeated network attempts and mitigate spam. This token contains zero user-identifiable data.
-* **Opt-Out Control:** You may disable community sharing at any time in the toolkit settings under the Database tab without losing the core client-side highlighting and solver features.
+* **No Personal Student Identifiers:** The Software does **not** collect or transmit your name, student ID number, email address, physical location, grades, or Moodle authentication cookies/tokens to toolkit services.
+* **Anonymous Verified &amp; Elimination Sharing (`POST /`):** By default, the Software synchronizes non-personal question-and-answer pairs and eliminated wrong choices extracted from confirmed post-quiz review feedback and 100%-score attempts. Submissions use an ephemeral, random client-side `contributionId` token strictly for deduplication and spam mitigation. You may opt out at any time in the toolkit settings under the **Library** tab (`Auto-Share Reviews`, preference `amaes_auto_community_share`) without losing core client-side highlighting and solver features.
+* **Default-On Anonymous Usage Telemetry &amp; Unknown Question Format Uploads (Opt-Out):** By default, the Software sends anonymous usage pulses (`POST /telemetry`, `/telemetry/usage`—throttled to at most one `heartbeat` every 6 hours plus `quiz_completed` events containing only a random anonymous `anon_id`, client `version`, `event`, `session_quizzes_solved`, and `fast_mode_enabled`) and sanitized unknown-question format signatures (`POST /unknown-question`—stripping embedded base64 images, redacting `sesskey`/`attempt`/`token` parameters, and persisting only `signature`, `subject_code`, and `reported_at`). Student names, student ID numbers, email addresses, physical locations, IP addresses, passwords, grades, and Moodle session cookies/tokens are never collected. You may opt out at any time by setting `amaes_telemetry_opt_in = "false"` in toolkit storage or `localStorage`; when opted out, zero network requests are sent to `/telemetry` or `/unknown-question`, and unrecognized question format signatures are logged locally in `localStorage` (`amaes_unknown_question_types`) only.
+* **Safety-Critical Anomaly &amp; User-Triggered Bug Reports:** If a verified database answer fails during a graded quiz (`VERIFIED_ANSWER_FAILED`), the Software dispatches an anonymous anomaly report (`POST /telemetry/anomaly`) to demote stale keys and protect other students. Bug reports (`POST /report-bug`) are sent **only** when you explicitly submit them via the **Report Bug** modal (`#amaes-bug-header-btn` or `#amaes-bug-btn`).
+* **Contributor AI Key Sharing (`POST /keys/register`, `POST /ai`):** When configuring a personal AI key in the AI Setup modal, contributor sharing is checked by default unless you uncheck it. Shared keys are encrypted at rest with `AES-GCM` in Cloudflare D1, enter the shared fallback pool only after **30 minutes of owner inactivity**, and are used strictly via server-side proxy (`POST /ai`) without exposing raw keys or `owner_hash` to borrowers. Owner activity (`POST /keys/activity`) immediately pauses sharing, and revoking or deleting your key (`POST /keys/revoke`, `POST /keys/delete`) disables or removes the relay copy immediately.
+* **Encrypted Setup Transfer (`POST /transfer/create`, `POST /transfer/consume`):** Optional device-to-device setup transfers encrypt your selected settings, accounts, and keys client-side with `AES-GCM` before upload, keyed by a `SHA-256` lookup hash. The relay stores only ciphertext and IV and applies rate limiting using a `SHA-256` hash of your anonymous `X-AMAES-Installation` identifier.
+* **Course Reviewability &amp; Study-Guide Refresh Hashes:** Reporting a review-restricted course (`POST /course-reviewability/report`) or requesting a study-guide snapshot refresh (`POST /study-guides/refresh`) stores a `SHA-256` hash of your anonymous `X-AMAES-Installation` token alongside the course code solely for deduplication and 90-day / 30-day rate limits.
+* **Account Switcher Local Storage Caveat:** Optional credentials saved in the **Account Switcher** are stored unencrypted in local browser extension storage (`browser.storage.local` via the extension storage shim) and are used only to populate and submit the target Moodle site's login form. They are never transmitted to toolkit servers unless you explicitly include them in an Encrypted Setup Transfer. Anyone with access to your browser profile or device storage may be able to view locally saved credentials.
 
 ---
 

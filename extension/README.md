@@ -13,8 +13,8 @@
   <a href="https://github.com/Study-Tool/amaes/releases"><img src="https://img.shields.io/badge/version-0.1.10-blue.svg" alt="Version 0.1.10"></a>
   <a href="https://study-tool-amaes.pages.dev/"><img src="https://img.shields.io/badge/platform-Chrome%20%7C%20Edge%20%7C%20Brave%20%7C%20Opera%20%7C%20Firefox%20MV3-darkblue.svg" alt="Platform Compatibility"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-yellow.svg" alt="License: PolyForm Noncommercial 1.0.0"></a>
-  <a href="#zero-telemetry--privacy-architecture"><img src="https://img.shields.io/badge/privacy-zero--telemetry-success.svg" alt="Zero Telemetry"></a>
-  <a href=".github/workflows/release.yml"><img src="https://img.shields.io/badge/build-WXT%20MV3-brightgreen.svg" alt="WXT MV3 Extension"></a>
+  <a href="#privacy--telemetry-architecture"><img src="https://img.shields.io/badge/privacy-anonymous--telemetry%20(opt--out)-success.svg" alt="Privacy: Anonymous Telemetry (Opt-Out)"></a>
+  <a href="../.github/workflows/release.yml"><img src="https://img.shields.io/badge/build-WXT%20MV3-brightgreen.svg" alt="WXT MV3 Extension"></a>
 </p>
 
 <p align="center">
@@ -32,15 +32,17 @@ AMAES Toolkit moved from a legacy userscript to a standalone **Manifest V3 (MV3)
 
 | Distribution | Status | Supported Platforms &amp; Sources | Canonical Links |
 | :--- | :--- | :--- | :--- |
-| **Official MV3 Browser Extension** | **Active (`v0.1.10`)** | Standalone MV3 extension for **Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (v109+)**; syncs **54 courses** and **13,309 total question entries (11,435 verified)** | [Official Installer](https://study-tool-amaes.pages.dev/install) · [Course Directory](https://study-tool-amaes.pages.dev/courses/) · [Study-Tool/amaes](https://github.com/Study-Tool/amaes) · [Study-Tool/database](https://github.com/Study-Tool/database) |
+| **Official MV3 Browser Extension** | **Active (`v0.1.10`)** | Standalone MV3 extension for **Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (v109+)**; syncs **54 courses**, **11,430 verified answers**, **12,950 total answer-bearing entries** (**1,520 study-guide entries**; **13,308 raw entries**) | [Official Installer](https://study-tool-amaes.pages.dev/install) · [Course Directory](https://study-tool-amaes.pages.dev/courses/) · [Study-Tool/amaes](https://github.com/Study-Tool/amaes) · [Study-Tool/database](https://github.com/Study-Tool/database) |
 | **Legacy Userscript** | **Retired / Unmaintained** | Deprecated Violentmonkey / Tampermonkey userscript and stale mirrors (`Acads-Tools/amaes-toolkit`, Greasy Fork listing, `acads-tools.github.io`, `amaestoolkit.pages.dev`) | Do not use for updates; migrate to [study-tool-amaes.pages.dev](https://study-tool-amaes.pages.dev/) |
 
 ---
 
 <p align="center">
-  <img src="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-live-demo.gif" alt="AMAES Toolkit Live Interface Demo" width="100%" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.25);">
+  <a href="https://study-tool-amaes.pages.dev/">
+    <img src="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-live-demo-poster.webp" alt="AMAES Toolkit Live Interface Demo" width="100%" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.25);">
+  </a>
   <br>
-  <em>Live in-quiz assistance: visual answer highlighting, display-only question cards, autonomous progress guard, and in-question AI controls.</em>
+  <em>Live in-quiz assistance: visual answer highlighting, display-only question cards, autonomous progress guard, and in-question AI controls (<a href="https://study-tool-amaes.pages.dev/">watch the live demo on the web portal</a>).</em>
 </p>
 
 ---
@@ -58,7 +60,8 @@ AMAES Toolkit moved from a legacy userscript to a standalone **Manifest V3 (MV3)
 * [Keyboard Shortcuts](#keyboard-shortcuts)
 * [Developer &amp; Building from Source](#developer--contributing-guide)
   * [Forking &amp; Adapting for Other Moodle Portals](#forking--adapting-for-other-moodle-portals)
-* [Zero Telemetry &amp; Privacy Architecture](#zero-telemetry--privacy-architecture)
+* [Privacy &amp; Telemetry Architecture](#privacy--telemetry-architecture)
+* [End-User Troubleshooting](#end-user-troubleshooting)
 * [Frequently Asked Questions](#frequently-asked-questions)
 * [Academic Integrity &amp; Liability Disclaimer](#academic-integrity--liability-disclaimer)
 
@@ -116,18 +119,18 @@ Before installing, ensure your environment meets the following specifications:
 * **Confirmed Wrong Answer Elimination Guard:** Known incorrect choices are annotated in AI prompts (`[CONFIRMED WRONG - DO NOT SELECT]`) and excluded by solver guards. If only one valid choice remains, the solver deduces it automatically.
 * **Session Caching &amp; Instant Shortcuts:** Cached per-question AI suggestions cost **0 tokens** when navigating back and forth; press `C` to copy formatted prompts or `V` to paste AI answers.
 
-### 5. Course Tools: Activity Auto-Marker &amp; Passable Grade Guard (≥ 80%)
+### 5. Course Tab: Activity Auto-Marker &amp; Passable Grade Guard (≥ 80%)
 * **Lecture &amp; Video Batch Completer:** Checks off asynchronous lectures and video activities in 1 click.
 * **Strict Passable Grade Safety Guard (≥ 80%):** Verifies actual scores via the Moodle Grade Report before marking quizzes complete:
   * **Passable (≥ 80%):** Quizzes and exams scoring 80% or higher (or marked passed) are safely marked done.
   * **Under 80% / Failing / Unattempted:** Strictly skipped and left untouched.
-* **Full Reversibility:** Granular undo controls (**Undo Lectures &amp; Vids**, **Undo Quizzes / Exams**, **Undo ALL**) revert completion states anytime.
-* **Fast Account Switcher &amp; Encrypted Setup Transfer:** Optionally save Moodle profiles locally for quick switching, or transfer selected settings, profiles, and AI keys between browsers using a one-time browser-encrypted transfer code.
+* **Full Reversibility:** Click **Undo** (`#btn-undo-all`) in the **Course** tab's **Activity Auto-Marker** card on non-exam portals to revert completions anytime, alongside **Lectures** (`#btn-mark-lec`) and **Quizzes (≥80%)** / **Exams (≥80%)** (`#btn-mark-quiz`) controls.
+* **Fast Account Switcher &amp; Encrypted Setup Transfer:** Optionally save Moodle profiles in local browser extension storage for quick switching (`Accounts` tab), or transfer selected settings, profiles, and AI keys between browsers using a one-time client-encrypted transfer code.
 
 ### 6. Privacy-Safe Community Synchronization
-* **Automatic Course Bank Loading:** Fetches verified questions across **54 archived courses** (**13,309 total question entries**, including **11,435 verified**) from [`Study-Tool/database`](https://github.com/Study-Tool/database) upon opening Moodle, or browse subjects anytime on the **[Answer Lookup Dashboard](https://study-tool-amaes.pages.dev/dashboard)**.
+* **Automatic Course Bank Loading:** Fetches verified questions across **54 archived courses** (**11,430 verified answers**, **12,950 total answer-bearing entries**, **13,308 raw entries**) from [`Study-Tool/database`](https://github.com/Study-Tool/database) upon opening Moodle, or browse subjects anytime on the **[Answer Lookup Dashboard](https://study-tool-amaes.pages.dev/dashboard)**.
 * **Consensus-Driven Question Sharing:** Confirmed review answers and 100%-score attempts are pooled anonymously via the Cloudflare relay and synced daily to the public archive.
-* **Privacy by Default:** Student names, student IDs, email addresses, grades, and Moodle session tokens are never collected for telemetry, community answers, or study services.
+* **Privacy by Default:** Student names, student IDs, email addresses, grades, and Moodle session tokens are never collected for telemetry, community answers, or study services. Anonymous usage telemetry (`POST /telemetry`: 6-hour `heartbeat` pulse and `quiz_completed` counts with a random `anon_id`) and sanitized unknown-question format signature uploads (`POST /unknown-question`) are enabled by default and can be disabled anytime by setting `amaes_telemetry_opt_in = "false"` (which keeps unrecognized question signatures local-only in `localStorage['amaes_unknown_question_types']`).
 
 ---
 
@@ -160,14 +163,14 @@ flowchart TD
 The Grades Harvester builds a local answer library for all your enrolled subjects by scanning past graded quizzes in seconds.
 
 * **How it Works:** Inspects Moodle's User Grade Report (`/grade/report/user/index.php`), extracts confirmed review answers and eliminated wrong choices, and saves them into local browser storage.
-* **How to Trigger:** Runs automatically once per session on your Moodle Dashboard or course pages, or manually via **Database** tab -> **Sync &amp; Scan Past Quizzes**.
+* **How to Trigger:** Runs automatically once per session on your Moodle Dashboard, course pages, or grade report pages when **Auto-Collect Quizzes** (`#chk-auto-harvest-grades`) is enabled in the **Library** tab, alongside **Auto-Sync Community** (`#chk-auto-cloud-sync`) and **Auto-Share Reviews** (`#chk-auto-community-share`). Opening a course or triggering **Highlight Answers (`H`)** also refreshes missing cloud entries automatically when **Auto-Sync Community** is on.
 
 ### Autonomous Solver vs Companion Mode
 * **Companion Mode (Default):** Highlights verified choices, auto-fills eligible MCQ/TrueFalse/Short-Answer fields when enabled, and shows display-only dropdown, drag-and-drop, and AI cards while leaving navigation in your hands.
 * **Autonomous Auto-Quiz Solver:** Selects verified answers and advances pages automatically. Toggle **Auto-Quiz Mode** in the **Quiz** tab (shortcut `P`) or click **Start Auto-Quiz** on the quiz landing page. If an unanswered question has no confirmed ground truth, the solver safely pauses.
 
 ### Activity Auto-Marker &amp; Passable Grade Guard (≥ 80%)
-Located in the **Course Tools** tab under **Activity Auto-Marker**, this tool marks completed lectures and passing quizzes (≥ 80%) while leaving unattempted or below-80% quizzes untouched.
+Located in the **Course** tab under **Activity Auto-Marker**, this tool marks completed lectures and passing quizzes (≥ 80%) while leaving unattempted or below-80% quizzes untouched. Click **Undo** (`#btn-undo-all`) on standard course portals to revert marked completions.
 
 ---
 
@@ -194,6 +197,7 @@ Located in the **Course Tools** tab under **Activity Auto-Marker**, this tool ma
   1. Extract the downloaded `.zip` into a permanent folder.
   2. Open `about:debugging#/runtime/this-firefox` in your address bar.
   3. Click **Load Temporary Add-on...** and select `manifest.json` inside the extracted folder.
+  4. **Firefox Persistence Note:** Temporary add-ons loaded via `about:debugging` are automatically unloaded whenever Firefox restarts and do not auto-update. Re-select `manifest.json` after restarting Firefox, or use Chrome/Edge/Brave for a persistent unpacked installation.
 
 ### Step 3: Open Moodle &amp; Verify
 * Navigate to **[semestral.amaes.com](https://semestral.amaes.com/)** (or `semestralexam.amaes.com` / your term subpath such as `/2612/`) and log in.
@@ -205,9 +209,9 @@ Located in the **Course Tools** tab under **Activity Auto-Marker**, this tool ma
 3. Open your extensions page (`chrome://extensions`, `edge://extensions`, or `about:debugging#/runtime/this-firefox`) and click **Reload** on AMAES Toolkit.
 
 ### Step 4: (Optional) Configure Multi-Provider AI Assistant
-1. In the toolkit panel on Moodle, open **Course Tools** -> **AI Assistant** and click **Setup AI Assistant**.
+1. In the toolkit panel on Moodle, open **Course** -> **Smart AI Assistant** and click **Setup Free AI Assistant** (or **Quiz** -> **Advanced Settings** -> **Built-in AI** -> **Setup Free AI Key**).
 2. Choose your provider (**Google Gemini**, **Claude (Anthropic)**, **OpenAI**, or **OpenAI-Compatible**), paste your API key (plus model/base URL if using a custom endpoint), and click **Test &amp; Save Key**.
-3. **Contributor Key Sharing &amp; Security:** Contributor sharing is enabled by default so idle keys help classmates after **30 minutes of inactivity**. Keys are encrypted (`AES-GCM`) on the Cloudflare relay and proxied server-side only; unchecking sharing or deleting your key revokes the relay copy immediately. Review the full rules in the [relay documentation](https://github.com/Study-Tool/database/blob/main/relay/README.md#contributor-key-sharing).
+3. **Contributor Key Sharing &amp; Security:** Contributor sharing is enabled by default unless unchecked in the setup modal so idle keys help classmates after **30 minutes of inactivity**. Keys are encrypted (`AES-GCM`) on the Cloudflare relay and proxied server-side only; unchecking sharing or deleting your key revokes the relay copy immediately. Review the full rules in the [relay documentation](https://github.com/Study-Tool/database/blob/main/relay/README.md#contributor-key-sharing).
 
 ---
 
@@ -215,19 +219,21 @@ Located in the **Course Tools** tab under **Activity Auto-Marker**, this tool ma
 
 ## Keyboard Shortcuts
 
-| Key | Action |
-| :--- | :--- |
-| `Space` / `N` | Advance to Next Question / Page · Hasten Auto-Submit (-2s) on Summary |
-| `B` | Return to Previous Question / Page |
-| `U` | Focus First Unanswered Question |
-| `[` / `]` | Cycle Previous / Next Quiz or Exam in Sequence |
-| `P` | Pause / Resume Auto-Quiz &amp; Auto-Submit Countdown |
-| `C` | 1-Click Copy Formatted Question for AI |
-| `V` | Paste AI Answer (Auto-Selects Matching Choice) |
-| `1` – `4` / `A` – `D` | Select Choice Option 1 through 4 |
-| `H` | Highlight Answers Immediately |
-| `?` / `K` | Open Quick Guide &amp; Shortcuts Modal |
-| `Esc` | Close Modal / Minimize Toolkit Panel |
+| Key | Context | Action |
+| :--- | :--- | :--- |
+| `A` / `Enter` | Quiz Landing (`/mod/quiz/view.php`) | Start / Re-attempt Quiz and auto-confirm attempt dialog |
+| `Enter` / `Space` / `N` | Quiz Attempt &amp; Summary | Advance to Next Unanswered Question / Next Page; on Summary, hasten auto-submit countdown (`-2s`) |
+| `B` | Quiz Attempt &amp; Summary | Return to Previous Question / Page (or return to attempt on Summary) |
+| `U` | Course Page &amp; Quiz Attempt | Dual behavior: on Course pages, highlights missing or below-80% quizzes; on Quiz attempts, jumps to first unanswered question |
+| `[` / `]` | Academic, Quiz &amp; Exam Pages | Cycle Previous / Next Quiz or Exam in sequence |
+| `P` | Quiz Attempt &amp; Summary | Pause / Resume Auto-Quiz Mode or Auto-Submit countdown |
+| `C` | Quiz Attempt | 1-Click Copy formatted question (and visual snippet) for AI |
+| `V` | Quiz Attempt | Paste AI answer from clipboard and auto-select matching choice |
+| `1` – `9` / `A` – `D` | Quiz Attempt | Select choice option `1`–`9` (or `A`–`D`) |
+| `H` | Quiz Attempt | Highlight answers from database and study guides immediately |
+| `?` / `K` | Global | Open Quick Guide &amp; Shortcuts Modal |
+| `` ``` `` | Global | Toggle Developer &amp; Diagnostics Console (triple backtick) |
+| `Esc` | Global | First press closes open modal; subsequent press minimizes / expands toolkit panel |
 
 ---
 
@@ -245,7 +251,7 @@ Contributions, bug reports, and pull requests from students and developers are w
 * **Automated Testing:** Vitest (`npm test`) and TypeScript compiler (`npm run typecheck`).
 
 ### Reporting Bugs &amp; Feature Requests
-* **In-App Bug Reporter:** While on Moodle, click the **Bug icon** (`#amaes-bug-btn`) in the toolkit header to submit sanitized diagnostic reports directly to the Cloudflare D1 relay.
+* **In-App Bug Reporter:** While on Moodle, click the **Bug icon** (`#amaes-bug-header-btn`) in the toolkit header—or **Report Bug** (`#amaes-bug-btn`) inside the Welcome/Help modal's *More Options* section—to submit sanitized diagnostic reports directly to the Cloudflare D1 relay (`POST /report-bug`).
 * **GitHub Issues:** Open an issue via the [GitHub Issue Tracker](https://github.com/Study-Tool/amaes/issues).
 
 ### Modular Source Architecture &amp; Build Commands
@@ -292,7 +298,7 @@ bash scripts/check-identity.sh
 AMAES Toolkit is modular and adaptable to standard Moodle 3.x or 4.x installations:
 
 1. **Portal Host Permissions (`extension/wxt.config.ts` &amp; `extension/entrypoints/content.ts`):** Update `matches`, `host_permissions`, and `SUPPORTED_AMAES_HOSTS` in `extension/toolkit-src/core/config.js` to point to your institution's Moodle domain.
-2. **Relay &amp; Database Endpoints (`extension/utils/config.ts`):** Update `API_BASE_URL` and `DEFAULT_REMOTE_CONFIG.links` to match your own Cloudflare Worker relay and public database repository.
+2. **Relay &amp; Database Endpoints (`extension/utils/config.ts` &amp; `extension/scripts/build-toolkit-bundle.mjs`):** Update `API_BASE_URL` and `DEFAULT_REMOTE_CONFIG.links` in `extension/utils/config.ts`, **and** update the build-time rewrite constants (`RELAY_URL`, `PORTAL_URL`, and GitHub repo replacement rules) in `extension/scripts/build-toolkit-bundle.mjs`, because `npm run build:toolkit` rewrites `SCRIPT_VERSION`, relay URLs, portal URLs, and GitHub raw/repo URLs when compiling `toolkit-src/` into `extension/utils/toolkit-bundle.js`.
 3. **Standard Moodle DOM Selectors (`extension/toolkit-src/moodle/detector.js`):** Standard `.que`, `.formulation`, `.qtext`, `.answer`, and `.submitbtns` selectors work across default Moodle themes and can be adjusted in `detector.js` for custom themes.
 4. **Build &amp; Test:** Run `npm run build && npm test && npm run typecheck` to validate your changes.
 
@@ -306,16 +312,30 @@ AMAES Toolkit is modular and adaptable to standard Moodle 3.x or 4.x installatio
 
 ---
 
-<a id="zero-telemetry--privacy-architecture"></a>
+<a id="privacy--telemetry-architecture"></a>
 
-## Zero Telemetry &amp; Privacy Architecture
+## Privacy &amp; Telemetry Architecture
 
 Privacy is the foundational design requirement of AMAES Toolkit:
 
 * **100% Client-Side Quiz Execution:** Question matching, highlighting, and solver logic execute locally inside your browser tab.
-* **Zero Account Tracking:** The extension contains no analytics trackers, no advertising pixels, and no telemetry beacons.
-* **Anonymous Community Sync:** Shared review reports strip student names, student IDs, emails, cookies, and session tokens, transmitting only anonymous question-and-answer evidence.
-* **Encrypted Contributor AI Proxy:** Shared contributor keys are encrypted at rest with `AES-GCM` in Cloudflare D1, activated only after 30 minutes of owner inactivity, proxied server-side without ever exposing key material or owner identity, and immediately paused on owner activity or deleted on opt-out.
+* **Default-On Anonymous Usage Telemetry &amp; Unknown-Question Format Uploads (Opt-Out):** Anonymous usage pulses (`POST /telemetry`, `/telemetry/usage`—throttled to one `heartbeat` per 6 hours plus `quiz_completed` events, transmitting only a random installation `anon_id`, client `version`, `event`, `session_quizzes_solved`, and `fast_mode_enabled`) and sanitized unknown-question format signature uploads (`POST /unknown-question`, stripping embedded `data:image/...` base64 URIs and redacting `sesskey`/`attempt`/`token` parameters, storing only `signature`, `subject_code`, and `reported_at`) are **enabled by default**. To opt out, set `amaes_telemetry_opt_in = "false"` in toolkit storage or `localStorage`; when opted out, zero requests are sent to `/telemetry` or `/unknown-question` and unrecognized question format signatures are logged locally only in `localStorage` (`amaes_unknown_question_types`).
+* **Anonymous Community Sync (`POST /`):** Shared review reports and 100%-score evidence strip student names, student IDs, emails, cookies, and session tokens, transmitting only anonymous question-and-answer evidence with an ephemeral deduplication `contributionId` (opt-out anytime via **Library** -> **Auto-Share Reviews**).
+* **Safety-Critical Anomaly &amp; User-Triggered Bug Reports:** Automatic anomaly alerts (`POST /telemetry/anomaly`) fire only when a verified database answer fails during grading (`VERIFIED_ANSWER_FAILED`). Bug reports (`POST /report-bug`) fire only when explicitly submitted by the user.
+* **Encrypted Contributor AI Proxy &amp; Setup Transfer:** Shared contributor keys (`POST /keys/register`) are encrypted at rest with `AES-GCM` in Cloudflare D1, activated only after 30 minutes of owner inactivity, proxied server-side (`POST /ai`) without exposing key material or owner identity, and immediately paused on owner activity or deleted on opt-out. Setup Transfers (`POST /transfer/create`, `/transfer/consume`) encrypt exported settings/accounts/keys client-side with `AES-GCM` before upload. Course reviewability reports and study-guide refresh requests use a `SHA-256` hash of an anonymous installation token for rate limiting.
+* **Account Switcher Local Storage Caveat:** Optional saved Moodle profiles stay unencrypted in local browser extension storage (`browser.storage.local`) and are submitted only to Moodle login forms unless you explicitly export them via Encrypted Setup Transfer.
+
+---
+
+<a id="end-user-troubleshooting"></a>
+
+## End-User Troubleshooting
+
+* **`426 Upgrade Required` or Update Banner:** The relay enforces `MIN_CLIENT_VERSION` when `REQUIRE_CLIENT_VERSION = "true"`. Download the latest release package from [study-tool-amaes.pages.dev/install](https://study-tool-amaes.pages.dev/install), overwrite your unpacked folder, and click **Reload** in your browser's extensions page.
+* **Firefox Unloaded After Restart:** Firefox's `about:debugging#/runtime/this-firefox` temporary add-on mechanism automatically unloads the extension whenever Firefox closes or restarts. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on...**, and re-select `manifest.json` from your extracted folder (or use Chrome/Edge/Brave for persistent unpacked loading).
+* **Term Subpath URLs (e.g., `/2612/`):** Both `semestral.amaes.com` and `semestralexam.amaes.com` term subpaths are supported. If you navigate from an old bookmark or login redirect, reload the course or quiz page once so the panel attaches cleanly.
+* **Course Reviewability Locks:** If a course restricts quiz review (`reviewPermitted: false`) and reaches 3 distinct anonymous installation reports within 90 days, community answer sharing is disabled for that course to respect course rules and prevent unreliable unreviewed entries.
+* **Legacy Userscript Migration Notice:** If an older Violentmonkey/Tampermonkey userscript is still active, disable or remove it in your userscript manager so it does not conflict with the MV3 extension panel, then reload Moodle.
 
 ---
 

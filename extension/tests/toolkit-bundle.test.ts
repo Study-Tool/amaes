@@ -1,6 +1,157 @@
 import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
+
+function extractFunctionFromBundle(code: string, fnName: string): string {
+  const signature = `function ${fnName}(`;
+  const start = code.indexOf(signature);
+  if (start === -1) {
+    throw new Error(`Function ${fnName} not found in toolkit-bundle.js`);
+  }
+  const openBrace = code.indexOf('{', start);
+  if (openBrace === -1) {
+    throw new Error(`Opening brace for ${fnName} not found`);
+  }
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let escaped = false;
+  for (let i = openBrace; i < code.length; i += 1) {
+    const ch = code[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (inSingle) {
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (inTemplate) {
+      if (ch === '`') inTemplate = false;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      continue;
+    }
+    if (ch === '`') {
+      inTemplate = true;
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return code.slice(start, i + 1);
+      }
+    }
+  }
+  throw new Error(`Unbalanced braces while extracting ${fnName}`);
+}
+
+function createTelemetryHarness(options: {
+  toolkitStoreInit?: Record<string, string>;
+  localStoreInit?: Record<string, string>;
+  useGmRequest?: boolean;
+} = {}) {
+  const bundlePath = path.resolve(import.meta.dirname, '..', 'utils', 'toolkit-bundle.js');
+  const code = fs.readFileSync(bundlePath, 'utf8');
+
+  const toolkitMap = new Map<string, string>(Object.entries(options.toolkitStoreInit || {}));
+  const localMap = new Map<string, string>(Object.entries(options.localStoreInit || {}));
+  const networkCalls: Array<{ transport: 'gm' | 'fetch'; method: string; url: string; body: Record<string, unknown> }> = [];
+
+  const toolkitStorage = {
+    get: (k: string) => (toolkitMap.has(k) ? toolkitMap.get(k)! : null),
+    set: (k: string, v: string) => {
+      toolkitMap.set(k, String(v));
+    },
+  };
+
+  const localStorageMock = {
+    getItem: (k: string) => (localMap.has(k) ? localMap.get(k)! : null),
+    setItem: (k: string, v: string) => {
+      localMap.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      localMap.delete(k);
+    },
+  };
+
+  const gmRequestMock = options.useGmRequest === false
+    ? undefined
+    : (req: { method: string; url: string; data: string; onload?: () => void }) => {
+        networkCalls.push({
+          transport: 'gm',
+          method: req.method,
+          url: req.url,
+          body: JSON.parse(req.data),
+        });
+        req.onload?.();
+      };
+
+  const fetchMock = async (url: string, init?: { method?: string; body?: string }) => {
+    networkCalls.push({
+      transport: 'fetch',
+      method: init?.method || 'GET',
+      url,
+      body: init?.body ? JSON.parse(init.body) : {},
+    });
+    return { ok: true, status: 200 };
+  };
+
+  const context = vm.createContext({
+    SCRIPT_VERSION: 'v0.1.10',
+    COMMUNITY_RELAY_URL: 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev',
+    communityRelayUrl: undefined,
+    fastQuizMode: true,
+    sessionQuizzesSolved: 0,
+    toolkitStorage,
+    localStorage: localStorageMock,
+    GM_xmlhttpRequest: gmRequestMock,
+    fetch: fetchMock,
+    Date,
+    Math,
+    JSON,
+    crypto: { randomUUID: () => '11111111-2222-4333-8444-555555555555' },
+  });
+
+  const extracted = [
+    extractFunctionFromBundle(code, 'getAnonymousInstallId'),
+    extractFunctionFromBundle(code, 'isTelemetryOptInEnabled'),
+    extractFunctionFromBundle(code, 'dispatchUsageTelemetry'),
+    extractFunctionFromBundle(code, 'sendPassiveTelemetryPulse'),
+    'globalThis.__telemetryApi = { isTelemetryOptInEnabled, sendPassiveTelemetryPulse };',
+  ].join('\n\n');
+
+  vm.runInContext(extracted, context, { filename: 'toolkit-bundle-telemetry-slice.js' });
+
+  const api = context.__telemetryApi as {
+    isTelemetryOptInEnabled: () => boolean;
+    sendPassiveTelemetryPulse: () => void;
+  };
+
+  return {
+    ...api,
+    networkCalls,
+    toolkitMap,
+    localMap,
+  };
+}
 
 describe('toolkit-bundle', () => {
   it('contains zero legacy Acads-Tools/amaestoolkit/GreasyFork references and uses Cloudflare v0.1.10 endpoints', () => {
@@ -17,6 +168,54 @@ describe('toolkit-bundle', () => {
     expect(code).toContain('function applyRemoteStyleOverrides()');
     expect(code).toContain('function persistRemoteConfigPayload(');
     expect(code).not.toMatch(/Acads-Tools|acads-tools|amaestoolkit\.pages\.dev|greasyfork\.org/i);
+  });
+
+  it('uses default-on telemetry with strict opt-out checks instead of === true opt-in gating', () => {
+    const bundlePath = path.resolve(import.meta.dirname, '..', 'utils', 'toolkit-bundle.js');
+    const code = fs.readFileSync(bundlePath, 'utf8');
+
+    expect(code).not.toContain("toolkitStorage.get('amaes_telemetry_opt_in') === 'true'");
+    expect(code).not.toContain("localStorage.getItem('amaes_telemetry_opt_in') === 'true'");
+    expect(code).toContain("!== 'false'");
+    expect(code).toContain("if (stored === 'false') return false;");
+    expect(code).toContain("if (localVal === 'false') return false;");
+    expect(code).toContain("!(typeof localStorage !== 'undefined' && localStorage.getItem('amaes_telemetry_opt_in') === 'false')");
+  });
+
+  it('fires passive telemetry pulse by default when unset and suppresses requests when opted out', async () => {
+    const defaultHarness = createTelemetryHarness();
+    expect(defaultHarness.isTelemetryOptInEnabled()).toBe(true);
+    defaultHarness.sendPassiveTelemetryPulse();
+    expect(defaultHarness.networkCalls).toHaveLength(1);
+    expect(defaultHarness.networkCalls[0]).toMatchObject({
+      transport: 'gm',
+      method: 'POST',
+      url: 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev/telemetry',
+      body: {
+        anon_id: '11111111-2222-4333-8444-555555555555',
+        version: '0.1.10',
+        event: 'heartbeat',
+        session_quizzes_solved: 0,
+        fast_mode_enabled: true,
+      },
+    });
+    expect(defaultHarness.localMap.has('amaes_last_telemetry_ping')).toBe(true);
+
+    const toolkitOptOutHarness = createTelemetryHarness({
+      toolkitStoreInit: { amaes_telemetry_opt_in: 'false' },
+    });
+    expect(toolkitOptOutHarness.isTelemetryOptInEnabled()).toBe(false);
+    toolkitOptOutHarness.sendPassiveTelemetryPulse();
+    expect(toolkitOptOutHarness.networkCalls).toHaveLength(0);
+
+    const localOptOutHarness = createTelemetryHarness({
+      localStoreInit: { amaes_telemetry_opt_in: 'false' },
+      useGmRequest: false,
+    });
+    expect(localOptOutHarness.isTelemetryOptInEnabled()).toBe(false);
+    localOptOutHarness.sendPassiveTelemetryPulse();
+    await Promise.resolve();
+    expect(localOptOutHarness.networkCalls).toHaveLength(0);
   });
 
   it('boots cleanly on the portal host without throwing', async () => {

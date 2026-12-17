@@ -1,0 +1,51 @@
+name: Extension & Portal CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Study-Tool/amaes
+        uses: actions/checkout@v4
+
+      - name: Checkout Study-Tool/database
+        uses: actions/checkout@v4
+        with:
+          repository: Study-Tool/database
+          path: database
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run OPSEC identity check
+        run: bash extension/scripts/check-identity.sh
+
+      - name: Run documentation parity check
+        run: node extension/scripts/check-docs.mjs
+
+      - name: Install extension dependencies
+        working-directory: extension
+        run: npm ci
+
+      - name: Run tests, typecheck, and extension builds
+        working-directory: extension
+        run: |
+          npm test
+          npm run typecheck
+          npm run build
+          npm run build:firefox
+
+      - name: Verify portal parity and QR payload
+        env:
+          DATABASE_DATA_DIR: ./database/data
+        run: node extension/scripts/build-portal.mjs --verify-only

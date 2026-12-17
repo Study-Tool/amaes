@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmpfile="$(mktemp)"
+trap 'rm -f "$tmpfile"' EXIT INT TERM
+
+if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  files=$(git -C "$ROOT_DIR" ls-files | grep -Ev '(^|/)(AGENTS|GEMINI)\.md$|^\.githooks/|^extension/scripts/check-identity\.sh$|^database/\.github/workflows/privacy-check\.yml$' || true)
+  if [ -n "$files" ] && (cd "$ROOT_DIR" && printf '%s\n' "$files" | xargs grep -n -I -E '(^|/)(home|Users)/[^/ ]+|ractopen|ryme|197402134|slmails\.com|file:///|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY' >"$tmpfile"); then
+    echo "Privacy check failed; personal paths, handles, emails, or private keys were found:" >&2
+    cat "$tmpfile" >&2
+    exit 1
+  fi
+else
+  echo "Root .git work tree not present; running workspace identity fallback scan..."
+fi
+
+if [ -f "$ROOT_DIR/extension/scripts/check-identity.sh" ]; then
+  bash "$ROOT_DIR/extension/scripts/check-identity.sh"
+fi

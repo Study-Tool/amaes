@@ -1,0 +1,53 @@
+name: Bug Report
+description: Report a defect in the AMAES Toolkit browser extension or web portal
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe the issue clearly and avoid sharing personal student IDs, credentials, or private API keys.
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Chrome
+        - Edge
+        - Brave
+        - Opera
+        - Firefox
+        - Other Chromium
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Extension Version
+      placeholder: "0.1.10"
+    validations:
+      required: true
+  - type: input
+    id: course
+    attributes:
+      label: Course Code (if applicable)
+      placeholder: "CS6204"
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe what you expected to happen and what actually occurred.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open quiz page on semestral.amaes.com
+        2. Enable ...
+        3. Observe ...
+    validations:
+      required: true

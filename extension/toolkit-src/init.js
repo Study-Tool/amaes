@@ -114,7 +114,9 @@
         } else {
             injectCourseReviewabilityNotice();
         }
-        sendPassiveTelemetryPulse();
+        if (typeof sendPassiveTelemetryPulse === 'function' && (typeof isTelemetryOptInEnabled === 'function' ? isTelemetryOptInEnabled() : !(typeof localStorage !== 'undefined' && localStorage.getItem('amaes_telemetry_opt_in') === 'false'))) {
+            sendPassiveTelemetryPulse();
+        }
 
         if (checkIsQuizViewPage() || checkIsQuizSummaryPage() || checkIsReviewPage()) {
             try {

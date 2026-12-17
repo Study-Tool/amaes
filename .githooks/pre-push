@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 && git -C "$ROOT_DIR" rev-parse HEAD >/dev/null 2>&1; then
+  bad_identities="$(git -C "$ROOT_DIR" log -n 10 --no-merges --format='%an <%ae>%n%cn <%ce>' | grep -Ev '^(RealGoodStudent <357379015\+RealGoodStudent@users\.noreply\.github\.com>|github-actions\[bot\] <41898282\+github-actions\[bot\]@users\.noreply\.github\.com>)$' || true)"
+  if [ -n "$bad_identities" ]; then
+    echo "ERROR: Disallowed commit author/committer identity detected:" >&2
+    echo "$bad_identities" >&2
+    exit 1
+  fi
+fi
+
+exec bash "$ROOT_DIR/.githooks/privacy-check"

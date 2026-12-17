@@ -43,7 +43,6 @@ export default defineConfig({
       gecko: {
         id: 'amaes-toolkit@study-tool.org',
         strict_min_version: '109.0',
-        update_url: 'https://study-tool-amaes.pages.dev/updates.json',
       },
     },
   },
