@@ -109,7 +109,7 @@
                     qNorm,
                     ansRaw,
                     ansNorm,
-                    source: 'amauoed',
+                    source: 'study_guide',
                     verified: false,
                     confirmations: 1,
                     evidenceType: 'study_guide_candidate'
@@ -155,11 +155,11 @@
             if (onProgress) onProgress(page, allQuestions.length);
 
             try {
-                logDebug(`Fetching amauoed page ${page}: ${pageUrl}`);
+                logDebug(`Fetching study-guide page ${page}: ${pageUrl}`);
                 const html = await fetchAmauoedPage(pageUrl);
                 const questions = parseAmauoedHtml(html).map(question => ({
                     ...question,
-                    sourceUrl: cleanBase
+                    sourceUrl: null
                 }));
 
                 if (questions.length === 0) {
@@ -207,7 +207,7 @@
         if (!url || !url.trim()) {
             return {
                 status: 'empty',
-                html: '<span style="color:var(--text-muted);">Paste the amauoed.com link for this subject above.</span>'
+                html: '<span style="color:var(--text-muted);">Paste the study-guide link for this subject above.</span>'
             };
         }
 
@@ -215,7 +215,7 @@
         if (!cleanUrl.includes('amauoed.com/courses/')) {
             return {
                 status: 'invalid',
-                html: '<span style="color:var(--accent-pink); font-weight:600;">Invalid link: Must start with https://amauoed.com/courses/...</span>'
+                html: '<span style="color:var(--accent-pink); font-weight:600;">Invalid link: Must be a valid study-guide course link.</span>'
             };
         }
 
@@ -334,7 +334,7 @@
         const codeNum = cleanCode.replace(/\D+/g, '');
         const codeDept = cleanCode.replace(/\d+/g, '').toUpperCase();
 
-        setLog(`Searching amauoed.com catalog for <b>${cleanCode}</b>...`, 'var(--accent-blue)', 'Plan: Discover course directory and harvest question bank');
+        setLog(`Searching study-guide catalog for <b>${cleanCode}</b>...`, 'var(--accent-blue)', 'Plan: Discover course directory and load question bank');
 
         // Check stored or built-in first
         const direct = getStoredAmauoedUrl(cleanCode);
@@ -498,11 +498,11 @@
                 setLog(`Found & verified link for <b>${cleanCode}</b>!`, 'var(--accent-green)', 'Plan: Saved to database. Ready to fetch.');
                 return match;
             } else {
-                setLog(`No exact amauoed link found for <b>${cleanCode}</b>`, 'var(--accent-amber)', 'Plan: Paste link manually or check Google');
+                setLog(`No exact study-guide link found for <b>${cleanCode}</b>`, 'var(--accent-amber)', 'Plan: Paste link manually or check Google');
                 return null;
             }
         } catch (err) {
-            console.error('AMAUOED auto-find error:', err);
+            console.error('Study-guide auto-find error:', err);
             setLog(`Auto-search failed: Network error`, 'var(--accent-pink)', 'Plan: Check internet connection or enter link manually');
             return null;
         }
@@ -533,7 +533,7 @@
             if (sharingDisabled) {
                 normalized = normalized.filter(item => item.verified !== true &&
                     item.evidenceType === 'study_guide_candidate' &&
-                    /amauoed|jennysonline/i.test(String(item.source || '')));
+                    /amauoed|jennysonline|study_guide|study_guide_archive/i.test(String(item.source || '')));
                 localStorage.setItem(`amaes_amauoed_cache_${code}`, JSON.stringify(normalized));
             }
             if (storedSchema < ANSWER_DB_SCHEMA_VERSION) {
@@ -553,7 +553,7 @@
         if (ANSWER_SHARING_DISABLED_COURSES.has(String(code || '').toUpperCase())) {
             questions = questions.filter(item => item && item.verified !== true &&
                 item.evidenceType === 'study_guide_candidate' &&
-                /amauoed|jennysonline/i.test(String(item.source || '')));
+                /amauoed|jennysonline|study_guide|study_guide_archive/i.test(String(item.source || '')));
         }
         localStorage.setItem(`amaes_amauoed_cache_${code}`, JSON.stringify(questions));
         localStorage.setItem(`amaes_cache_schema_${code}`, String(ANSWER_DB_SCHEMA_VERSION));

@@ -461,7 +461,7 @@ describe('Uncategorized Archive Guardrails (Section 4.2)', () => {
       question: 'Which protocol translates domain names into numerical IP addresses?',
       answer: 'Domain Name System',
       verified: false,
-      source: 'jennysonline_global',
+      source: 'uncategorized_archive',
       evidenceType: 'uncategorized_fallback',
     });
 
@@ -552,7 +552,7 @@ describe('Extension IndexedDB Cache & Lazy Fetch', () => {
       question: 'Which software lifecycle model explicitly incorporates iterative risk analysis in every cycle?',
       answer: 'Spiral Model',
       verified: false,
-      source: 'jennysonline_global',
+      source: 'uncategorized_archive',
       evidenceType: 'uncategorized_fallback',
     });
 
@@ -664,10 +664,50 @@ describe('solver.js Strict Display-Only Enforcement & Course-First Precedence', 
     // Display-only hints rendered on all 3 questions with clear unverified label
     const hints = Array.from(harness.document.querySelectorAll('.amaes-uncategorized-hint'));
     expect(hints).toHaveLength(3);
+    expect(hints[0].getAttribute('data-amaes-source') ?? (hints[0] as HTMLElement).dataset?.amaesSource).toBe('jennysonline_global');
     expect(hints[0].textContent).toContain('Uncategorized Archive Hint (Unverified)');
     expect(hints[0].textContent).toContain('TCP');
     expect(hints[1].textContent).toContain('Stack');
     expect(hints[2].textContent).toContain('ARP');
+  });
+
+  it('enforces strict autoSelect: false and banner.dataset.amaesSource for uncategorized_archive', () => {
+    const html = `
+      <div class="que multichoice" id="q1">
+        <div class="formulation">
+          <div class="qtext">Which transport layer protocol provides connection-oriented reliable byte streams?</div>
+          <div class="answer">
+            <div class="r0"><input type="radio" name="q1" value="0"><label>a. UDP</label></div>
+            <div class="r1"><input type="radio" name="q1" value="1"><label>b. TCP</label></div>
+          </div>
+        </div>
+      </div>
+    `;
+    const harness = createSolverHarness({
+      html,
+      autoPickQuiz: true,
+      autoQuizMode: true,
+      autoPickStudyGuideFallback: true,
+    });
+    const uncatDb = [
+      {
+        qRaw: 'Which transport layer protocol provides connection-oriented reliable byte streams?',
+        qNorm: 'which transport layer protocol provides connection-oriented reliable byte streams',
+        ansRaw: 'TCP',
+        ansNorm: 'tcp',
+        verified: false,
+        source: 'uncategorized_archive',
+        evidenceType: 'uncategorized_fallback',
+      },
+    ];
+    expect(harness.isAutoSelectableCandidate(uncatDb[0])).toBe(false);
+    expect(harness.isConfirmedCandidate({ ...uncatDb[0], verified: true })).toBe(false);
+    harness.highlightQuizAnswers(uncatDb, true, true);
+    const radios = Array.from(harness.document.querySelectorAll('input[type="radio"]')) as HTMLInputElement[];
+    expect(radios.every((r) => !r.checked)).toBe(true);
+    const hint = harness.document.querySelector('.amaes-uncategorized-hint') as HTMLElement | null;
+    expect(hint).not.toBeNull();
+    expect(hint?.dataset?.amaesSource).toBe('uncategorized_archive');
   });
 
   it('invokes __amaesLookupUncategorized asynchronously once per unmatched question, renders escaped display-only hint, and never clicks inputs', async () => {

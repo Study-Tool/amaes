@@ -143,7 +143,7 @@ function renderUnifiedHeader({ rootRel, coursesRel, activeSection }) {
 }
 
 export function loadUncategorizedFromDataDir(dataDir = DEFAULT_DATA_DIR) {
-  const uncatPath = path.join(dataDir, 'jennysonline', '_uncategorized.json');
+  const uncatPath = path.join(dataDir, 'archive', '_uncategorized.json');
   if (!fs.existsSync(uncatPath)) return null;
 
   const rawBytes = fs.readFileSync(uncatPath);
@@ -178,13 +178,13 @@ export function loadUncategorizedFromDataDir(dataDir = DEFAULT_DATA_DIR) {
 
   return {
     code: 'UNCATEGORIZED',
-    title: String(raw.subjectName || "Uncategorized (Jenny's Online Archive)").trim(),
+    title: String(raw.subjectName || 'Uncategorized Study Archive').trim(),
     dept: { slug: 'other', label: 'Uncategorized Archive' },
     slug: 'uncategorized',
     updatedAt,
     updatedDate,
     sha256,
-    rawPath: 'data/jennysonline/_uncategorized.json',
+    rawPath: null,
     isUncategorized: true,
     verifiedCount: 0,
     studyGuideCount: questions.length,
@@ -213,22 +213,22 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
     rootMap.set(code, { raw, rawBytes, fileName: file });
   }
 
-  const amaDir = path.join(dataDir, 'amauoed');
-  const amaMap = new Map();
-  if (fs.existsSync(amaDir)) {
-    const amaFiles = fs.readdirSync(amaDir)
+  const sgDir = path.join(dataDir, 'study-guides');
+  const sgMap = new Map();
+  if (fs.existsSync(sgDir)) {
+    const sgFiles = fs.readdirSync(sgDir)
       .filter((f) => f.endsWith('.json'))
       .sort();
-    for (const file of amaFiles) {
-      const fullPath = path.join(amaDir, file);
+    for (const file of sgFiles) {
+      const fullPath = path.join(sgDir, file);
       const rawBytes = fs.readFileSync(fullPath);
       const raw = JSON.parse(rawBytes.toString('utf8'));
       const code = String(raw.subjectCode || path.basename(file, '.json')).trim().toUpperCase();
-      amaMap.set(code, { raw, rawBytes, fileName: file });
+      sgMap.set(code, { raw, rawBytes, fileName: file });
     }
   }
 
-  const allCodes = Array.from(new Set([...rootMap.keys(), ...amaMap.keys()])).sort();
+  const allCodes = Array.from(new Set([...rootMap.keys(), ...sgMap.keys()])).sort();
   const courses = [];
   let totalVerified = 0;
   let totalQuestions = 0;
@@ -236,43 +236,41 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
 
   for (const code of allCodes) {
     const rootEntry = rootMap.get(code) || null;
-    const amaEntry = amaMap.get(code) || null;
+    const sgEntry = sgMap.get(code) || null;
 
     if (rootEntry && rootEntry.raw.answerSharingDisabled) continue;
-    if (!rootEntry && amaEntry && amaEntry.raw.answerSharingDisabled) continue;
+    if (!rootEntry && sgEntry && sgEntry.raw.answerSharingDisabled) continue;
 
     const rootName = rootEntry ? String(rootEntry.raw.subjectName || '').trim() : '';
-    const amaName = amaEntry ? String(amaEntry.raw.subjectName || '').trim() : '';
+    const sgName = sgEntry ? String(sgEntry.raw.subjectName || '').trim() : '';
     const title = (rootName && rootName.toUpperCase() !== code)
       ? rootName
-      : (amaName && amaName.toUpperCase() !== code)
-      ? amaName
+      : (sgName && sgName.toUpperCase() !== code)
+      ? sgName
       : (COURSE_TITLE_MAP[code] || code);
 
     const dept = classifyDept(code);
     const slug = buildCourseSlug(code, title);
 
     const rootUpdated = rootEntry && rootEntry.raw.updatedAt ? String(rootEntry.raw.updatedAt) : '';
-    const amaUpdated = amaEntry && amaEntry.raw.updatedAt ? String(amaEntry.raw.updatedAt) : '';
-    const updatedAt = [rootUpdated, amaUpdated].filter(Boolean).sort().pop() || '';
+    const sgUpdated = sgEntry && sgEntry.raw.updatedAt ? String(sgEntry.raw.updatedAt) : '';
+    const updatedAt = [rootUpdated, sgUpdated].filter(Boolean).sort().pop() || '';
     const updatedDate = updatedAt ? updatedAt.slice(0, 10) : '';
 
-    const sha256 = (rootEntry && amaEntry)
+    const sha256 = (rootEntry && sgEntry)
       ? crypto
           .createHash('sha256')
-          .update(Buffer.concat([rootEntry.rawBytes, Buffer.from('\n', 'utf8'), amaEntry.rawBytes]))
+          .update(Buffer.concat([rootEntry.rawBytes, Buffer.from('\n', 'utf8'), sgEntry.rawBytes]))
           .digest('hex')
       : crypto
           .createHash('sha256')
-          .update((rootEntry || amaEntry).rawBytes)
+          .update((rootEntry || sgEntry).rawBytes)
           .digest('hex');
 
-    const rawPath = rootEntry
-      ? `data/${rootEntry.fileName}`
-      : `data/amauoed/${amaEntry.fileName}`;
+    const rawPath = rootEntry ? `data/${rootEntry.fileName}` : null;
 
     const rootQuestions = rootEntry && Array.isArray(rootEntry.raw.questions) ? rootEntry.raw.questions : [];
-    const amaQuestions = amaEntry && Array.isArray(amaEntry.raw.questions) ? amaEntry.raw.questions : [];
+    const sgQuestions = sgEntry && Array.isArray(sgEntry.raw.questions) ? sgEntry.raw.questions : [];
 
     const seenQ = new Set();
     const demotedKeys = new Set();
@@ -320,7 +318,7 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
       questions.push(entry);
     }
 
-    for (const q of amaQuestions) {
+    for (const q of sgQuestions) {
       if (!q || typeof q !== 'object') continue;
       const qText = String(q.question || '').trim();
       const ansText = getAnswerText(q);
@@ -362,7 +360,7 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
       return a.question.localeCompare(b.question);
     });
 
-    const rawCount = rootQuestions.length + amaQuestions.length;
+    const rawCount = rootQuestions.length + sgQuestions.length;
     courses.push({
       code,
       title,
@@ -454,11 +452,12 @@ function renderCoursePage(course, assets, latestVersion) {
   }).join('\n');
 
   const updatedText = course.updatedDate ? ` · Updated ${escapeHtml(course.updatedDate)}` : '';
-  const rawDbPath = (course.rawPath || `data/${course.code}.json`)
-    .split('/')
-    .map((seg) => encodeURIComponent(seg))
-    .join('/');
-  const rawDbHref = `https://github.com/Study-Tool/database/blob/main/${rawDbPath}`;
+  const rawDbHref = course.rawPath
+    ? `https://github.com/Study-Tool/database/blob/main/${course.rawPath
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/')}`
+    : 'https://github.com/Study-Tool/database';
 
   return `<!doctype html>
 <html lang="en">
@@ -634,8 +633,8 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   const prevUrl = safePage > 1 ? `${SITE_BASE}${uncategorizedPageHref(safePage - 1, safePage)}` : '';
   const nextUrl = safePage < totalPages ? `${SITE_BASE}${uncategorizedPageHref(safePage + 1, safePage)}` : '';
   const metaDesc = isFirstPage
-    ? `Browse and search ${totalCount.toLocaleString()} uncategorized, unverified AMAOEd and AMAES study-guide entries sourced from Jenny's Online ALL Answers archive. Paginated reference archive powered by AMAES Toolkit.`
-    : `Page ${safePage} of ${totalPages} (questions ${rangeLabel} of ${totalCount.toLocaleString()}) in the uncategorized AMAOEd and AMAES study-guide archive sourced from Jenny's Online ALL Answers.`;
+    ? `Browse and search ${totalCount.toLocaleString()} uncategorized, unverified AMAOEd and AMAES study-guide entries from the uncategorized study archive. Paginated reference archive powered by AMAES Toolkit.`
+    : `Page ${safePage} of ${totalPages} (questions ${rangeLabel} of ${totalCount.toLocaleString()}) in the uncategorized AMAOEd and AMAES study-guide reference archive.`;
 
   const breadcrumbItems = [
     { '@type': 'ListItem', position: 1, name: 'AMAES Toolkit', item: `${SITE_BASE}/` },
@@ -677,7 +676,7 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   }).join('\n');
 
   const updatedText = course.updatedDate ? ` · Updated ${escapeHtml(course.updatedDate)}` : '';
-  const rawDbHref = 'https://github.com/Study-Tool/database/blob/main/data/jennysonline/_uncategorized.json';
+  const rawDbHref = 'https://github.com/Study-Tool/database';
   const prevLinkTag = prevUrl ? `\n  <link rel="prev" href="${escapeHtml(prevUrl)}">` : '';
   const nextLinkTag = nextUrl ? `\n  <link rel="next" href="${escapeHtml(nextUrl)}">` : '';
   const staticPaginationHtml = renderStaticPaginationNav(safePage, totalPages);
@@ -690,7 +689,7 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
-  <meta name="keywords" content="AMAES uncategorized answers, Jenny's Online ALL Answers, AMAOEd study archive, AMAES Toolkit">
+  <meta name="keywords" content="AMAES uncategorized answers, uncategorized study archive, AMAOEd study archive, AMAES Toolkit">
   <meta name="robots" content="index, follow">
   <meta name="amaes-version" content="${escapeHtml(latestVersion)}">
   <meta name="amaes-root" content="${rootMeta}">
@@ -743,7 +742,7 @@ ${jsonLd}
           <a href="/search" data-local-href="${rootRel}search.html">Search Verified First</a>
         </div>
         <p>
-          <strong>Display-only uncategorized archive.</strong> These ${totalCount.toLocaleString()} net-new entries come from the public Jenny's Online ALL Answers sheet and do not carry verified Moodle course metadata. They are never auto-selected in quizzes, and flagged items may contain conflicting answers or 255-character truncations.
+          <strong>Display-only uncategorized archive.</strong> These ${totalCount.toLocaleString()} net-new entries come from community uncategorized study-guide archives and do not carry verified Moodle course metadata. They are never auto-selected in quizzes, and flagged items may contain conflicting answers or 255-character truncations.
         </p>
       </aside>
     </section>
@@ -839,7 +838,7 @@ function renderCoursesIndex(courses, totalVerified, totalQuestions, assets, late
   });
 
   if (uncategorized) {
-    const uncatSearchBlob = escapeHtml(`uncategorized ${uncategorized.title} jenny's online archive unverified study archive all answers`.toLowerCase());
+    const uncatSearchBlob = escapeHtml(`uncategorized ${uncategorized.title} unverified study archive all answers`.toLowerCase());
     courseCards.push(`<a class="course-card course-card-uncategorized" href="${escapeHtml(uncategorized.canonicalPath)}" data-local-href="${escapeHtml(uncategorized.relativeFromCoursesIndex)}" data-code="UNCATEGORIZED" data-dept="other" data-uncategorized="true" data-search="${uncatSearchBlob}">
       <div class="course-card-top">
         <span class="course-code-tag">UNCATEGORIZED</span>

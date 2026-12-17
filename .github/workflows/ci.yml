@@ -30,6 +30,9 @@ jobs:
       - name: Run OPSEC identity check
         run: bash extension/scripts/check-identity.sh
 
+      - name: Run source neutrality check
+        run: node extension/scripts/check-source-neutrality.mjs
+
       - name: Run documentation parity check
         run: node extension/scripts/check-docs.mjs
 

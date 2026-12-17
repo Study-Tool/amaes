@@ -39,10 +39,15 @@
             const lowerTrustSources = new Set([
                 'cloud-community',
                 'cloud-recent',
+                'study-guide',
+                'study_guide',
+                'study_guide_archive',
+                'uncategorized_archive',
                 'study-guide-amauoed',
                 'study-guide-jennysonline',
                 'amauoed',
                 'jennysonline',
+                'jennysonline_global',
                 'ai-inference',
                 'google gemini ai'
             ]);
@@ -361,9 +366,12 @@
                 srcStr === 'Grades-Harvester' ||
                 srcStr === 'Batch-Course-Harvester';
             const isExternalOrAiSource = srcLower.startsWith('cloud-') ||
-                srcLower.startsWith('study-guide-') ||
+                srcLower.startsWith('study-guide') ||
+                srcLower.startsWith('study_guide') ||
+                srcLower === 'uncategorized_archive' ||
                 srcLower === 'amauoed' ||
                 srcLower === 'jennysonline' ||
+                srcLower === 'jennysonline_global' ||
                 srcLower.includes('gemini') ||
                 srcLower === 'github-push' ||
                 srcLower === 'ai-inference' ||
@@ -376,8 +384,10 @@
                     if (!q) return false;
                     const qSrc = String(q.source || '').toLowerCase();
                     const qEv = String(q.evidenceType || '').toLowerCase();
-                    if (qSrc.startsWith('cloud-') || qSrc.startsWith('study-guide-') ||
+                    if (qSrc.startsWith('cloud-') || qSrc.startsWith('study-guide') ||
+                        qSrc.startsWith('study_guide') || qSrc === 'uncategorized_archive' ||
                         qSrc === 'amauoed' || qSrc === 'jennysonline' ||
+                        qSrc === 'jennysonline_global' ||
                         qSrc.includes('gemini') || qSrc === 'github-push' ||
                         qSrc === 'ai-inference' || qSrc === 'ai_inference') {
                         return false;
@@ -410,7 +420,7 @@
 
     // Direct GitHub REST API / Web Editor Answer Exporter & Contributor
     async function pushAnswersToGitHub(subCode, questionsToPush, options = {}) {
-        const repoOwner = localStorage.getItem('amaes_github_owner') || 'Acads-Tools';
+        const repoOwner = localStorage.getItem('amaes_github_owner') || 'Study-Tool';
         const repoName = localStorage.getItem('amaes_github_repo') || 'database';
         const pat = localStorage.getItem('amaes_github_token');
         const branch = localStorage.getItem('amaes_github_branch') || 'main';
@@ -607,7 +617,7 @@
         }
     }
 
-    // Multi-Tier Cloud Database Synchronization (Verified + AMAUOED Tiers)
+    // Multi-Tier Cloud Database Synchronization (Verified + Study Guide Tiers)
     async function syncAnswersFromCloud(subCode, cloudUrl = null, courseTitle = '') {
         if (!subCode || subCode.toUpperCase() === 'DEFAULT' || subCode.toUpperCase() === 'GENERAL') {
             throw new Error('Please select or specify a valid subject code (e.g. CS6301, ITE6301)');
@@ -673,7 +683,8 @@
                     !Array.isArray(cached.answers) ||
                     cached.answers.length > 5000 ||
                     cached.answers.some(answer => !answer || answer.verified !== false ||
-                        answer.evidenceType !== 'study_guide_candidate' || answer.source !== source)) {
+                        answer.evidenceType !== 'study_guide_candidate' ||
+                        (answer.source !== source && answer.source !== 'study_guide' && answer.source !== 'amauoed'))) {
                     return null;
                 }
                 return cached;
@@ -689,9 +700,9 @@
                     ...answer,
                     verified: false,
                     confirmations: 1,
-                    source,
+                    source: answer.source || source,
                     evidenceType: 'study_guide_candidate',
-                    sourceUrl: answer.sourceUrl || sourceUrl
+                    sourceUrl: null
                 }));
             if (!safeAnswers.length) return null;
             const snapshot = { savedAt, sourceUrl, answers: safeAnswers };
@@ -718,7 +729,7 @@
                     confirmations: 1,
                     source,
                     evidenceType: 'study_guide_candidate',
-                    sourceUrl: question.sourceUrl || payload.sourceUrl || ''
+                    sourceUrl: null
                 };
             }).filter(question => question.qNorm && question.ansNorm);
         }
@@ -759,27 +770,28 @@
         }
 
         async function loadAmauoedStudyGuideForCourse(code, courseTitle) {
-            const source = 'amauoed';
-            const local = readStudyGuideLocalCache(source, code);
+            const cacheKeySource = 'amauoed';
+            const source = 'study_guide';
+            const local = readStudyGuideLocalCache(cacheKeySource, code);
             let shared = null;
             try {
-                shared = await fetchStudyGuideJson(`${CLOUD_DB_AMAUOED_URL}${code}.json`);
+                shared = await fetchStudyGuideJson(`${CLOUD_DB_STUDY_GUIDES_URL}${code}.json`);
                 const answers = parseStudyGuideTier(shared, code, source);
                 if (answers.length && studyGuideTierIsFresh(shared)) {
                     const snapshot = writeStudyGuideLocalCache(
-                        source, code, shared.sourceUrl, answers,
+                        cacheKeySource, code, null, answers,
                         Date.parse(shared.refreshedAt || shared.updatedAt)
                     );
-                    mergeAnswersIntoCache(code, snapshot.answers, 'Study-Guide-Amauoed');
+                    mergeAnswersIntoCache(code, snapshot.answers, 'Study-Guide');
                     return snapshot.answers;
                 }
             } catch (error) {
-                if (!/HTTP 404/.test(error.message)) logDebug(`AMAUOED shared snapshot note for ${code}: ${error.message}`);
+                if (!/HTTP 404/.test(error.message)) logDebug(`Study-guide shared snapshot note for ${code}: ${error.message}`);
             }
 
             if (local) {
                 queueStudyGuideRefresh(code);
-                mergeAnswersIntoCache(code, local.answers, 'Study-Guide-Amauoed');
+                mergeAnswersIntoCache(code, local.answers, 'Study-Guide');
                 return local.answers;
             }
 
@@ -790,25 +802,25 @@
                     const candidates = scraped.map(answer => ({
                         ...answer,
                         verified: false,
-                        source: 'amauoed',
+                        source: 'study_guide',
                         evidenceType: 'study_guide_candidate',
-                        sourceUrl: url
+                        sourceUrl: null
                     }));
-                    const snapshot = writeStudyGuideLocalCache(source, code, url, candidates);
+                    const snapshot = writeStudyGuideLocalCache(cacheKeySource, code, null, candidates);
                     if (snapshot) {
                         queueStudyGuideRefresh(code);
-                        mergeAnswersIntoCache(code, snapshot.answers, 'Study-Guide-Amauoed');
+                        mergeAnswersIntoCache(code, snapshot.answers, 'Study-Guide');
                         return snapshot.answers;
                     }
                 }
             } catch (error) {
-                logDebug(`AMAUOED live lookup note for ${code}: ${error.message}`);
+                logDebug(`Study-guide live lookup note for ${code}: ${error.message}`);
             }
 
             queueStudyGuideRefresh(code);
             const stale = shared ? parseStudyGuideTier(shared, code, source) : [];
             const fallback = stale.length ? stale : (local ? local.answers : []);
-            if (fallback.length) mergeAnswersIntoCache(code, fallback, 'Study-Guide-Amauoed');
+            if (fallback.length) mergeAnswersIntoCache(code, fallback, 'Study-Guide');
             return fallback;
         }
 
@@ -823,7 +835,7 @@
                 ]);
                 const answers = [];
                 results.forEach((result, index) => {
-                    const source = index === 0 ? 'AMAUOED' : "Jenny's Online";
+                    const source = index === 0 ? 'Study Guide' : 'Study Archive';
                     if (result.status === 'fulfilled') answers.push(...result.value);
                     else logDebug(`${source} course lookup note for ${cleanCode}: ${result.reason.message}`);
                 });
@@ -914,8 +926,8 @@
 
         // Study-guide sources have independent local/shared freshness and remain unverified.
         const studyGuideAnswers = await refreshStudyGuideSourcesForCourse(cleanSubCode, resolvedCourseTitle);
-        amauoedCount = studyGuideAnswers.filter(answer => answer.source === 'amauoed').length;
-        jennysonlineCount = studyGuideAnswers.filter(answer => answer.source === 'jennysonline').length;
+        amauoedCount = studyGuideAnswers.filter(answer => answer.source === 'study_guide' || answer.source === 'amauoed').length;
+        jennysonlineCount = studyGuideAnswers.filter(answer => answer.source === 'study_guide_archive' || answer.source === 'jennysonline').length;
 
         const cachedCount = verifiedCount + communityCount + recentCount + amauoedCount;
         const totalAvailable = cachedCount + jennysonlineCount;
@@ -1011,7 +1023,7 @@
             const courseTitle = courseInfo && String(courseInfo.subjectCode || '').toUpperCase() === String(code).toUpperCase()
                 ? courseInfo.subjectName || ''
                 : '';
-            // 1. Check local cache: If answers already exist locally, avoid unnecessary scraping or network calls
+            // 1. Check local cache: If answers already exist locally, avoid unnecessary study-guide or network calls
             const existing = getCachedAnswers(code) || [];
             if (existing.length > 0) {
                 try {
@@ -1225,14 +1237,14 @@
         const queList = rootDoc.querySelectorAll('.que');
         if (queList.length === 0) return { success: false, error: 'No questions found on review page', questions: [] };
 
-        // Reviewability Safety Guard: If feedback and marks are hidden, disable scraping!
+        // Reviewability Safety Guard: If feedback and marks are hidden, disable collection!
         const reviewability = evaluateReviewPageReviewability(rootDoc);
         if (!reviewability.isReviewable) {
             return {
                 success: false,
                 unreviewable: true,
                 reason: reviewability.reason,
-                error: 'Moodle has hidden answer feedback and marks for this assessment. Answer scraping is safely paused.',
+                error: 'Moodle has hidden answer feedback and marks for this assessment. Answer capture is safely paused.',
                 questions: []
             };
         }
@@ -3600,14 +3612,14 @@
                     <span style="display:inline-flex; align-items:center; color:#92400e;">${ICONS.lock}</span>
                     <div>
                         <div style="font-weight:800; font-size:13px; color:#92400e;">Non-Reviewable Assessment — Auto-Harvesting Paused</div>
-                        <div style="font-size:11.5px; color:#b45309; margin-top:2px;">Moodle has hidden answer feedback and marks for this assessment. Answer scraping is safely disabled to prevent unverified data pollution.</div>
+                        <div style="font-size:11.5px; color:#b45309; margin-top:2px;">Moodle has hidden answer feedback and marks for this assessment. Answer capture is safely disabled to prevent unverified data pollution.</div>
                     </div>
                 `;
                 const mainArea = document.querySelector('#region-main, main, [role="main"]') || document.body;
                 mainArea.prepend(banner);
             }
-            setLog("<b>Non-Reviewable Assessment:</b> Answer feedback and marks are hidden by Moodle for this attempt. Answer scraping safely paused.", "var(--accent-amber)");
-            showToast("Non-reviewable assessment: answer scraping safely paused.", 4000);
+            setLog("<b>Non-Reviewable Assessment:</b> Answer feedback and marks are hidden by Moodle for this attempt. Answer capture safely paused.", "var(--accent-amber)");
+            showToast("Non-reviewable assessment: answer capture safely paused.", 4000);
             return;
         }
 
@@ -3974,7 +3986,7 @@
                             <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 8px; padding: 14px; text-align: center;">
                                 <div style="font-weight: 700; color: var(--accent-pink, #f43f5e); font-size: 13px; margin-bottom: 4px;">No Saved Answers in Local Storage Yet</div>
                                 <div style="font-size: 11px; color: var(--text-secondary, #cbd5e1); line-height: 1.5;">
-                                    Complete or review a quiz in Moodle to harvest verified answers, or scrape answers from amauoed.com. Once answers are saved in your local storage, you can share them here with 1 click!
+                                    Complete or review a quiz in Moodle to collect verified answers, or sync community study guides. Once answers are saved in your local storage, you can share them here with 1 click!
                                 </div>
                             </div>
                         ` : `
@@ -4113,7 +4125,7 @@
                         issueBody = `### Community Answer Contribution\n\n**Subject**: ${targetCode}\n**Total Questions**: ${questions.length}\n**Submitted At**: ${new Date().toISOString()}\n\n> [!NOTE]\n> The JSON payload (${questions.length} questions) was automatically copied to your clipboard!\n> Simply press **Ctrl + V** (or Cmd + V) below inside this text box to paste it, then click **"Submit new issue"**.\n\n\`\`\`json\nPASTE_HERE\n\`\`\`\n`;
                     }
 
-                    const ghUrl = `https://github.com/Acads-Tools/database/issues/new?title=${encodeURIComponent(issueTitle)}&body=${encodeURIComponent(issueBody)}&labels=community-contribution`;
+                    const ghUrl = `https://github.com/Study-Tool/database/issues/new?title=${encodeURIComponent(issueTitle)}&body=${encodeURIComponent(issueBody)}&labels=community-contribution`;
                     
                     window.open(ghUrl, '_blank');
 

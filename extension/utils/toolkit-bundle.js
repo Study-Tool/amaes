@@ -1952,7 +1952,9 @@ export function bootToolkit(gmApi) {
         questions.forEach(q => {
             const s = (q.source || '').toLowerCase();
             const sources = Array.isArray(q.sources) ? q.sources.map(x => (x || '').toLowerCase()) : [];
-            const isStudyGuide = s.includes('amauoed') || s.includes('jennysonline') || sources.some(x => x.includes('amauoed') || x.includes('jennysonline'));
+            const isStudyGuide = s.includes('study_guide') || s.includes('study-guide') || s.includes('study_guide_archive') ||
+                s.includes('amauoed') || s.includes('jennysonline') ||
+                sources.some(x => x.includes('study_guide') || x.includes('study-guide') || x.includes('study_guide_archive') || x.includes('amauoed') || x.includes('jennysonline'));
             if (isStudyGuide) {
                 amauoedCount++;
             } else {
@@ -2672,7 +2674,7 @@ export function bootToolkit(gmApi) {
     let fastQuizMode = localStorage.getItem('amaes_fast_quiz_mode') !== 'false'; // default true (built-in fast answers & accelerated transitions)
     let autoPickQuiz = localStorage.getItem('amaes_auto_pick_quiz') !== 'false'; // default true: auto-select verified answers
     let autoNextVerified = localStorage.getItem('amaes_auto_next_verified') !== 'false'; // default true: auto-advance when solver answers verified question
-    let autoPickStudyGuideFallback = localStorage.getItem('amaes_auto_pick_study_guide_fallback') !== 'false'; // default true: automatically use online study guides (Jenny & AMA)
+    let autoPickStudyGuideFallback = localStorage.getItem('amaes_auto_pick_study_guide_fallback') !== 'false'; // default true: automatically use online study guides
     let autoNextQuiz = localStorage.getItem('amaes_auto_next_quiz') === 'true'; // default false: manual answers do NOT auto-advance by default (safe review)
     let adaptiveProbeQuiz = localStorage.getItem('amaes_adaptive_probe_quiz') !== 'false'; // default true: rotate choices across unreviewed attempts until 100%
     let adaptiveProbeBudget = parseInt(localStorage.getItem('amaes_adaptive_probe_budget') || '2', 10); // default: probe at most 2 unverified questions per attempt
@@ -2708,14 +2710,14 @@ export function bootToolkit(gmApi) {
     let autoHarvestGrades = localStorage.getItem('amaes_auto_harvest_grades') !== 'false'; // default true: auto-harvest past quizzes on course/grades open
     let storedCloudDbUrl = localStorage.getItem('amaes_cloud_db_url');
     if (storedCloudDbUrl && storedCloudDbUrl.includes('lms-study-hub')) {
-        storedCloudDbUrl = storedCloudDbUrl.replace('lms-study-hub', 'Study-Tool').replace('Study-Tool', 'Study-Tool');
+        storedCloudDbUrl = storedCloudDbUrl.replace('lms-study-hub', 'Study-Tool');
         localStorage.setItem('amaes_cloud_db_url', storedCloudDbUrl);
     }
     let cloudDbBaseUrl = storedCloudDbUrl || 'https://raw.githubusercontent.com/Study-Tool/database/main/data/verified/';
     const communityDbBaseUrl = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/community/';
     const CLOUD_DB_FALLBACK_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/';
-    const CLOUD_DB_AMAUOED_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/amauoed/';
-    const CLOUD_DB_JENNYSONLINE_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/jennysonline/';
+    const CLOUD_DB_STUDY_GUIDES_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/study-guides/';
+    const CLOUD_DB_ARCHIVE_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/archive/';
     const DEFAULT_COMMUNITY_RELAY_URL = COMMUNITY_RELAY_URL;
     let storedRelayUrl = localStorage.getItem('amaes_community_relay_url');
     if (storedRelayUrl && (!storedRelayUrl.includes('study-tool-amaes-relay.workers.dev') || storedRelayUrl === 'https://amaes-community-relay.workers.dev')) {
@@ -3920,7 +3922,7 @@ export function bootToolkit(gmApi) {
         return true;
     }
 
-// --- sync/amauoed.js ---
+// --- sync/study-guides.js ---
     // ==========================================
     // AMAUOED Engine (Fetch, Cache & Match)
     // ==========================================
@@ -4032,7 +4034,7 @@ export function bootToolkit(gmApi) {
                     qNorm,
                     ansRaw,
                     ansNorm,
-                    source: 'amauoed',
+                    source: 'study_guide',
                     verified: false,
                     confirmations: 1,
                     evidenceType: 'study_guide_candidate'
@@ -4078,11 +4080,11 @@ export function bootToolkit(gmApi) {
             if (onProgress) onProgress(page, allQuestions.length);
 
             try {
-                logDebug(`Fetching amauoed page ${page}: ${pageUrl}`);
+                logDebug(`Fetching study-guide page ${page}: ${pageUrl}`);
                 const html = await fetchAmauoedPage(pageUrl);
                 const questions = parseAmauoedHtml(html).map(question => ({
                     ...question,
-                    sourceUrl: cleanBase
+                    sourceUrl: null
                 }));
 
                 if (questions.length === 0) {
@@ -4130,7 +4132,7 @@ export function bootToolkit(gmApi) {
         if (!url || !url.trim()) {
             return {
                 status: 'empty',
-                html: '<span style="color:var(--text-muted);">Paste the amauoed.com link for this subject above.</span>'
+                html: '<span style="color:var(--text-muted);">Paste the study-guide link for this subject above.</span>'
             };
         }
 
@@ -4138,7 +4140,7 @@ export function bootToolkit(gmApi) {
         if (!cleanUrl.includes('amauoed.com/courses/')) {
             return {
                 status: 'invalid',
-                html: '<span style="color:var(--accent-pink); font-weight:600;">Invalid link: Must start with https://amauoed.com/courses/...</span>'
+                html: '<span style="color:var(--accent-pink); font-weight:600;">Invalid link: Must be a valid study-guide course link.</span>'
             };
         }
 
@@ -4257,7 +4259,7 @@ export function bootToolkit(gmApi) {
         const codeNum = cleanCode.replace(/\D+/g, '');
         const codeDept = cleanCode.replace(/\d+/g, '').toUpperCase();
 
-        setLog(`Searching amauoed.com catalog for <b>${cleanCode}</b>...`, 'var(--accent-blue)', 'Plan: Discover course directory and harvest question bank');
+        setLog(`Searching study-guide catalog for <b>${cleanCode}</b>...`, 'var(--accent-blue)', 'Plan: Discover course directory and load question bank');
 
         // Check stored or built-in first
         const direct = getStoredAmauoedUrl(cleanCode);
@@ -4421,11 +4423,11 @@ export function bootToolkit(gmApi) {
                 setLog(`Found & verified link for <b>${cleanCode}</b>!`, 'var(--accent-green)', 'Plan: Saved to database. Ready to fetch.');
                 return match;
             } else {
-                setLog(`No exact amauoed link found for <b>${cleanCode}</b>`, 'var(--accent-amber)', 'Plan: Paste link manually or check Google');
+                setLog(`No exact study-guide link found for <b>${cleanCode}</b>`, 'var(--accent-amber)', 'Plan: Paste link manually or check Google');
                 return null;
             }
         } catch (err) {
-            console.error('AMAUOED auto-find error:', err);
+            console.error('Study-guide auto-find error:', err);
             setLog(`Auto-search failed: Network error`, 'var(--accent-pink)', 'Plan: Check internet connection or enter link manually');
             return null;
         }
@@ -4456,7 +4458,7 @@ export function bootToolkit(gmApi) {
             if (sharingDisabled) {
                 normalized = normalized.filter(item => item.verified !== true &&
                     item.evidenceType === 'study_guide_candidate' &&
-                    /amauoed|jennysonline/i.test(String(item.source || '')));
+                    /amauoed|jennysonline|study_guide|study_guide_archive/i.test(String(item.source || '')));
                 localStorage.setItem(`amaes_amauoed_cache_${code}`, JSON.stringify(normalized));
             }
             if (storedSchema < ANSWER_DB_SCHEMA_VERSION) {
@@ -4476,15 +4478,15 @@ export function bootToolkit(gmApi) {
         if (ANSWER_SHARING_DISABLED_COURSES.has(String(code || '').toUpperCase())) {
             questions = questions.filter(item => item && item.verified !== true &&
                 item.evidenceType === 'study_guide_candidate' &&
-                /amauoed|jennysonline/i.test(String(item.source || '')));
+                /amauoed|jennysonline|study_guide|study_guide_archive/i.test(String(item.source || '')));
         }
         localStorage.setItem(`amaes_amauoed_cache_${code}`, JSON.stringify(questions));
         localStorage.setItem(`amaes_cache_schema_${code}`, String(ANSWER_DB_SCHEMA_VERSION));
     }
 
-// --- sync/jennysonline.js ---
+// --- sync/archive-guides.js ---
 // ==========================================
-// Jenny's Online public study-guide sources
+// Study Archive public study-guide sources
 // ==========================================
 
 const jennysonlineSessionCache = new Map();
@@ -4504,13 +4506,14 @@ function readJennysonlinePersistentCache(code) {
             Date.now() - cached.savedAt >= JENNYSONLINE_CACHE_TTL ||
             !Array.isArray(cached.answers) || cached.answers.length > 5000 ||
             cached.answers.some(answer => !answer || answer.verified !== false ||
-                answer.source !== 'jennysonline' || answer.evidenceType !== 'study_guide_candidate')) {
+                (answer.source !== 'study_guide_archive' && answer.source !== 'jennysonline') ||
+                answer.evidenceType !== 'study_guide_candidate')) {
             localStorage.removeItem(getJennysonlineCacheKey(code));
             return null;
         }
         return cached.answers;
     } catch (error) {
-        if (typeof logDebug === 'function') logDebug(`Jenny's Online local cache read note: ${error.message}`);
+        if (typeof logDebug === 'function') logDebug(`Study archive local cache read note: ${error.message}`);
         return null;
     }
 }
@@ -4522,7 +4525,7 @@ function writeJennysonlinePersistentCache(code, answers, savedAt = Date.now()) {
             answers
         }));
     } catch (error) {
-        if (typeof logDebug === 'function') logDebug(`Jenny's Online local cache write note: ${error.message}`);
+        if (typeof logDebug === 'function') logDebug(`Study archive local cache write note: ${error.message}`);
     }
 }
 
@@ -4595,9 +4598,9 @@ function parseJennysonlineSharedSnapshot(registry) {
                 choices: Array.isArray(question.choices) ? question.choices : [],
                 verified: false,
                 confirmations: 1,
-                source: 'jennysonline',
+                source: 'study_guide_archive',
                 evidenceType: 'study_guide_candidate',
-                sourceUrl: question.sourceUrl || registry.sourceUrl
+                sourceUrl: null
             };
         })
         .filter(question => question.qNorm && question.ansNorm);
@@ -4617,10 +4620,10 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
     const loading = (async () => {
         let staleSharedAnswers = [];
         try {
-            const registryUrl = `${CLOUD_DB_JENNYSONLINE_URL}${code}.json`;
+            const registryUrl = `${CLOUD_DB_ARCHIVE_URL}${code}.json`;
             const registry = JSON.parse(await fetchJennysonlineText(registryUrl));
             if (registry.subjectCode !== code || registry.verified !== false) {
-                throw new Error(`Invalid or unverified Jenny's Online snapshot for ${code}`);
+                throw new Error(`Invalid or unverified study archive snapshot for ${code}`);
             }
             const sharedAnswers = parseJennysonlineSharedSnapshot(registry);
             if (sharedAnswers.length > 0) {
@@ -4637,7 +4640,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             }
         } catch (error) {
             if (!/HTTP 404/.test(error.message)) {
-                logDebug(`Jenny's Online shared snapshot note for ${code}: ${error.message}`);
+                logDebug(`Study archive shared snapshot note for ${code}: ${error.message}`);
             }
         }
 
@@ -5154,17 +5157,16 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
         const sources = [item && item.source, ...(Array.isArray(item && item.sources) ? item.sources : [])]
             .map(source => String(source || '').toLowerCase())
             .join(' ');
-        if (sources.includes('jennysonline') || sources.includes("jenny's online")) {
+        if (sources.includes('study_guide_archive') || sources.includes('jennysonline') || sources.includes("jenny's online")) {
             return {
-                label: "Jenny's Online",
-                url: item.sourceUrl || 'https://jennysonline.blogspot.com/2021/03/information-assurance-and-security-1.html'
+                label: 'Uncategorized Archive',
+                url: null
             };
         }
-        if (sources.includes('amauoed')) {
-            const subCode = detectCourseInfo().subjectCode || 'CS6301';
+        if (sources.includes('study_guide') || sources.includes('study-guide') || sources.includes('amauoed')) {
             return {
-                label: 'AMAUOED',
-                url: getStoredAmauoedUrl(subCode) || 'https://amauoed.com/courses'
+                label: 'Study Guide',
+                url: null
             };
         }
         return null;
@@ -5174,10 +5176,13 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
         if (!item || typeof item !== 'object') return false;
         const src = String(item.source || '').toLowerCase().trim();
         const evType = String(item.evidenceType || '').toLowerCase().trim();
-        if (src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
+        if (src === 'uncategorized_archive' || src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
             return true;
         }
-        if (Array.isArray(item.sources) && item.sources.some(s => String(s || '').toLowerCase().trim() === 'jennysonline_global')) {
+        if (Array.isArray(item.sources) && item.sources.some(s => {
+            const sl = String(s || '').toLowerCase().trim();
+            return sl === 'uncategorized_archive' || sl === 'jennysonline_global';
+        })) {
             return true;
         }
         return false;
@@ -5225,7 +5230,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
         banner.setAttribute('role', 'note');
         if (banner.dataset) {
             banner.dataset.amaesDisplayOnly = 'true';
-            banner.dataset.amaesSource = 'jennysonline_global';
+            banner.dataset.amaesSource = match.source || 'uncategorized_archive';
             banner.dataset.amaesEvidenceType = 'uncategorized_fallback';
         }
         banner.style.cssText = [
@@ -6739,10 +6744,10 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             // 1. Highlight and Auto-Select verified answers from database (ONLY click if autoQuizMode is true)
             let res = { matched: 0, total: queContainers.length };
 
-            // AUTO-FETCH FROM CLOUD DATABASE / AMAUOED FALLBACK: If local cache is empty, check cloud DB & AMAUOED!
+            // AUTO-FETCH FROM CLOUD DATABASE / STUDY GUIDE FALLBACK: If local cache is empty, check cloud DB & study guides!
             if (!cached || cached.length === 0) {
-                logDebug(`Local cache empty for ${subCode}. Checking community cloud database & AMAUOED...`);
-                setLog(`Checking database & AMAUOED for <b>${subCode}</b>...`, "var(--accent-blue)");
+                logDebug(`Local cache empty for ${subCode}. Checking community cloud database & study guides...`);
+                setLog(`Checking database & study guides for <b>${subCode}</b>...`, "var(--accent-blue)");
                 try {
                     if (typeof autoFetchCloudAnswersIfMissing === 'function') {
                         await autoFetchCloudAnswersIfMissing(subCode);
@@ -6777,7 +6782,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             if (availableAnswers.length > 0) {
                 res = highlightQuizAnswers(availableAnswers, !isRestrictedCourse && Boolean(autoQuizMode || autoPickQuiz));
             } else {
-                setLog(`<b>No Answers in DB:</b> Open amauoed or click Cloud Sync for <b>${subCode}</b>!`, "var(--accent-amber)");
+                setLog(`<b>No Answers in DB:</b> Sync study guides or click Cloud Sync for <b>${subCode}</b>!`, "var(--accent-amber)");
                 if (!isRestrictedCourse && typeof triggerUncategorizedFallbackLookup === 'function' && typeof extractQuestionMatchPrompt === 'function') {
                     queContainers.forEach(que => {
                         if (typeof identifyQuestionType === 'function' && identifyQuestionType(que) === 'unknown') return;
@@ -6812,7 +6817,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         }
                     })
                     .catch(error => {
-                        logDebug(`Jenny's Online source note for ${subCode}: ${error.message}`);
+                        logDebug(`Study archive source note for ${subCode}: ${error.message}`);
                     })
                     .finally(() => {
                         quizStudyGuideLoads.delete(subCode);
@@ -8411,7 +8416,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             if (chkAutoPickStudyGuide) {
                 chkAutoPickStudyGuide.disabled = false;
                 chkAutoPickStudyGuide.checked = autoPickStudyGuideFallback;
-                chkAutoPickStudyGuide.title = "In Auto-Quiz, select Jenny's Online or AMAUOED study guide choices when no verified answer is available in the database.";
+                chkAutoPickStudyGuide.title = "In Auto-Quiz, select unverified study guide choices when no verified answer is available in the database.";
             }
         }
     }
@@ -10783,13 +10788,11 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
         const studyGuide = getStudyGuideInfo(candidate) ||
             (String(candidate.source || '').toLowerCase().includes('community') ? { label: 'Community', url: null } : null);
         if (studyGuide) {
-            const subCode = (typeof detectCourseInfo === 'function' && detectCourseInfo().subjectCode) || 'CS6301';
-            const fallbackUrl = typeof getStoredAmauoedUrl === 'function' ? (getStoredAmauoedUrl(subCode) || null) : null;
             return {
                 sourceLabel: `Suggested (${studyGuide.label}, Unconfirmed)`,
                 sourceColor: '#0284c7',
                 sourceBg: 'rgba(2, 132, 199, 0.09)',
-                sourceUrl: studyGuide.url || fallbackUrl,
+                sourceUrl: null,
                 isVerified: false,
                 isStudyGuide: true,
                 isAi: false
@@ -11381,7 +11384,8 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         if (que.dataset) que.dataset.amaesUncatChecked = '1';
                         renderUncategorizedHintBanner(que, {
                             question: inlineUncat.qRaw || inlineUncat.question || moodleQRaw,
-                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim()
+                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim(),
+                            source: inlineUncat.source
                         });
                     } else {
                         triggerUncategorizedFallbackLookup(que, moodleQRaw, sCode, null);
@@ -11997,7 +12001,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
 
                     if (!isChoiceMatch) {
                         for (const cand of candidates) {
-                            // Never auto-pick a lower-trust AMAUOED/community answer
+                            // Never auto-pick a lower-trust study-guide/community answer
                             // when a verified review answer matches the live choices on this question.
                             if (anyVerifiedMatchesLiveChoice && !isConfirmedCandidate(cand)) continue;
                             const ansNorm = cand.ansNorm || normalizeChoice(cand.ansRaw || cand.answer || '');
@@ -12131,18 +12135,14 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         // Add source badge if not already present
                         let badge = targetRow.querySelector('.amaes-verified-badge, .amaes-ai-suggested-badge');
                         if (!badge) {
-                            badge = document.createElement(isStudyGuide && studyGuide.url ? 'a' : 'span');
-                            badge.className = hasAiSource ? 'amaes-ai-suggested-badge' : (hasVerifiedSource ? 'amaes-verified-badge amaes-badge-db' : `amaes-unverified-badge ${hasStudyGuideSource ? 'amaes-badge-amauoed' : 'amaes-badge-db'}`);
+                            badge = document.createElement('span');
+                            badge.className = hasAiSource ? 'amaes-ai-suggested-badge' : (hasVerifiedSource ? 'amaes-verified-badge amaes-badge-db' : `amaes-unverified-badge ${hasStudyGuideSource ? 'amaes-badge-study-guide' : 'amaes-badge-db'}`);
                             badge.innerHTML = sourceLabels.map(label => {
                                 const icon = label.startsWith('AI Suggestion') ? '' : (label.includes('Unconfirmed') ? ICONS.external : (isDeduced ? ICONS.lightbulb : ICONS.checkCircle));
                                 return `${icon} <span>${label}</span>`;
                             }).join('<span style="opacity:.55"> + </span>');
-                            if (isStudyGuide && studyGuide.url) {
-                                badge.href = studyGuide.url;
-                                badge.target = '_blank';
-                                badge.rel = 'noopener noreferrer';
-                                badge.title = `Source: ${studyGuide.label} — Click to open source`;
-                                badge.onclick = (e) => { e.stopPropagation(); };
+                            if (isStudyGuide && studyGuide && studyGuide.label) {
+                                badge.title = `Source: ${studyGuide.label} (Unconfirmed)`;
                             }
                             badge.style.cssText = `
                                 background: ${isStudyGuide ? 'rgba(2, 132, 199, 0.15)' : sourceColor};
@@ -12160,7 +12160,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                                 white-space: nowrap;
                                 flex-shrink: 0;
                                 text-decoration: none;
-                                cursor: ${isStudyGuide && studyGuide.url ? 'pointer' : 'default'};
+                                cursor: default;
                             `;
                             targetRow.appendChild(badge);
                         }
@@ -12457,9 +12457,6 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         const bestAnswer = typeof unwrapSentenceWrappedAnswer === 'function'
                             ? unwrapSentenceWrappedAnswer(rawBestAnswer, shortAnsQCtx)
                             : rawBestAnswer;
-                        const courseInfo = detectCourseInfo();
-                        const subCode = courseInfo.subjectCode || 'CS6301';
-                        const amauoedUrl = getStoredAmauoedUrl(subCode) || 'https://amauoed.com/courses';
 
                         // Parse potential multi-blank answers if multiple inputs exist in the question
                         let candAnswers = [];
@@ -12524,9 +12521,8 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                             const isStudyGuide = Boolean(studyGuide);
                             const sourceColor = isStudyGuide ? '#0284c7' : (confirmedShortAns ? '#10b981' : '#3b82f6');
                             const sourceBg = isStudyGuide ? 'rgba(2, 132, 199, 0.1)' : (confirmedShortAns ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
-                            const guideUrl = studyGuide && studyGuide.url ? studyGuide.url : amauoedUrl;
                             const sourceTitle = studyGuide
-                                ? `<a href="${guideUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color:${sourceColor}; font-weight:700; text-decoration:underline; cursor:pointer;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</a>`
+                                ? `<span style="color:${sourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</span>`
                                 : confirmedShortAns ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
                             answerCopyItems.push({
@@ -12623,14 +12619,10 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         ? (getStudyGuideInfo(bestCand) || (bestCand && Boolean(bestCand.source || '').toLowerCase().includes('community') ? { label: 'Community', url: null } : null))
                         : null;
                     const isStudyGuide = Boolean(studyGuide);
-                    const courseInfo = detectCourseInfo();
-                    const subCode = courseInfo.subjectCode || 'CS6301';
-                    const amauoedUrl = getStoredAmauoedUrl(subCode) || 'https://amauoed.com/courses';
                     const sourceColor = isStudyGuide ? '#0284c7' : (isConfirmedCandidate(bestCand) ? '#10b981' : '#3b82f6');
                     const sourceBg = isStudyGuide ? 'rgba(2, 132, 199, 0.1)' : (isConfirmedCandidate(bestCand) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
-                    const guideUrl = studyGuide && studyGuide.url ? studyGuide.url : amauoedUrl;
                     const sourceTitle = studyGuide
-                        ? `<a href="${guideUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color:${sourceColor}; font-weight:700; text-decoration:underline; cursor:pointer;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</a>`
+                        ? `<span style="color:${sourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</span>`
                         : bestCand && isConfirmedCandidate(bestCand) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
                     let candAnswers = [];
@@ -12729,7 +12721,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         const effectiveSourceBg = effectiveIsStudyGuide ? 'rgba(2, 132, 199, 0.1)' :
                             (isConfirmedCandidate(effectiveCandidate) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
                         const effectiveSourceTitle = effectiveStudyGuide
-                            ? `<a href="${effectiveStudyGuide.url || amauoedUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color:${effectiveSourceColor}; font-weight:700; text-decoration:underline; cursor:pointer;" title="Unconfirmed study-guide suggestion: ${effectiveStudyGuide.label}">Suggested (${effectiveStudyGuide.label}, unconfirmed):</a>`
+                            ? `<span style="color:${effectiveSourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${effectiveStudyGuide.label}">Suggested (${effectiveStudyGuide.label}, unconfirmed):</span>`
                             : isConfirmedCandidate(effectiveCandidate) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
                         // Determine target answer for this dropdown:
@@ -12963,14 +12955,10 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                     const bestAnswer = bestCand.ansRaw || bestCand.answer || '';
                     const studyGuide = isConfirmedCandidate(bestCand) ? null : getStudyGuideInfo(bestCand);
                     const isStudyGuide = Boolean(studyGuide);
-                    const courseInfo = detectCourseInfo();
-                    const subCode = courseInfo.subjectCode || 'CS6301';
-                    const amauoedUrl = getStoredAmauoedUrl(subCode) || 'https://amauoed.com/courses';
                     const sourceColor = isStudyGuide ? '#0284c7' : (isConfirmedCandidate(bestCand) ? '#10b981' : '#3b82f6');
                     const sourceBg = isStudyGuide ? 'rgba(2, 132, 199, 0.1)' : (isConfirmedCandidate(bestCand) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
-                    const guideUrl = studyGuide && studyGuide.url ? studyGuide.url : amauoedUrl;
                     const sourceTitle = studyGuide
-                        ? `<a href="${guideUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color:${sourceColor}; font-weight:700; text-decoration:underline; cursor:pointer;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</a>`
+                        ? `<span style="color:${sourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</span>`
                         : isConfirmedCandidate(bestCand) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
                     let candAnswers = [];
@@ -13126,7 +13114,8 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         if (que.dataset) que.dataset.amaesUncatChecked = '1';
                         renderUncategorizedHintBanner(que, {
                             question: inlineUncat.qRaw || inlineUncat.question || moodleQRaw,
-                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim()
+                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim(),
+                            source: inlineUncat.source
                         });
                     } else {
                         triggerUncategorizedFallbackLookup(que, moodleQRaw, sCode, blockedNorms);
@@ -17515,7 +17504,7 @@ function setupAccountTransferUI() {
             });
 
             // When copying question for AI, NEVER include unverified AI suggestions as detected answers!
-            // Only verified teacher keys, deduced answers, or human study guides (AMAUOED) can be suggested.
+            // Only verified teacher keys, deduced answers, or human study guides can be suggested.
             const verifiedNonAiCandidates = validCandidates.filter(c => {
                 if (c.isAiSuggestion) return false;
                 const srcLower = (c.source || '').toLowerCase();
@@ -17530,9 +17519,16 @@ function setupAccountTransferUI() {
                 const bestCand = verifiedNonAiCandidates[0];
                 const isDeduced = Boolean(bestCand.deduced);
                 const isVerified = Boolean(bestCand.verified);
-                const isAmauoed = Boolean((bestCand.source || '').toLowerCase().includes('amauoed') || (Array.isArray(bestCand.sources) && bestCand.sources.some(s => s.toLowerCase().includes('amauoed'))));
-                const prob = isVerified ? 100 : (isAmauoed ? 95 : 90);
-                const label = isDeduced ? 'Deduced • 100% Probability' : (isVerified ? 'Verified • 100% Probability' : (isAmauoed ? 'AMAUOED • 95% Probability' : `${prob}% Probability`));
+                const bestSrcLower = (bestCand.source || '').toLowerCase();
+                const isStudyGuide = Boolean(
+                    bestSrcLower.includes('study_guide') || bestSrcLower.includes('study-guide') || bestSrcLower.includes('amauoed') ||
+                    (Array.isArray(bestCand.sources) && bestCand.sources.some(s => {
+                        const sl = String(s || '').toLowerCase();
+                        return sl.includes('study_guide') || sl.includes('study-guide') || sl.includes('amauoed');
+                    }))
+                );
+                const prob = isVerified ? 100 : (isStudyGuide ? 95 : 90);
+                const label = isDeduced ? 'Deduced • 100% Probability' : (isVerified ? 'Verified • 100% Probability' : (isStudyGuide ? 'Study Guide • 95% Probability' : `${prob}% Probability`));
                 detectedAnswer = {
                     text: bestCand.ansRaw || bestCand.answer,
                     label: label,
@@ -18271,7 +18267,7 @@ function setupAccountTransferUI() {
                     const subCode = courseInfo.subjectCode || 'CS6301';
                     let cached = getCachedAnswers(subCode);
                     if ((!cached || cached.length === 0) && autoScrapeAmauoed && typeof autoFetchCloudAnswersIfMissing === 'function') {
-                        setLog(`Answers missing for <b>${subCode}</b>. Auto-fetching from AMAUOED / Cloud...`, 'var(--accent-blue)');
+                        setLog(`Answers missing for <b>${subCode}</b>. Auto-fetching from Study Guides / Cloud...`, 'var(--accent-blue)');
                         await autoFetchCloudAnswersIfMissing(subCode);
                         cached = getCachedAnswers(subCode);
                     } else if (autoCloudSync && typeof syncRecentFromRelay === 'function') {
@@ -21798,10 +21794,15 @@ function setupAccountTransferUI() {
             const lowerTrustSources = new Set([
                 'cloud-community',
                 'cloud-recent',
+                'study-guide',
+                'study_guide',
+                'study_guide_archive',
+                'uncategorized_archive',
                 'study-guide-amauoed',
                 'study-guide-jennysonline',
                 'amauoed',
                 'jennysonline',
+                'jennysonline_global',
                 'ai-inference',
                 'google gemini ai'
             ]);
@@ -22120,9 +22121,12 @@ function setupAccountTransferUI() {
                 srcStr === 'Grades-Harvester' ||
                 srcStr === 'Batch-Course-Harvester';
             const isExternalOrAiSource = srcLower.startsWith('cloud-') ||
-                srcLower.startsWith('study-guide-') ||
+                srcLower.startsWith('study-guide') ||
+                srcLower.startsWith('study_guide') ||
+                srcLower === 'uncategorized_archive' ||
                 srcLower === 'amauoed' ||
                 srcLower === 'jennysonline' ||
+                srcLower === 'jennysonline_global' ||
                 srcLower.includes('gemini') ||
                 srcLower === 'github-push' ||
                 srcLower === 'ai-inference' ||
@@ -22135,8 +22139,10 @@ function setupAccountTransferUI() {
                     if (!q) return false;
                     const qSrc = String(q.source || '').toLowerCase();
                     const qEv = String(q.evidenceType || '').toLowerCase();
-                    if (qSrc.startsWith('cloud-') || qSrc.startsWith('study-guide-') ||
+                    if (qSrc.startsWith('cloud-') || qSrc.startsWith('study-guide') ||
+                        qSrc.startsWith('study_guide') || qSrc === 'uncategorized_archive' ||
                         qSrc === 'amauoed' || qSrc === 'jennysonline' ||
+                        qSrc === 'jennysonline_global' ||
                         qSrc.includes('gemini') || qSrc === 'github-push' ||
                         qSrc === 'ai-inference' || qSrc === 'ai_inference') {
                         return false;
@@ -22366,7 +22372,7 @@ function setupAccountTransferUI() {
         }
     }
 
-    // Multi-Tier Cloud Database Synchronization (Verified + AMAUOED Tiers)
+    // Multi-Tier Cloud Database Synchronization (Verified + Study Guide Tiers)
     async function syncAnswersFromCloud(subCode, cloudUrl = null, courseTitle = '') {
         if (!subCode || subCode.toUpperCase() === 'DEFAULT' || subCode.toUpperCase() === 'GENERAL') {
             throw new Error('Please select or specify a valid subject code (e.g. CS6301, ITE6301)');
@@ -22432,7 +22438,8 @@ function setupAccountTransferUI() {
                     !Array.isArray(cached.answers) ||
                     cached.answers.length > 5000 ||
                     cached.answers.some(answer => !answer || answer.verified !== false ||
-                        answer.evidenceType !== 'study_guide_candidate' || answer.source !== source)) {
+                        answer.evidenceType !== 'study_guide_candidate' ||
+                        (answer.source !== source && answer.source !== 'study_guide' && answer.source !== 'amauoed'))) {
                     return null;
                 }
                 return cached;
@@ -22448,9 +22455,9 @@ function setupAccountTransferUI() {
                     ...answer,
                     verified: false,
                     confirmations: 1,
-                    source,
+                    source: answer.source || source,
                     evidenceType: 'study_guide_candidate',
-                    sourceUrl: answer.sourceUrl || sourceUrl
+                    sourceUrl: null
                 }));
             if (!safeAnswers.length) return null;
             const snapshot = { savedAt, sourceUrl, answers: safeAnswers };
@@ -22477,7 +22484,7 @@ function setupAccountTransferUI() {
                     confirmations: 1,
                     source,
                     evidenceType: 'study_guide_candidate',
-                    sourceUrl: question.sourceUrl || payload.sourceUrl || ''
+                    sourceUrl: null
                 };
             }).filter(question => question.qNorm && question.ansNorm);
         }
@@ -22518,27 +22525,28 @@ function setupAccountTransferUI() {
         }
 
         async function loadAmauoedStudyGuideForCourse(code, courseTitle) {
-            const source = 'amauoed';
-            const local = readStudyGuideLocalCache(source, code);
+            const cacheKeySource = 'amauoed';
+            const source = 'study_guide';
+            const local = readStudyGuideLocalCache(cacheKeySource, code);
             let shared = null;
             try {
-                shared = await fetchStudyGuideJson(`${CLOUD_DB_AMAUOED_URL}${code}.json`);
+                shared = await fetchStudyGuideJson(`${CLOUD_DB_STUDY_GUIDES_URL}${code}.json`);
                 const answers = parseStudyGuideTier(shared, code, source);
                 if (answers.length && studyGuideTierIsFresh(shared)) {
                     const snapshot = writeStudyGuideLocalCache(
-                        source, code, shared.sourceUrl, answers,
+                        cacheKeySource, code, null, answers,
                         Date.parse(shared.refreshedAt || shared.updatedAt)
                     );
-                    mergeAnswersIntoCache(code, snapshot.answers, 'Study-Guide-Amauoed');
+                    mergeAnswersIntoCache(code, snapshot.answers, 'Study-Guide');
                     return snapshot.answers;
                 }
             } catch (error) {
-                if (!/HTTP 404/.test(error.message)) logDebug(`AMAUOED shared snapshot note for ${code}: ${error.message}`);
+                if (!/HTTP 404/.test(error.message)) logDebug(`Study-guide shared snapshot note for ${code}: ${error.message}`);
             }
 
             if (local) {
                 queueStudyGuideRefresh(code);
-                mergeAnswersIntoCache(code, local.answers, 'Study-Guide-Amauoed');
+                mergeAnswersIntoCache(code, local.answers, 'Study-Guide');
                 return local.answers;
             }
 
@@ -22549,25 +22557,25 @@ function setupAccountTransferUI() {
                     const candidates = scraped.map(answer => ({
                         ...answer,
                         verified: false,
-                        source: 'amauoed',
+                        source: 'study_guide',
                         evidenceType: 'study_guide_candidate',
-                        sourceUrl: url
+                        sourceUrl: null
                     }));
-                    const snapshot = writeStudyGuideLocalCache(source, code, url, candidates);
+                    const snapshot = writeStudyGuideLocalCache(cacheKeySource, code, null, candidates);
                     if (snapshot) {
                         queueStudyGuideRefresh(code);
-                        mergeAnswersIntoCache(code, snapshot.answers, 'Study-Guide-Amauoed');
+                        mergeAnswersIntoCache(code, snapshot.answers, 'Study-Guide');
                         return snapshot.answers;
                     }
                 }
             } catch (error) {
-                logDebug(`AMAUOED live lookup note for ${code}: ${error.message}`);
+                logDebug(`Study-guide live lookup note for ${code}: ${error.message}`);
             }
 
             queueStudyGuideRefresh(code);
             const stale = shared ? parseStudyGuideTier(shared, code, source) : [];
             const fallback = stale.length ? stale : (local ? local.answers : []);
-            if (fallback.length) mergeAnswersIntoCache(code, fallback, 'Study-Guide-Amauoed');
+            if (fallback.length) mergeAnswersIntoCache(code, fallback, 'Study-Guide');
             return fallback;
         }
 
@@ -22582,7 +22590,7 @@ function setupAccountTransferUI() {
                 ]);
                 const answers = [];
                 results.forEach((result, index) => {
-                    const source = index === 0 ? 'AMAUOED' : "Jenny's Online";
+                    const source = index === 0 ? 'Study Guide' : 'Study Archive';
                     if (result.status === 'fulfilled') answers.push(...result.value);
                     else logDebug(`${source} course lookup note for ${cleanCode}: ${result.reason.message}`);
                 });
@@ -22673,8 +22681,8 @@ function setupAccountTransferUI() {
 
         // Study-guide sources have independent local/shared freshness and remain unverified.
         const studyGuideAnswers = await refreshStudyGuideSourcesForCourse(cleanSubCode, resolvedCourseTitle);
-        amauoedCount = studyGuideAnswers.filter(answer => answer.source === 'amauoed').length;
-        jennysonlineCount = studyGuideAnswers.filter(answer => answer.source === 'jennysonline').length;
+        amauoedCount = studyGuideAnswers.filter(answer => answer.source === 'study_guide' || answer.source === 'amauoed').length;
+        jennysonlineCount = studyGuideAnswers.filter(answer => answer.source === 'study_guide_archive' || answer.source === 'jennysonline').length;
 
         const cachedCount = verifiedCount + communityCount + recentCount + amauoedCount;
         const totalAvailable = cachedCount + jennysonlineCount;
@@ -22770,7 +22778,7 @@ function setupAccountTransferUI() {
             const courseTitle = courseInfo && String(courseInfo.subjectCode || '').toUpperCase() === String(code).toUpperCase()
                 ? courseInfo.subjectName || ''
                 : '';
-            // 1. Check local cache: If answers already exist locally, avoid unnecessary scraping or network calls
+            // 1. Check local cache: If answers already exist locally, avoid unnecessary study-guide or network calls
             const existing = getCachedAnswers(code) || [];
             if (existing.length > 0) {
                 try {
@@ -22984,14 +22992,14 @@ function setupAccountTransferUI() {
         const queList = rootDoc.querySelectorAll('.que');
         if (queList.length === 0) return { success: false, error: 'No questions found on review page', questions: [] };
 
-        // Reviewability Safety Guard: If feedback and marks are hidden, disable scraping!
+        // Reviewability Safety Guard: If feedback and marks are hidden, disable collection!
         const reviewability = evaluateReviewPageReviewability(rootDoc);
         if (!reviewability.isReviewable) {
             return {
                 success: false,
                 unreviewable: true,
                 reason: reviewability.reason,
-                error: 'Moodle has hidden answer feedback and marks for this assessment. Answer scraping is safely paused.',
+                error: 'Moodle has hidden answer feedback and marks for this assessment. Answer capture is safely paused.',
                 questions: []
             };
         }
@@ -25359,14 +25367,14 @@ function setupAccountTransferUI() {
                     <span style="display:inline-flex; align-items:center; color:#92400e;">${ICONS.lock}</span>
                     <div>
                         <div style="font-weight:800; font-size:13px; color:#92400e;">Non-Reviewable Assessment — Auto-Harvesting Paused</div>
-                        <div style="font-size:11.5px; color:#b45309; margin-top:2px;">Moodle has hidden answer feedback and marks for this assessment. Answer scraping is safely disabled to prevent unverified data pollution.</div>
+                        <div style="font-size:11.5px; color:#b45309; margin-top:2px;">Moodle has hidden answer feedback and marks for this assessment. Answer capture is safely disabled to prevent unverified data pollution.</div>
                     </div>
                 `;
                 const mainArea = document.querySelector('#region-main, main, [role="main"]') || document.body;
                 mainArea.prepend(banner);
             }
-            setLog("<b>Non-Reviewable Assessment:</b> Answer feedback and marks are hidden by Moodle for this attempt. Answer scraping safely paused.", "var(--accent-amber)");
-            showToast("Non-reviewable assessment: answer scraping safely paused.", 4000);
+            setLog("<b>Non-Reviewable Assessment:</b> Answer feedback and marks are hidden by Moodle for this attempt. Answer capture safely paused.", "var(--accent-amber)");
+            showToast("Non-reviewable assessment: answer capture safely paused.", 4000);
             return;
         }
 
@@ -25733,7 +25741,7 @@ function setupAccountTransferUI() {
                             <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 8px; padding: 14px; text-align: center;">
                                 <div style="font-weight: 700; color: var(--accent-pink, #f43f5e); font-size: 13px; margin-bottom: 4px;">No Saved Answers in Local Storage Yet</div>
                                 <div style="font-size: 11px; color: var(--text-secondary, #cbd5e1); line-height: 1.5;">
-                                    Complete or review a quiz in Moodle to harvest verified answers, or scrape answers from amauoed.com. Once answers are saved in your local storage, you can share them here with 1 click!
+                                    Complete or review a quiz in Moodle to collect verified answers, or sync community study guides. Once answers are saved in your local storage, you can share them here with 1 click!
                                 </div>
                             </div>
                         ` : `
@@ -26291,7 +26299,7 @@ function setupAccountTransferUI() {
                             </label>
                             <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: ${isLight ? '#52525b' : '#a1a1aa'}; cursor: pointer;">
                                 <input id="welcome-chk-scrape" type="checkbox" ${autoScrapeAmauoed ? 'checked' : ''} style="cursor: pointer; width: 14px; height: 14px;" />
-                                <span>Auto-check online study guides (AMAUOED)</span>
+                                <span>Auto-check online study guides</span>
                             </label>
                             <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: ${isLight ? '#52525b' : '#a1a1aa'}; cursor: pointer;">
                                 <input id="welcome-chk-share" type="checkbox" ${autoCommunityShare ? 'checked' : ''} style="cursor: pointer; width: 14px; height: 14px;" />
@@ -26749,7 +26757,6 @@ function setupAccountTransferUI() {
         const detectedCodes = Array.from(new Set([...(courseInfo.subjectCode ? [courseInfo.subjectCode] : []), ...cachedCodes, ...cardCodes]));
         const hasActiveCourse = !!courseInfo.subjectCode;
         let subCode = courseInfo.subjectCode || detectedCodes[0] || '';
-        const defaultAmauoedUrl = subCode ? getStoredAmauoedUrl(subCode) : '';
         const isQuiz = checkIsQuizPage();
         const isExamPortal = (typeof detectAssessmentOrigin === 'function' && detectAssessmentOrigin().isExam) || (typeof window !== 'undefined' && window.location.hostname.includes('exam'));
         const autoCloseCourseIndex = (typeof localStorage !== 'undefined' ? localStorage.getItem('amaes_auto_close_course_index') !== 'false' : true);
@@ -26935,9 +26942,9 @@ function setupAccountTransferUI() {
                                 <input id="chk-auto-next-verified" type="checkbox" ${autoQuizMode || autoNextVerified ? 'checked' : ''} ${autoQuizMode ? 'disabled' : ''} style="cursor: pointer; margin: 0;" />
                                 <span>Auto-Advance</span>
                             </label>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer; font-weight: 500;" title="Use Jenny's Online or AMAUOED study guides when no verified answer is in the database">
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer; font-weight: 500;" title="Use external study guides when no verified answer is in the database">
                                 <input id="chk-auto-pick-study-guide-fallback" type="checkbox" ${autoQuizMode || autoPickStudyGuideFallback ? 'checked' : ''} ${autoQuizMode ? 'disabled' : ''} style="cursor: pointer; margin: 0;" />
-                                <span>Use Study Guides (Jenny &amp; AMA)</span>
+                                <span>Use Study Guides (Fallback)</span>
                             </label>
                             <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer; font-weight: 500;" title="Automatically click Submit all and finish after reaching the quiz summary. This submits without a final manual review.">
                                 <input id="chk-auto-submit-quiz" type="checkbox" ${autoSubmitQuiz ? 'checked' : ''} style="cursor: pointer; margin: 0;" />
@@ -27100,61 +27107,24 @@ function setupAccountTransferUI() {
                     </div>
 
 
-                    <!-- Online Study Guides (AMAUOED & Jenny's Online) -->
+                    <!-- External Study Guides -->
                     <details style="border: 1px solid var(--border-subtle); border-radius: 6px; padding: 5px 7px; background: rgba(0,0,0,0.15);">
                         <summary style="font-size: 10px; font-weight: 700; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; gap: 5px; user-select: none;">
                             <span style="display: flex; align-items: center; gap: 5px;">
                                 ${ICONS.book}
                                 <span class="amaes-summary-chevron">${ICONS.chevronRight}</span>
-                                <span>Online Study Guides (AMAUOED & Jenny's Online)</span>
+                                <span>External Study Guides</span>
                             </span>
                         </summary>
-                        <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer;" title="Automatically check online study guides if questions are not yet in your library (Default: ON)">
+                        <div style="display: flex; flex-direction: column; gap: 5px; margin-top: 5px;">
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer;" title="Automatically fetch external study guides if questions are not yet in your library (Default: ON)">
                                 <input id="chk-auto-scrape-amauoed" type="checkbox" ${autoScrapeAmauoed ? 'checked' : ''} style="cursor: pointer;" />
-                                <span style="font-weight: 500; color: var(--text-secondary);">Auto-check study guides when missing</span>
+                                <span style="font-weight: 500; color: var(--text-secondary);">Auto-fetch study guides when missing</span>
                             </label>
-
-                            <!-- AMAUOED Guide Row -->
-                            <div style="font-size: 9px; font-weight: 600; color: var(--text-muted); margin-top: 1px;">AMAUOED Course Guide:</div>
-                            <div style="display: flex; gap: 6px; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px;">
-                                <a id="amauoed-link-display" href="${defaultAmauoedUrl || '#'}" target="_blank" rel="noopener noreferrer" style="
-                                    flex: 1;
-                                    min-width: 0;
-                                    font-size: 10px;
-                                    color: var(--accent-blue);
-                                    text-decoration: underline;
-                                    overflow: hidden;
-                                    text-overflow: ellipsis;
-                                    white-space: nowrap;
-                                " title="${defaultAmauoedUrl || 'No link detected yet'}">${defaultAmauoedUrl || 'No study guide link detected'}</a>
-                                <button id="btn-copy-amauoed-link" type="button" class="amaes-btn amaes-btn-outline" style="width: auto; padding: 3px 6px; font-size: 9.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;" title="Copy study guide URL to clipboard" ${defaultAmauoedUrl ? '' : 'disabled'}>
-                                    ${ICONS.copy} <span>Copy Link</span>
-                                </button>
+                            <div id="study-guide-status-indicator" style="display: flex; justify-content: space-between; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 7px; font-size: 10px; color: var(--text-secondary);">
+                                <span id="study-guide-status-text" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Checking study guides...</span>
+                                <span id="study-guide-match-badge" style="font-size: 9px; font-weight: 700; color: var(--accent-purple, #c084fc); white-space: nowrap;">0 Qs</span>
                             </div>
-                            <div id="amauoed-url-match-badge" style="display: none; font-size: 9px; padding: 2px 5px; border-radius: 4px; line-height: 1.3; box-sizing: border-box;"></div>
-
-                            <!-- Jenny's Online Guide Row -->
-                            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 9px; font-weight: 600; color: var(--text-muted); margin-top: 3px;">
-                                <span>Jenny's Online Blog Guide:</span>
-                                <span id="jennysonline-status-pill" style="font-size: 8.5px; font-weight: 600; color: var(--accent-purple, #c084fc);"></span>
-                            </div>
-                            <div style="display: flex; gap: 6px; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px;">
-                                <a id="jennysonline-link-display" href="#" target="_blank" rel="noopener noreferrer" style="
-                                    flex: 1;
-                                    min-width: 0;
-                                    font-size: 10px;
-                                    color: var(--accent-purple, #c084fc);
-                                    text-decoration: underline;
-                                    overflow: hidden;
-                                    text-overflow: ellipsis;
-                                    white-space: nowrap;
-                                " title="Jenny's Online study guide link">Checking Jenny's Online...</a>
-                                <button id="btn-copy-jennysonline-link" type="button" class="amaes-btn amaes-btn-outline" style="width: auto; padding: 3px 6px; font-size: 9.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;" title="Copy Jenny's Online link to clipboard" disabled>
-                                    ${ICONS.copy} <span>Copy Link</span>
-                                </button>
-                            </div>
-                            <div id="jennysonline-match-badge" style="display: none; font-size: 9.5px; padding: 3px 5px; border-radius: 4px; line-height: 1.35; box-sizing: border-box;"></div>
                         </div>
                     </details>
 
@@ -29254,169 +29224,72 @@ function setupAccountTransferUI() {
             };
         }
 
-        // --- MODULE 1: Web Scraper Answers & Controls ---
-        const btnCopyAmauoedLink = document.getElementById('btn-copy-amauoed-link');
-        const urlMatchBadge = document.getElementById('amauoed-url-match-badge');
+        // --- MODULE 1: Study Guide Controls ---
         const hlAnswersBtn = document.getElementById('btn-hl-answers');
         const selectAnswersBtn = document.getElementById('btn-select-answers');
 
-        async function updateAmauoedDisplay(targetCode) {
+        async function updateStudyGuideDisplay(targetCode) {
             const code = targetCode || subCode;
-            const linkDisplay = document.getElementById('amauoed-link-display');
-            const copyBtn = document.getElementById('btn-copy-amauoed-link');
-            if (!linkDisplay) return;
-
-            let url = getStoredAmauoedUrl(code);
-            if (url) {
-                renderLink(url);
-            } else if (code && code !== 'GENERAL' && code !== 'DEFAULT' && autoScrapeAmauoed) {
-                linkDisplay.textContent = 'Auto-detecting link...';
-                linkDisplay.removeAttribute('href');
-                if (copyBtn) copyBtn.disabled = true;
-                if (urlMatchBadge) urlMatchBadge.style.display = 'none';
-                try {
-                    url = await autoFindAmauoedLink(code, courseInfo.subjectName || courseInfo.currentActivityTitle || '');
-                    if (url) {
-                        renderLink(url);
-                        const existing = getCachedAnswers(code);
-                        if ((!existing || existing.length === 0) && autoScrapeAmauoed) {
-                            setLog(`Auto-scraping AMAUOED answers for <b>${code}</b>...`, 'var(--accent-blue)');
-                            const scraped = await loadAllAmauoedAnswers(url);
-                            if (scraped && scraped.length > 0) {
-                                mergeAnswersIntoCache(code, scraped, 'AMAUOED');
-                                updateTermCoverageUI(code);
-                                setLog(`Auto-scraped <b>${scraped.length}</b> answers from AMAUOED for <b>${code}</b>!`, 'var(--accent-green)');
-                                if (checkIsQuizPage()) {
-                                    highlightQuizAnswers(getCachedAnswers(code), Boolean(autoQuizMode || autoPickQuiz));
-                                }
-                            }
-                        }
-                    } else {
-                        linkDisplay.textContent = 'No study guide link detected';
-                        linkDisplay.removeAttribute('href');
-                        if (copyBtn) copyBtn.disabled = true;
-                        if (urlMatchBadge) urlMatchBadge.style.display = 'none';
-                    }
-                } catch (e) {
-                    linkDisplay.textContent = 'No study guide link detected';
-                    linkDisplay.removeAttribute('href');
-                    if (copyBtn) copyBtn.disabled = true;
-                    if (urlMatchBadge) urlMatchBadge.style.display = 'none';
-                }
-            } else {
-                linkDisplay.textContent = 'No study guide link detected';
-                linkDisplay.removeAttribute('href');
-                if (copyBtn) copyBtn.disabled = true;
-                if (urlMatchBadge) urlMatchBadge.style.display = 'none';
-            }
-
-            function renderLink(linkUrl) {
-                linkDisplay.textContent = linkUrl;
-                linkDisplay.href = linkUrl;
-                linkDisplay.title = linkUrl;
-                if (copyBtn) copyBtn.disabled = false;
-                if (urlMatchBadge) {
-                    const activeCourseContext = { ...courseInfo, subjectCode: code || subCode || (courseInfo && courseInfo.subjectCode) };
-                    const res = checkUrlCourseMatch(linkUrl, activeCourseContext);
-                    const isInCourse = (typeof checkIsCoursePage === 'function' && checkIsCoursePage()) ||
-                                       (typeof checkIsQuizPage === 'function' && checkIsQuizPage()) ||
-                                       Boolean(courseInfo && courseInfo.subjectCode && !document.getElementById('amaes-select-active-course'));
-
-                    if (res.status === 'match') {
-                        urlMatchBadge.style.display = 'block';
-                        urlMatchBadge.innerHTML = res.html;
-                        urlMatchBadge.style.background = 'rgba(16, 185, 129, 0.12)';
-                        urlMatchBadge.style.border = '1px solid rgba(16, 185, 129, 0.3)';
-                        urlMatchBadge.style.color = 'var(--accent-green)';
-                    } else if (res.status === 'mismatch' && isInCourse) {
-                        urlMatchBadge.style.display = 'block';
-                        urlMatchBadge.innerHTML = res.html;
-                        urlMatchBadge.style.background = 'rgba(244, 63, 94, 0.12)';
-                        urlMatchBadge.style.border = '1px solid rgba(244, 63, 94, 0.3)';
-                        urlMatchBadge.style.color = 'var(--accent-pink)';
-
-                        const fixBtn = document.getElementById('btn-fix-amauoed-url');
-                        if (fixBtn) {
-                            fixBtn.onclick = (e) => {
-                                e.preventDefault();
-                                const correctUrl = getStoredAmauoedUrl(subCode);
-                                if (correctUrl) {
-                                    setStoredAmauoedUrl(subCode, correctUrl);
-                                    renderLink(correctUrl);
-                                    setLog(`Switched to detected <b>${subCode}</b> URL!`, 'var(--accent-green)');
-                                }
-                            };
-                        }
-                    } else if (res.status === 'invalid' && isInCourse) {
-                        urlMatchBadge.style.display = 'block';
-                        urlMatchBadge.innerHTML = res.html;
-                        urlMatchBadge.style.background = 'rgba(244, 63, 94, 0.12)';
-                        urlMatchBadge.style.border = '1px solid rgba(244, 63, 94, 0.3)';
-                        urlMatchBadge.style.color = 'var(--accent-pink)';
-                    } else {
-                        urlMatchBadge.style.display = 'none';
-                    }
-                }
-            }
-
-            updateJennysonlineDisplay(code);
-        }
-
-        async function updateJennysonlineDisplay(targetCode) {
-            const code = targetCode || subCode;
-            const linkDisplay = document.getElementById('jennysonline-link-display');
-            const copyBtn = document.getElementById('btn-copy-jennysonline-link');
-            const badge = document.getElementById('jennysonline-match-badge');
-            const statusPill = document.getElementById('jennysonline-status-pill');
-            if (!linkDisplay) return;
+            const statusText = document.getElementById('study-guide-status-text');
+            const matchBadge = document.getElementById('study-guide-match-badge');
+            if (!statusText && !matchBadge) return;
 
             if (!code || code === 'GENERAL' || code === 'DEFAULT') {
-                linkDisplay.textContent = 'No course selected';
-                linkDisplay.removeAttribute('href');
-                if (copyBtn) copyBtn.disabled = true;
-                if (badge) badge.style.display = 'none';
-                if (statusPill) statusPill.textContent = '';
+                if (statusText) statusText.textContent = 'No course selected';
+                if (matchBadge) matchBadge.textContent = '0 Qs';
                 return;
             }
 
-            let cached = typeof readJennysonlinePersistentCache === 'function' ? readJennysonlinePersistentCache(code) : null;
-            let url = '';
-            let count = 0;
-            if (Array.isArray(cached) && cached.length > 0) {
-                count = cached.length;
-                url = cached[0].sourceUrl || (typeof CLOUD_DB_JENNYSONLINE_URL !== 'undefined' ? `${CLOUD_DB_JENNYSONLINE_URL}${code}.json` : '');
-            }
+            const cached = getCachedAnswers(code) || [];
+            let guideCount = cached.filter(q => {
+                const s = (q.source || '').toLowerCase();
+                const sources = Array.isArray(q.sources) ? q.sources.map(x => (x || '').toLowerCase()) : [];
+                return s.includes('study_guide') || s.includes('study-guide') || s.includes('study_guide_archive') ||
+                    s.includes('amauoed') || s.includes('jennysonline') ||
+                    sources.some(x => x.includes('study_guide') || x.includes('study-guide') || x.includes('study_guide_archive') || x.includes('amauoed') || x.includes('jennysonline'));
+            }).length;
 
-            if (!url && typeof loadJennysonlineAnswersForCourse === 'function' && autoScrapeAmauoed) {
-                linkDisplay.textContent = "Checking Jenny's Online...";
+            const archiveCached = typeof readJennysonlinePersistentCache === 'function'
+                ? readJennysonlinePersistentCache(code)
+                : null;
+            if (Array.isArray(archiveCached) && archiveCached.length > 0) {
+                guideCount += archiveCached.length;
+            } else if (typeof loadJennysonlineAnswersForCourse === 'function' && autoScrapeAmauoed) {
+                if (statusText) statusText.textContent = `Checking study archive for ${code}...`;
                 try {
-                    const answers = await loadJennysonlineAnswersForCourse(code);
-                    if (Array.isArray(answers) && answers.length > 0) {
-                        count = answers.length;
-                        url = answers[0].sourceUrl || (typeof CLOUD_DB_JENNYSONLINE_URL !== 'undefined' ? `${CLOUD_DB_JENNYSONLINE_URL}${code}.json` : '');
+                    const archiveAnswers = await loadJennysonlineAnswersForCourse(code);
+                    if (Array.isArray(archiveAnswers) && archiveAnswers.length > 0) {
+                        guideCount += archiveAnswers.length;
                     }
                 } catch (_) {}
             }
 
-            if (url) {
-                linkDisplay.textContent = url;
-                linkDisplay.href = url;
-                linkDisplay.title = url;
-                if (copyBtn) copyBtn.disabled = false;
-                if (badge) {
-                    badge.style.display = 'block';
-                    badge.style.background = 'rgba(168, 85, 247, 0.12)';
-                    badge.style.border = '1px solid rgba(168, 85, 247, 0.3)';
-                    badge.style.color = 'var(--accent-purple, #c084fc)';
-                    badge.innerHTML = `<span style="font-weight:600;">Jenny's Online: <b>${count}</b> unconfirmed study guide candidates available</span>`;
-                }
-                if (statusPill) statusPill.textContent = `${count} Qs`;
-            } else {
-                linkDisplay.textContent = `No Jenny's Online guide available for ${code}`;
-                linkDisplay.removeAttribute('href');
-                if (copyBtn) copyBtn.disabled = true;
-                if (badge) badge.style.display = 'none';
-                if (statusPill) statusPill.textContent = 'Not in snapshot';
+            if (guideCount === 0 && autoScrapeAmauoed && typeof autoFindAmauoedLink === 'function' && typeof loadAllAmauoedAnswers === 'function') {
+                try {
+                    const url = await autoFindAmauoedLink(code, courseInfo.subjectName || courseInfo.currentActivityTitle || '');
+                    if (url) {
+                        setLog(`Syncing study guides for <b>${code}</b>...`, 'var(--accent-blue)');
+                        const fetched = await loadAllAmauoedAnswers(url);
+                        if (fetched && fetched.length > 0) {
+                            mergeAnswersIntoCache(code, fetched, 'Study-Guide');
+                            updateTermCoverageUI(code);
+                            guideCount += fetched.length;
+                            setLog(`Loaded <b>${fetched.length}</b> study-guide entries for <b>${code}</b>!`, 'var(--accent-green)');
+                            if (checkIsQuizPage()) {
+                                highlightQuizAnswers(getCachedAnswers(code), Boolean(autoQuizMode || autoPickQuiz));
+                            }
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            if (statusText) {
+                statusText.textContent = guideCount > 0
+                    ? `Study guides available for ${code}`
+                    : `No study guides cached for ${code}`;
+            }
+            if (matchBadge) {
+                matchBadge.textContent = `${guideCount} Qs`;
             }
         }
 
@@ -29448,7 +29321,9 @@ function setupAccountTransferUI() {
             questions.forEach(q => {
                 const s = (q.source || '').toLowerCase();
                 const sources = Array.isArray(q.sources) ? q.sources.map(x => (x || '').toLowerCase()) : [];
-                const isStudyGuide = s.includes('amauoed') || s.includes('jennysonline') || sources.some(x => x.includes('amauoed') || x.includes('jennysonline'));
+                const isStudyGuide = s.includes('study_guide') || s.includes('study-guide') || s.includes('study_guide_archive') ||
+                    s.includes('amauoed') || s.includes('jennysonline') ||
+                    sources.some(x => x.includes('study_guide') || x.includes('study-guide') || x.includes('study_guide_archive') || x.includes('amauoed') || x.includes('jennysonline'));
 
                 if (isStudyGuide) {
                     amauoedCount++;
@@ -29506,7 +29381,7 @@ function setupAccountTransferUI() {
             }).join('');
         }
 
-        updateAmauoedDisplay(courseInfo.subjectCode ? subCode : '');
+        updateStudyGuideDisplay(courseInfo.subjectCode ? subCode : '');
         updateTermCoverageUI(courseInfo.subjectCode ? subCode : '');
 
         const selectActiveCourse = document.getElementById('amaes-select-active-course');
@@ -29528,59 +29403,10 @@ function setupAccountTransferUI() {
                     }
                 }
                 subCode = val;
-                updateAmauoedDisplay(subCode);
+                updateStudyGuideDisplay(subCode);
                 updateTermCoverageUI(subCode);
                 const curAnswers = getCachedAnswers(subCode);
                 setLog(`Active subject switched to <b>${subCode}</b> (${(curAnswers || []).length} cached answers).`, "var(--accent-blue)");
-            };
-        }
-
-        if (btnCopyAmauoedLink) {
-            btnCopyAmauoedLink.onclick = async () => {
-                const linkDisplay = document.getElementById('amauoed-link-display');
-                const url = (linkDisplay && linkDisplay.getAttribute('href') && linkDisplay.getAttribute('href') !== '#')
-                    ? linkDisplay.getAttribute('href')
-                    : (getStoredAmauoedUrl(subCode) || '');
-                if (!url) {
-                    showToast("No study guide link to copy!");
-                    return;
-                }
-                try {
-                    await navigator.clipboard.writeText(url);
-                    btnCopyAmauoedLink.innerHTML = `${ICONS.check} <span>Copied!</span>`;
-                    showToast("Study guide link copied to clipboard!");
-                    setLog(`Copied study guide link to clipboard: <b>${url}</b>`, "var(--accent-green)");
-                    setTimeout(() => {
-                        btnCopyAmauoedLink.innerHTML = `${ICONS.copy} <span>Copy Link</span>`;
-                    }, 1800);
-                } catch (err) {
-                    showToast("Failed to copy link to clipboard.");
-                }
-            };
-        }
-
-        const btnCopyJennysonlineLink = document.getElementById('btn-copy-jennysonline-link');
-        if (btnCopyJennysonlineLink) {
-            btnCopyJennysonlineLink.onclick = async () => {
-                const linkDisplay = document.getElementById('jennysonline-link-display');
-                const url = (linkDisplay && linkDisplay.getAttribute('href') && linkDisplay.getAttribute('href') !== '#')
-                    ? linkDisplay.getAttribute('href')
-                    : '';
-                if (!url) {
-                    showToast("No Jenny's Online link to copy!");
-                    return;
-                }
-                try {
-                    await navigator.clipboard.writeText(url);
-                    btnCopyJennysonlineLink.innerHTML = `${ICONS.check} <span>Copied!</span>`;
-                    showToast("Jenny's Online link copied to clipboard!");
-                    setLog(`Copied Jenny's Online link to clipboard: <b>${url}</b>`, "var(--accent-green)");
-                    setTimeout(() => {
-                        btnCopyJennysonlineLink.innerHTML = `${ICONS.copy} <span>Copy Link</span>`;
-                    }, 1800);
-                } catch (err) {
-                    showToast("Failed to copy link to clipboard.");
-                }
             };
         }
 
@@ -29674,8 +29500,8 @@ function setupAccountTransferUI() {
                         })();
 
                     btnCloudSync.innerHTML = `${ICONS.cloud} <span>Syncing ${orderedDashCourses.length} Courses...</span>`;
-                    showToast(`Syncing community & AMAUOED databases for ${orderedDashCourses.length} courses...`, 3000);
-                    setLog(`Syncing Cloud & AMAUOED databases for <b>${orderedDashCourses.length} courses</b>...`, "var(--accent-blue)", "Connecting to Community Cloud and amauoed.com");
+                    showToast(`Syncing community & study-guide databases for ${orderedDashCourses.length} courses...`, 3000);
+                    setLog(`Syncing Cloud & study-guide databases for <b>${orderedDashCourses.length} courses</b>...`, "var(--accent-blue)", "Connecting to Community Cloud and study guides");
 
                     let totalSynced = 0;
                     let coursesProcessed = 0;
@@ -29703,10 +29529,10 @@ function setupAccountTransferUI() {
                             } else {
                                 const amauoedLink = await autoFindAmauoedLink(c.code, c.title || '');
                                 if (amauoedLink) {
-                                    setLog(`[${i + 1}/${orderedDashCourses.length}] Scraping AMAUOED for <b>${c.code}</b>...`, "var(--accent-purple)", `Crawling questions from ${amauoedLink}`);
+                                    setLog(`[${i + 1}/${orderedDashCourses.length}] Syncing study guides for <b>${c.code}</b>...`, "var(--accent-purple)", `Fetching study-guide entries for ${c.code}`);
                                     const scraped = await loadAllAmauoedAnswers(amauoedLink);
                                     if (scraped && scraped.length > 0) {
-                                        mergeAnswersIntoCache(c.code, scraped, 'AMAUOED');
+                                        mergeAnswersIntoCache(c.code, scraped, 'Study-Guide');
                                         totalSynced += scraped.length;
                                         coursesProcessed++;
                                     }
@@ -29759,11 +29585,11 @@ function setupAccountTransferUI() {
 
                     if (res && res.count > 0) {
                         const finalDb = getCachedAnswers(targetCode) || [];
-                        const jennyCount = res.jennysonlineCount || 0;
-                        const jennyAnswers = jennyCount > 0 ? await loadJennysonlineAnswersForCourse(targetCode) : [];
+                        const archiveCount = res.jennysonlineCount || 0;
+                        const archiveAnswers = archiveCount > 0 ? await loadJennysonlineAnswersForCourse(targetCode) : [];
                         const cachedCount = res.cachedCount || 0;
-                        showToast(`Cloud Sync Success! (${cachedCount} cached; ${jennyCount} unconfirmed Jenny suggestions)`);
-                        setLog(`Synced <b>${cachedCount}</b> cached entries and <b>${jennyCount}</b> locally cached Jenny suggestions for <b>${targetCode}</b>.`, "var(--accent-green)", "Jenny guide suggestions are unconfirmed");
+                        showToast(`Cloud Sync Success! (${cachedCount} cached; ${archiveCount} unconfirmed archive suggestions)`);
+                        setLog(`Synced <b>${cachedCount}</b> cached entries and <b>${archiveCount}</b> locally cached archive suggestions for <b>${targetCode}</b>.`, "var(--accent-green)", "Study archive suggestions are unconfirmed");
                         btnCloudSync.classList.remove('amaes-pulse');
                         btnCloudSync.innerHTML = `${ICONS.check} <span>Synced ${res.count} Qs!</span>`;
 
@@ -29774,38 +29600,38 @@ function setupAccountTransferUI() {
                         updateTermCoverageUI(targetCode);
 
                         if (checkIsQuizPage()) {
-                            highlightQuizAnswers(finalDb.concat(jennyAnswers), Boolean(autoQuizMode || autoPickQuiz));
+                            highlightQuizAnswers(finalDb.concat(archiveAnswers), Boolean(autoQuizMode || autoPickQuiz));
                         }
                     } else {
-                        // Fallback to AMAUOED auto-discovery!
-                        setLog(`Cloud repo has no answers for <b>${targetCode}</b> yet. Checking AMAUOED...`, "var(--accent-purple)", `Searching amauoed.com catalog for ${targetCode}`);
-                        showToast(`No cloud answers found for ${targetCode}. Checking AMAUOED...`, 2500);
-                        btnCloudSync.innerHTML = `${ICONS.rotateCcw} <span>Checking AMAUOED...</span>`;
+                        // Fallback to study-guide auto-discovery!
+                        setLog(`Cloud repo has no answers for <b>${targetCode}</b> yet. Checking study guides...`, "var(--accent-purple)", `Searching study-guide catalog for ${targetCode}`);
+                        showToast(`No cloud answers found for ${targetCode}. Checking study guides...`, 2500);
+                        btnCloudSync.innerHTML = `${ICONS.rotateCcw} <span>Checking Guides...</span>`;
 
                         const amauoedUrl = await autoFindAmauoedLink(targetCode, detectCourseInfo().subjectName || '');
                         if (amauoedUrl) {
-                            btnCloudSync.innerHTML = `${ICONS.rotateCcw} <span>Scraping AMAUOED...</span>`;
-                            setLog(`Auto-scraping AMAUOED study guide for <b>${targetCode}</b>...`, "var(--accent-blue)", `Crawling ${amauoedUrl}`);
+                            btnCloudSync.innerHTML = `${ICONS.rotateCcw} <span>Syncing Guides...</span>`;
+                            setLog(`Syncing study guides for <b>${targetCode}</b>...`, "var(--accent-blue)", `Loading study-guide entries for ${targetCode}`);
                             const scraped = await loadAllAmauoedAnswers(amauoedUrl);
                             if (scraped && scraped.length > 0) {
-                                mergeAnswersIntoCache(targetCode, scraped, 'AMAUOED');
+                                mergeAnswersIntoCache(targetCode, scraped, 'Study-Guide');
                                 const finalDb = getCachedAnswers(targetCode) || [];
-                                showToast(`AMAUOED Fallback: Loaded ${scraped.length} questions for ${targetCode}!`, 4000);
-                                setLog(`Scraped <b>${scraped.length}</b> questions from AMAUOED for <b>${targetCode}</b>!`, "var(--accent-green)", "Cached in local database");
+                                showToast(`Study Guide Fallback: Loaded ${scraped.length} entries for ${targetCode}!`, 4000);
+                                setLog(`Loaded <b>${scraped.length}</b> study-guide entries for <b>${targetCode}</b>!`, "var(--accent-green)", "Cached in local database");
                                 btnCloudSync.classList.remove('amaes-pulse');
-                                btnCloudSync.innerHTML = `${ICONS.check} <span>Scraped ${scraped.length} Qs!</span>`;
+                                btnCloudSync.innerHTML = `${ICONS.check} <span>Loaded ${scraped.length} Qs!</span>`;
                                 if (fetchBtnLabel) fetchBtnLabel.innerText = `Refresh Answers (${finalDb.length} cached)`;
                                 updateTermCoverageUI(targetCode);
                                 if (checkIsQuizPage()) highlightQuizAnswers(finalDb, Boolean(autoQuizMode || autoPickQuiz));
                             } else {
-                                showToast(`No questions found on AMAUOED for ${targetCode}. Will harvest when you take quizzes!`, 4000);
-                                setLog(`No questions found for <b>${targetCode}</b> on AMAUOED.`, "var(--accent-amber)", "Answers will auto-harvest as you complete quizzes");
+                                showToast(`No study-guide entries found for ${targetCode}. Will collect when you take quizzes!`, 4000);
+                                setLog(`No study-guide entries found for <b>${targetCode}</b>.`, "var(--accent-amber)", "Answers will auto-collect as you complete quizzes");
                                 btnCloudSync.classList.remove('amaes-pulse');
                                 btnCloudSync.innerHTML = `<span>No Answers Yet</span>`;
                             }
                         } else {
-                            showToast(`Course ${targetCode} is not in Cloud Hub yet. It will auto-harvest as you quiz!`, 4000);
-                            setLog(`No answers found on Cloud or AMAUOED for <b>${targetCode}</b>.`, "var(--accent-amber)", "Answers will auto-harvest from quiz attempts and reviews");
+                            showToast(`Course ${targetCode} is not in Cloud Hub yet. It will auto-collect as you quiz!`, 4000);
+                            setLog(`No answers found on Cloud or study guides for <b>${targetCode}</b>.`, "var(--accent-amber)", "Answers will auto-collect from quiz attempts and reviews");
                             btnCloudSync.classList.remove('amaes-pulse');
                             btnCloudSync.innerHTML = `<span>No Answers Yet</span>`;
                         }
@@ -29958,10 +29784,10 @@ function setupAccountTransferUI() {
             syncSettingsCheckbox('chk-auto-scrape-amauoed', autoScrapeAmauoed);
             if (chkAutoScrapeAmauoed) chkAutoScrapeAmauoed.checked = autoScrapeAmauoed;
             if (chkAutoScrapeAmauoedQuiz) chkAutoScrapeAmauoedQuiz.checked = autoScrapeAmauoed;
-            showToast(`Auto-fetch AMAUOED: ${autoScrapeAmauoed ? 'Enabled' : 'Disabled'}`);
-            setLog(`Auto-fetch AMAUOED when missing: <b>${autoScrapeAmauoed ? 'ON' : 'OFF'}</b>`, autoScrapeAmauoed ? "var(--accent-purple)" : "var(--accent-amber)", autoScrapeAmauoed ? "Discovers and crawls online study guides when missing" : "AMAUOED scraping disabled");
+            showToast(`Auto-fetch study guides: ${autoScrapeAmauoed ? 'Enabled' : 'Disabled'}`);
+            setLog(`Auto-fetch study guides when missing: <b>${autoScrapeAmauoed ? 'ON' : 'OFF'}</b>`, autoScrapeAmauoed ? "var(--accent-purple)" : "var(--accent-amber)", autoScrapeAmauoed ? "Checks external study guides when missing" : "External study-guide lookup disabled");
             if (enabled) {
-                updateAmauoedDisplay(subCode);
+                updateStudyGuideDisplay(subCode);
             }
         }
         if (chkAutoScrapeAmauoed) {
@@ -30808,7 +30634,7 @@ function setupAccountTransferUI() {
                                 if (link) {
                                     const scraped = await loadAllAmauoedAnswers(link);
                                     if (scraped && scraped.length > 0) {
-                                        mergeAnswersIntoCache(code, scraped, 'AMAUOED');
+                                        mergeAnswersIntoCache(code, scraped, 'Study-Guide');
                                         syncSucceeded = true;
                                         if (typeof injectDashboardCourseBadges === 'function') {
                                             injectDashboardCourseBadges();
@@ -30816,7 +30642,7 @@ function setupAccountTransferUI() {
                                     }
                                 }
                             } catch (scrapeErr) {
-                                logDebug(`Dashboard AMAUOED fallback note for ${code}: ${scrapeErr.message}`);
+                                logDebug(`Dashboard study-guide fallback note for ${code}: ${scrapeErr.message}`);
                             }
                         }
                     } finally {
@@ -31044,15 +30870,15 @@ function setupAccountTransferUI() {
                     setLog(`Auto-syncing community database for <b>${sc}</b>...`, "var(--accent-blue)");
                     syncAnswersFromCloud(sc, null, cInfo.subjectName || '').then(async (res) => {
                         if (res && res.count > 0) {
-                            const jennyCount = res.jennysonlineCount || 0;
-                            showToast(`Loaded ${res.cachedCount || 0} cached entries and ${jennyCount} unconfirmed Jenny suggestions for ${sc}.`);
-                            setLog(`Loaded <b>${res.cachedCount || 0}</b> cached entries and <b>${jennyCount}</b> locally cached, unconfirmed Jenny suggestions for <b>${sc}</b>.`, "var(--accent-green)");
+                            const archiveCount = res.jennysonlineCount || 0;
+                            showToast(`Loaded ${res.cachedCount || 0} cached entries and ${archiveCount} unconfirmed archive suggestions for ${sc}.`);
+                            setLog(`Loaded <b>${res.cachedCount || 0}</b> cached entries and <b>${archiveCount}</b> locally cached, unconfirmed archive suggestions for <b>${sc}</b>.`, "var(--accent-green)");
                             const fresh = getCachedAnswers(sc);
                             const lbl = document.getElementById('fetch-btn-label');
                             if (lbl && fresh) lbl.innerText = `Refresh Answers (${fresh.length} cached)`;
                             if (checkIsQuizPage() && (autoHighlightQuiz || autoPickQuiz || autoQuizMode)) {
-                                const jennyAnswers = jennyCount > 0 ? await loadJennysonlineAnswersForCourse(sc) : [];
-                                highlightQuizAnswers((fresh || []).concat(jennyAnswers), Boolean(autoQuizMode || autoPickQuiz));
+                                const archiveAnswers = archiveCount > 0 ? await loadJennysonlineAnswersForCourse(sc) : [];
+                                highlightQuizAnswers((fresh || []).concat(archiveAnswers), Boolean(autoQuizMode || autoPickQuiz));
                             }
                         }
                     }).catch(async (err) => {
@@ -31062,9 +30888,9 @@ function setupAccountTransferUI() {
                             if (link) {
                                 const scraped = await loadAllAmauoedAnswers(link);
                                 if (scraped && scraped.length > 0) {
-                                    mergeAnswersIntoCache(sc, scraped, 'AMAUOED');
-                                    showToast(`Auto-scraped ${scraped.length} answers from AMAUOED for ${sc}!`);
-                                    setLog(`Auto-scraped <b>${scraped.length}</b> answers for <b>${sc}</b> from AMAUOED.`, "var(--accent-green)");
+                                    mergeAnswersIntoCache(sc, scraped, 'Study-Guide');
+                                    showToast(`Loaded ${scraped.length} study-guide entries for ${sc}!`);
+                                    setLog(`Loaded <b>${scraped.length}</b> study-guide entries for <b>${sc}</b>.`, "var(--accent-green)");
                                     const fresh = getCachedAnswers(sc);
                                     const lbl = document.getElementById('fetch-btn-label');
                                     if (lbl && fresh) lbl.innerText = `Refresh Answers (${fresh.length} cached)`;

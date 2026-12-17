@@ -443,7 +443,7 @@ describe('Regression contracts across M3 modules', () => {
     );
 
     // Lower-trust stale re-imports (even with verified: true) cannot re-promote eliminated answer or purge cur.wrongAnswers
-    for (const lowSource of ['amauoed', 'Cloud-Community', 'Cloud-Recent']) {
+    for (const lowSource of ['study_guide', 'study_guide_archive', 'uncategorized_archive', 'amauoed', 'Cloud-Community', 'Cloud-Recent']) {
       mergeAnswers(
         'IT6322A',
         [
@@ -480,14 +480,14 @@ describe('Regression contracts across M3 modules', () => {
     expect(reviewEntry?.wrongAnswers?.some(w => w.norm === 'pocket pc')).toBe(true);
   });
 
-  it('D4: unblocks GE6301 in config.js & amauoed.js cache, provides breadcrumb getQuizStorageId fallback, and clears stale reviewability block', () => {
+  it('D4: unblocks GE6301 in config.js & study-guides.js cache, provides breadcrumb getQuizStorageId fallback, and clears stale reviewability block', () => {
     const configSrc = fs.readFileSync(path.join(SRC_DIR, 'core', 'config.js'), 'utf8');
-    const amauoedSrc = fs.readFileSync(path.join(SRC_DIR, 'sync', 'amauoed.js'), 'utf8');
+    const studyGuidesSrc = fs.readFileSync(path.join(SRC_DIR, 'sync', 'study-guides.js'), 'utf8');
     const detSrc = fs.readFileSync(path.join(SRC_DIR, 'moodle', 'detector.js'), 'utf8');
     expect(configSrc).not.toContain("'GE6301'");
     expect(configSrc).toContain('amaes_ge6301_unblock_v1');
 
-    // Execute real config.js unblock slice + amauoed.js getCachedAnswers/setCachedAnswers
+    // Execute real config.js unblock slice + study-guides.js getCachedAnswers/setCachedAnswers
     const localStorage = makeMemoryStorage();
     localStorage.setItem('amaes_course_reviewability_GE6301', JSON.stringify({ status: 'non-reviewable', isReviewPermitted: false }));
     localStorage.setItem('amaes_course_reviewability_shared_GE6301', JSON.stringify({ status: 'restricted-observed' }));
@@ -500,8 +500,8 @@ describe('Regression contracts across M3 modules', () => {
       configSrc.indexOf('    try {\n        if (typeof localStorage !== \'undefined\' && !localStorage.getItem(\'amaes_ge6301_unblock_v1\'))'),
       configSrc.indexOf('    function isTermsAcknowledged('),
     );
-    const cacheSlice = amauoedSrc.slice(
-      amauoedSrc.indexOf('    function getCachedAnswers('),
+    const cacheSlice = studyGuidesSrc.slice(
+      studyGuidesSrc.indexOf('    function getCachedAnswers('),
     );
     const detSlice = detSrc.slice(
       detSrc.indexOf('    function normalizeText('),

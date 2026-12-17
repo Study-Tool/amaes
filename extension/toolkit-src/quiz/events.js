@@ -462,169 +462,72 @@
             };
         }
 
-        // --- MODULE 1: Web Scraper Answers & Controls ---
-        const btnCopyAmauoedLink = document.getElementById('btn-copy-amauoed-link');
-        const urlMatchBadge = document.getElementById('amauoed-url-match-badge');
+        // --- MODULE 1: Study Guide Controls ---
         const hlAnswersBtn = document.getElementById('btn-hl-answers');
         const selectAnswersBtn = document.getElementById('btn-select-answers');
 
-        async function updateAmauoedDisplay(targetCode) {
+        async function updateStudyGuideDisplay(targetCode) {
             const code = targetCode || subCode;
-            const linkDisplay = document.getElementById('amauoed-link-display');
-            const copyBtn = document.getElementById('btn-copy-amauoed-link');
-            if (!linkDisplay) return;
-
-            let url = getStoredAmauoedUrl(code);
-            if (url) {
-                renderLink(url);
-            } else if (code && code !== 'GENERAL' && code !== 'DEFAULT' && autoScrapeAmauoed) {
-                linkDisplay.textContent = 'Auto-detecting link...';
-                linkDisplay.removeAttribute('href');
-                if (copyBtn) copyBtn.disabled = true;
-                if (urlMatchBadge) urlMatchBadge.style.display = 'none';
-                try {
-                    url = await autoFindAmauoedLink(code, courseInfo.subjectName || courseInfo.currentActivityTitle || '');
-                    if (url) {
-                        renderLink(url);
-                        const existing = getCachedAnswers(code);
-                        if ((!existing || existing.length === 0) && autoScrapeAmauoed) {
-                            setLog(`Auto-scraping AMAUOED answers for <b>${code}</b>...`, 'var(--accent-blue)');
-                            const scraped = await loadAllAmauoedAnswers(url);
-                            if (scraped && scraped.length > 0) {
-                                mergeAnswersIntoCache(code, scraped, 'AMAUOED');
-                                updateTermCoverageUI(code);
-                                setLog(`Auto-scraped <b>${scraped.length}</b> answers from AMAUOED for <b>${code}</b>!`, 'var(--accent-green)');
-                                if (checkIsQuizPage()) {
-                                    highlightQuizAnswers(getCachedAnswers(code), Boolean(autoQuizMode || autoPickQuiz));
-                                }
-                            }
-                        }
-                    } else {
-                        linkDisplay.textContent = 'No study guide link detected';
-                        linkDisplay.removeAttribute('href');
-                        if (copyBtn) copyBtn.disabled = true;
-                        if (urlMatchBadge) urlMatchBadge.style.display = 'none';
-                    }
-                } catch (e) {
-                    linkDisplay.textContent = 'No study guide link detected';
-                    linkDisplay.removeAttribute('href');
-                    if (copyBtn) copyBtn.disabled = true;
-                    if (urlMatchBadge) urlMatchBadge.style.display = 'none';
-                }
-            } else {
-                linkDisplay.textContent = 'No study guide link detected';
-                linkDisplay.removeAttribute('href');
-                if (copyBtn) copyBtn.disabled = true;
-                if (urlMatchBadge) urlMatchBadge.style.display = 'none';
-            }
-
-            function renderLink(linkUrl) {
-                linkDisplay.textContent = linkUrl;
-                linkDisplay.href = linkUrl;
-                linkDisplay.title = linkUrl;
-                if (copyBtn) copyBtn.disabled = false;
-                if (urlMatchBadge) {
-                    const activeCourseContext = { ...courseInfo, subjectCode: code || subCode || (courseInfo && courseInfo.subjectCode) };
-                    const res = checkUrlCourseMatch(linkUrl, activeCourseContext);
-                    const isInCourse = (typeof checkIsCoursePage === 'function' && checkIsCoursePage()) ||
-                                       (typeof checkIsQuizPage === 'function' && checkIsQuizPage()) ||
-                                       Boolean(courseInfo && courseInfo.subjectCode && !document.getElementById('amaes-select-active-course'));
-
-                    if (res.status === 'match') {
-                        urlMatchBadge.style.display = 'block';
-                        urlMatchBadge.innerHTML = res.html;
-                        urlMatchBadge.style.background = 'rgba(16, 185, 129, 0.12)';
-                        urlMatchBadge.style.border = '1px solid rgba(16, 185, 129, 0.3)';
-                        urlMatchBadge.style.color = 'var(--accent-green)';
-                    } else if (res.status === 'mismatch' && isInCourse) {
-                        urlMatchBadge.style.display = 'block';
-                        urlMatchBadge.innerHTML = res.html;
-                        urlMatchBadge.style.background = 'rgba(244, 63, 94, 0.12)';
-                        urlMatchBadge.style.border = '1px solid rgba(244, 63, 94, 0.3)';
-                        urlMatchBadge.style.color = 'var(--accent-pink)';
-
-                        const fixBtn = document.getElementById('btn-fix-amauoed-url');
-                        if (fixBtn) {
-                            fixBtn.onclick = (e) => {
-                                e.preventDefault();
-                                const correctUrl = getStoredAmauoedUrl(subCode);
-                                if (correctUrl) {
-                                    setStoredAmauoedUrl(subCode, correctUrl);
-                                    renderLink(correctUrl);
-                                    setLog(`Switched to detected <b>${subCode}</b> URL!`, 'var(--accent-green)');
-                                }
-                            };
-                        }
-                    } else if (res.status === 'invalid' && isInCourse) {
-                        urlMatchBadge.style.display = 'block';
-                        urlMatchBadge.innerHTML = res.html;
-                        urlMatchBadge.style.background = 'rgba(244, 63, 94, 0.12)';
-                        urlMatchBadge.style.border = '1px solid rgba(244, 63, 94, 0.3)';
-                        urlMatchBadge.style.color = 'var(--accent-pink)';
-                    } else {
-                        urlMatchBadge.style.display = 'none';
-                    }
-                }
-            }
-
-            updateJennysonlineDisplay(code);
-        }
-
-        async function updateJennysonlineDisplay(targetCode) {
-            const code = targetCode || subCode;
-            const linkDisplay = document.getElementById('jennysonline-link-display');
-            const copyBtn = document.getElementById('btn-copy-jennysonline-link');
-            const badge = document.getElementById('jennysonline-match-badge');
-            const statusPill = document.getElementById('jennysonline-status-pill');
-            if (!linkDisplay) return;
+            const statusText = document.getElementById('study-guide-status-text');
+            const matchBadge = document.getElementById('study-guide-match-badge');
+            if (!statusText && !matchBadge) return;
 
             if (!code || code === 'GENERAL' || code === 'DEFAULT') {
-                linkDisplay.textContent = 'No course selected';
-                linkDisplay.removeAttribute('href');
-                if (copyBtn) copyBtn.disabled = true;
-                if (badge) badge.style.display = 'none';
-                if (statusPill) statusPill.textContent = '';
+                if (statusText) statusText.textContent = 'No course selected';
+                if (matchBadge) matchBadge.textContent = '0 Qs';
                 return;
             }
 
-            let cached = typeof readJennysonlinePersistentCache === 'function' ? readJennysonlinePersistentCache(code) : null;
-            let url = '';
-            let count = 0;
-            if (Array.isArray(cached) && cached.length > 0) {
-                count = cached.length;
-                url = cached[0].sourceUrl || (typeof CLOUD_DB_JENNYSONLINE_URL !== 'undefined' ? `${CLOUD_DB_JENNYSONLINE_URL}${code}.json` : '');
-            }
+            const cached = getCachedAnswers(code) || [];
+            let guideCount = cached.filter(q => {
+                const s = (q.source || '').toLowerCase();
+                const sources = Array.isArray(q.sources) ? q.sources.map(x => (x || '').toLowerCase()) : [];
+                return s.includes('study_guide') || s.includes('study-guide') || s.includes('study_guide_archive') ||
+                    s.includes('amauoed') || s.includes('jennysonline') ||
+                    sources.some(x => x.includes('study_guide') || x.includes('study-guide') || x.includes('study_guide_archive') || x.includes('amauoed') || x.includes('jennysonline'));
+            }).length;
 
-            if (!url && typeof loadJennysonlineAnswersForCourse === 'function' && autoScrapeAmauoed) {
-                linkDisplay.textContent = "Checking Jenny's Online...";
+            const archiveCached = typeof readJennysonlinePersistentCache === 'function'
+                ? readJennysonlinePersistentCache(code)
+                : null;
+            if (Array.isArray(archiveCached) && archiveCached.length > 0) {
+                guideCount += archiveCached.length;
+            } else if (typeof loadJennysonlineAnswersForCourse === 'function' && autoScrapeAmauoed) {
+                if (statusText) statusText.textContent = `Checking study archive for ${code}...`;
                 try {
-                    const answers = await loadJennysonlineAnswersForCourse(code);
-                    if (Array.isArray(answers) && answers.length > 0) {
-                        count = answers.length;
-                        url = answers[0].sourceUrl || (typeof CLOUD_DB_JENNYSONLINE_URL !== 'undefined' ? `${CLOUD_DB_JENNYSONLINE_URL}${code}.json` : '');
+                    const archiveAnswers = await loadJennysonlineAnswersForCourse(code);
+                    if (Array.isArray(archiveAnswers) && archiveAnswers.length > 0) {
+                        guideCount += archiveAnswers.length;
                     }
                 } catch (_) {}
             }
 
-            if (url) {
-                linkDisplay.textContent = url;
-                linkDisplay.href = url;
-                linkDisplay.title = url;
-                if (copyBtn) copyBtn.disabled = false;
-                if (badge) {
-                    badge.style.display = 'block';
-                    badge.style.background = 'rgba(168, 85, 247, 0.12)';
-                    badge.style.border = '1px solid rgba(168, 85, 247, 0.3)';
-                    badge.style.color = 'var(--accent-purple, #c084fc)';
-                    badge.innerHTML = `<span style="font-weight:600;">Jenny's Online: <b>${count}</b> unconfirmed study guide candidates available</span>`;
-                }
-                if (statusPill) statusPill.textContent = `${count} Qs`;
-            } else {
-                linkDisplay.textContent = `No Jenny's Online guide available for ${code}`;
-                linkDisplay.removeAttribute('href');
-                if (copyBtn) copyBtn.disabled = true;
-                if (badge) badge.style.display = 'none';
-                if (statusPill) statusPill.textContent = 'Not in snapshot';
+            if (guideCount === 0 && autoScrapeAmauoed && typeof autoFindAmauoedLink === 'function' && typeof loadAllAmauoedAnswers === 'function') {
+                try {
+                    const url = await autoFindAmauoedLink(code, courseInfo.subjectName || courseInfo.currentActivityTitle || '');
+                    if (url) {
+                        setLog(`Syncing study guides for <b>${code}</b>...`, 'var(--accent-blue)');
+                        const fetched = await loadAllAmauoedAnswers(url);
+                        if (fetched && fetched.length > 0) {
+                            mergeAnswersIntoCache(code, fetched, 'Study-Guide');
+                            updateTermCoverageUI(code);
+                            guideCount += fetched.length;
+                            setLog(`Loaded <b>${fetched.length}</b> study-guide entries for <b>${code}</b>!`, 'var(--accent-green)');
+                            if (checkIsQuizPage()) {
+                                highlightQuizAnswers(getCachedAnswers(code), Boolean(autoQuizMode || autoPickQuiz));
+                            }
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            if (statusText) {
+                statusText.textContent = guideCount > 0
+                    ? `Study guides available for ${code}`
+                    : `No study guides cached for ${code}`;
+            }
+            if (matchBadge) {
+                matchBadge.textContent = `${guideCount} Qs`;
             }
         }
 
@@ -656,7 +559,9 @@
             questions.forEach(q => {
                 const s = (q.source || '').toLowerCase();
                 const sources = Array.isArray(q.sources) ? q.sources.map(x => (x || '').toLowerCase()) : [];
-                const isStudyGuide = s.includes('amauoed') || s.includes('jennysonline') || sources.some(x => x.includes('amauoed') || x.includes('jennysonline'));
+                const isStudyGuide = s.includes('study_guide') || s.includes('study-guide') || s.includes('study_guide_archive') ||
+                    s.includes('amauoed') || s.includes('jennysonline') ||
+                    sources.some(x => x.includes('study_guide') || x.includes('study-guide') || x.includes('study_guide_archive') || x.includes('amauoed') || x.includes('jennysonline'));
 
                 if (isStudyGuide) {
                     amauoedCount++;
@@ -714,7 +619,7 @@
             }).join('');
         }
 
-        updateAmauoedDisplay(courseInfo.subjectCode ? subCode : '');
+        updateStudyGuideDisplay(courseInfo.subjectCode ? subCode : '');
         updateTermCoverageUI(courseInfo.subjectCode ? subCode : '');
 
         const selectActiveCourse = document.getElementById('amaes-select-active-course');
@@ -736,59 +641,10 @@
                     }
                 }
                 subCode = val;
-                updateAmauoedDisplay(subCode);
+                updateStudyGuideDisplay(subCode);
                 updateTermCoverageUI(subCode);
                 const curAnswers = getCachedAnswers(subCode);
                 setLog(`Active subject switched to <b>${subCode}</b> (${(curAnswers || []).length} cached answers).`, "var(--accent-blue)");
-            };
-        }
-
-        if (btnCopyAmauoedLink) {
-            btnCopyAmauoedLink.onclick = async () => {
-                const linkDisplay = document.getElementById('amauoed-link-display');
-                const url = (linkDisplay && linkDisplay.getAttribute('href') && linkDisplay.getAttribute('href') !== '#')
-                    ? linkDisplay.getAttribute('href')
-                    : (getStoredAmauoedUrl(subCode) || '');
-                if (!url) {
-                    showToast("No study guide link to copy!");
-                    return;
-                }
-                try {
-                    await navigator.clipboard.writeText(url);
-                    btnCopyAmauoedLink.innerHTML = `${ICONS.check} <span>Copied!</span>`;
-                    showToast("Study guide link copied to clipboard!");
-                    setLog(`Copied study guide link to clipboard: <b>${url}</b>`, "var(--accent-green)");
-                    setTimeout(() => {
-                        btnCopyAmauoedLink.innerHTML = `${ICONS.copy} <span>Copy Link</span>`;
-                    }, 1800);
-                } catch (err) {
-                    showToast("Failed to copy link to clipboard.");
-                }
-            };
-        }
-
-        const btnCopyJennysonlineLink = document.getElementById('btn-copy-jennysonline-link');
-        if (btnCopyJennysonlineLink) {
-            btnCopyJennysonlineLink.onclick = async () => {
-                const linkDisplay = document.getElementById('jennysonline-link-display');
-                const url = (linkDisplay && linkDisplay.getAttribute('href') && linkDisplay.getAttribute('href') !== '#')
-                    ? linkDisplay.getAttribute('href')
-                    : '';
-                if (!url) {
-                    showToast("No Jenny's Online link to copy!");
-                    return;
-                }
-                try {
-                    await navigator.clipboard.writeText(url);
-                    btnCopyJennysonlineLink.innerHTML = `${ICONS.check} <span>Copied!</span>`;
-                    showToast("Jenny's Online link copied to clipboard!");
-                    setLog(`Copied Jenny's Online link to clipboard: <b>${url}</b>`, "var(--accent-green)");
-                    setTimeout(() => {
-                        btnCopyJennysonlineLink.innerHTML = `${ICONS.copy} <span>Copy Link</span>`;
-                    }, 1800);
-                } catch (err) {
-                    showToast("Failed to copy link to clipboard.");
-                }
             };
         }
 
@@ -882,8 +738,8 @@
                         })();
 
                     btnCloudSync.innerHTML = `${ICONS.cloud} <span>Syncing ${orderedDashCourses.length} Courses...</span>`;
-                    showToast(`Syncing community & AMAUOED databases for ${orderedDashCourses.length} courses...`, 3000);
-                    setLog(`Syncing Cloud & AMAUOED databases for <b>${orderedDashCourses.length} courses</b>...`, "var(--accent-blue)", "Connecting to Community Cloud and amauoed.com");
+                    showToast(`Syncing community & study-guide databases for ${orderedDashCourses.length} courses...`, 3000);
+                    setLog(`Syncing Cloud & study-guide databases for <b>${orderedDashCourses.length} courses</b>...`, "var(--accent-blue)", "Connecting to Community Cloud and study guides");
 
                     let totalSynced = 0;
                     let coursesProcessed = 0;
@@ -911,10 +767,10 @@
                             } else {
                                 const amauoedLink = await autoFindAmauoedLink(c.code, c.title || '');
                                 if (amauoedLink) {
-                                    setLog(`[${i + 1}/${orderedDashCourses.length}] Scraping AMAUOED for <b>${c.code}</b>...`, "var(--accent-purple)", `Crawling questions from ${amauoedLink}`);
+                                    setLog(`[${i + 1}/${orderedDashCourses.length}] Syncing study guides for <b>${c.code}</b>...`, "var(--accent-purple)", `Fetching study-guide entries for ${c.code}`);
                                     const scraped = await loadAllAmauoedAnswers(amauoedLink);
                                     if (scraped && scraped.length > 0) {
-                                        mergeAnswersIntoCache(c.code, scraped, 'AMAUOED');
+                                        mergeAnswersIntoCache(c.code, scraped, 'Study-Guide');
                                         totalSynced += scraped.length;
                                         coursesProcessed++;
                                     }
@@ -967,11 +823,11 @@
 
                     if (res && res.count > 0) {
                         const finalDb = getCachedAnswers(targetCode) || [];
-                        const jennyCount = res.jennysonlineCount || 0;
-                        const jennyAnswers = jennyCount > 0 ? await loadJennysonlineAnswersForCourse(targetCode) : [];
+                        const archiveCount = res.jennysonlineCount || 0;
+                        const archiveAnswers = archiveCount > 0 ? await loadJennysonlineAnswersForCourse(targetCode) : [];
                         const cachedCount = res.cachedCount || 0;
-                        showToast(`Cloud Sync Success! (${cachedCount} cached; ${jennyCount} unconfirmed Jenny suggestions)`);
-                        setLog(`Synced <b>${cachedCount}</b> cached entries and <b>${jennyCount}</b> locally cached Jenny suggestions for <b>${targetCode}</b>.`, "var(--accent-green)", "Jenny guide suggestions are unconfirmed");
+                        showToast(`Cloud Sync Success! (${cachedCount} cached; ${archiveCount} unconfirmed archive suggestions)`);
+                        setLog(`Synced <b>${cachedCount}</b> cached entries and <b>${archiveCount}</b> locally cached archive suggestions for <b>${targetCode}</b>.`, "var(--accent-green)", "Study archive suggestions are unconfirmed");
                         btnCloudSync.classList.remove('amaes-pulse');
                         btnCloudSync.innerHTML = `${ICONS.check} <span>Synced ${res.count} Qs!</span>`;
 
@@ -982,38 +838,38 @@
                         updateTermCoverageUI(targetCode);
 
                         if (checkIsQuizPage()) {
-                            highlightQuizAnswers(finalDb.concat(jennyAnswers), Boolean(autoQuizMode || autoPickQuiz));
+                            highlightQuizAnswers(finalDb.concat(archiveAnswers), Boolean(autoQuizMode || autoPickQuiz));
                         }
                     } else {
-                        // Fallback to AMAUOED auto-discovery!
-                        setLog(`Cloud repo has no answers for <b>${targetCode}</b> yet. Checking AMAUOED...`, "var(--accent-purple)", `Searching amauoed.com catalog for ${targetCode}`);
-                        showToast(`No cloud answers found for ${targetCode}. Checking AMAUOED...`, 2500);
-                        btnCloudSync.innerHTML = `${ICONS.rotateCcw} <span>Checking AMAUOED...</span>`;
+                        // Fallback to study-guide auto-discovery!
+                        setLog(`Cloud repo has no answers for <b>${targetCode}</b> yet. Checking study guides...`, "var(--accent-purple)", `Searching study-guide catalog for ${targetCode}`);
+                        showToast(`No cloud answers found for ${targetCode}. Checking study guides...`, 2500);
+                        btnCloudSync.innerHTML = `${ICONS.rotateCcw} <span>Checking Guides...</span>`;
 
                         const amauoedUrl = await autoFindAmauoedLink(targetCode, detectCourseInfo().subjectName || '');
                         if (amauoedUrl) {
-                            btnCloudSync.innerHTML = `${ICONS.rotateCcw} <span>Scraping AMAUOED...</span>`;
-                            setLog(`Auto-scraping AMAUOED study guide for <b>${targetCode}</b>...`, "var(--accent-blue)", `Crawling ${amauoedUrl}`);
+                            btnCloudSync.innerHTML = `${ICONS.rotateCcw} <span>Syncing Guides...</span>`;
+                            setLog(`Syncing study guides for <b>${targetCode}</b>...`, "var(--accent-blue)", `Loading study-guide entries for ${targetCode}`);
                             const scraped = await loadAllAmauoedAnswers(amauoedUrl);
                             if (scraped && scraped.length > 0) {
-                                mergeAnswersIntoCache(targetCode, scraped, 'AMAUOED');
+                                mergeAnswersIntoCache(targetCode, scraped, 'Study-Guide');
                                 const finalDb = getCachedAnswers(targetCode) || [];
-                                showToast(`AMAUOED Fallback: Loaded ${scraped.length} questions for ${targetCode}!`, 4000);
-                                setLog(`Scraped <b>${scraped.length}</b> questions from AMAUOED for <b>${targetCode}</b>!`, "var(--accent-green)", "Cached in local database");
+                                showToast(`Study Guide Fallback: Loaded ${scraped.length} entries for ${targetCode}!`, 4000);
+                                setLog(`Loaded <b>${scraped.length}</b> study-guide entries for <b>${targetCode}</b>!`, "var(--accent-green)", "Cached in local database");
                                 btnCloudSync.classList.remove('amaes-pulse');
-                                btnCloudSync.innerHTML = `${ICONS.check} <span>Scraped ${scraped.length} Qs!</span>`;
+                                btnCloudSync.innerHTML = `${ICONS.check} <span>Loaded ${scraped.length} Qs!</span>`;
                                 if (fetchBtnLabel) fetchBtnLabel.innerText = `Refresh Answers (${finalDb.length} cached)`;
                                 updateTermCoverageUI(targetCode);
                                 if (checkIsQuizPage()) highlightQuizAnswers(finalDb, Boolean(autoQuizMode || autoPickQuiz));
                             } else {
-                                showToast(`No questions found on AMAUOED for ${targetCode}. Will harvest when you take quizzes!`, 4000);
-                                setLog(`No questions found for <b>${targetCode}</b> on AMAUOED.`, "var(--accent-amber)", "Answers will auto-harvest as you complete quizzes");
+                                showToast(`No study-guide entries found for ${targetCode}. Will collect when you take quizzes!`, 4000);
+                                setLog(`No study-guide entries found for <b>${targetCode}</b>.`, "var(--accent-amber)", "Answers will auto-collect as you complete quizzes");
                                 btnCloudSync.classList.remove('amaes-pulse');
                                 btnCloudSync.innerHTML = `<span>No Answers Yet</span>`;
                             }
                         } else {
-                            showToast(`Course ${targetCode} is not in Cloud Hub yet. It will auto-harvest as you quiz!`, 4000);
-                            setLog(`No answers found on Cloud or AMAUOED for <b>${targetCode}</b>.`, "var(--accent-amber)", "Answers will auto-harvest from quiz attempts and reviews");
+                            showToast(`Course ${targetCode} is not in Cloud Hub yet. It will auto-collect as you quiz!`, 4000);
+                            setLog(`No answers found on Cloud or study guides for <b>${targetCode}</b>.`, "var(--accent-amber)", "Answers will auto-collect from quiz attempts and reviews");
                             btnCloudSync.classList.remove('amaes-pulse');
                             btnCloudSync.innerHTML = `<span>No Answers Yet</span>`;
                         }
@@ -1166,10 +1022,10 @@
             syncSettingsCheckbox('chk-auto-scrape-amauoed', autoScrapeAmauoed);
             if (chkAutoScrapeAmauoed) chkAutoScrapeAmauoed.checked = autoScrapeAmauoed;
             if (chkAutoScrapeAmauoedQuiz) chkAutoScrapeAmauoedQuiz.checked = autoScrapeAmauoed;
-            showToast(`Auto-fetch AMAUOED: ${autoScrapeAmauoed ? 'Enabled' : 'Disabled'}`);
-            setLog(`Auto-fetch AMAUOED when missing: <b>${autoScrapeAmauoed ? 'ON' : 'OFF'}</b>`, autoScrapeAmauoed ? "var(--accent-purple)" : "var(--accent-amber)", autoScrapeAmauoed ? "Discovers and crawls online study guides when missing" : "AMAUOED scraping disabled");
+            showToast(`Auto-fetch study guides: ${autoScrapeAmauoed ? 'Enabled' : 'Disabled'}`);
+            setLog(`Auto-fetch study guides when missing: <b>${autoScrapeAmauoed ? 'ON' : 'OFF'}</b>`, autoScrapeAmauoed ? "var(--accent-purple)" : "var(--accent-amber)", autoScrapeAmauoed ? "Checks external study guides when missing" : "External study-guide lookup disabled");
             if (enabled) {
-                updateAmauoedDisplay(subCode);
+                updateStudyGuideDisplay(subCode);
             }
         }
         if (chkAutoScrapeAmauoed) {

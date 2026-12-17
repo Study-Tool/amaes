@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 
@@ -265,5 +267,32 @@ describe('toolkit-bundle', () => {
     expect(attrs['data-amaes-toolkit-version']).toBe('0.1.12');
     expect(events).toContain('amaes-toolkit-detected');
     vi.unstubAllGlobals();
+  });
+
+  it('matches deterministic output of build-toolkit-bundle.mjs against current toolkit-src/', () => {
+    const extRoot = path.resolve(import.meta.dirname, '..');
+    const realBundlePath = path.join(extRoot, 'utils', 'toolkit-bundle.js');
+    const realScriptPath = path.join(extRoot, 'scripts', 'build-toolkit-bundle.mjs');
+    const realToolkitSrc = path.join(extRoot, 'toolkit-src');
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'amaes-bundle-parity-'));
+    try {
+      const tmpScripts = path.join(tmpRoot, 'scripts');
+      const tmpUtils = path.join(tmpRoot, 'utils');
+      fs.mkdirSync(tmpScripts, { recursive: true });
+      fs.mkdirSync(tmpUtils, { recursive: true });
+
+      const tmpScriptPath = path.join(tmpScripts, 'build-toolkit-bundle.mjs');
+      fs.copyFileSync(realScriptPath, tmpScriptPath);
+      fs.symlinkSync(realToolkitSrc, path.join(tmpRoot, 'toolkit-src'), 'dir');
+
+      execFileSync(process.execPath, [tmpScriptPath], { cwd: tmpRoot, stdio: 'pipe' });
+
+      const generatedBundle = fs.readFileSync(path.join(tmpUtils, 'toolkit-bundle.js'), 'utf8');
+      const committedBundle = fs.readFileSync(realBundlePath, 'utf8');
+      expect(committedBundle).toBe(generatedBundle);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

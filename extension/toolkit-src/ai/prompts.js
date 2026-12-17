@@ -162,7 +162,7 @@
             });
 
             // When copying question for AI, NEVER include unverified AI suggestions as detected answers!
-            // Only verified teacher keys, deduced answers, or human study guides (AMAUOED) can be suggested.
+            // Only verified teacher keys, deduced answers, or human study guides can be suggested.
             const verifiedNonAiCandidates = validCandidates.filter(c => {
                 if (c.isAiSuggestion) return false;
                 const srcLower = (c.source || '').toLowerCase();
@@ -177,9 +177,16 @@
                 const bestCand = verifiedNonAiCandidates[0];
                 const isDeduced = Boolean(bestCand.deduced);
                 const isVerified = Boolean(bestCand.verified);
-                const isAmauoed = Boolean((bestCand.source || '').toLowerCase().includes('amauoed') || (Array.isArray(bestCand.sources) && bestCand.sources.some(s => s.toLowerCase().includes('amauoed'))));
-                const prob = isVerified ? 100 : (isAmauoed ? 95 : 90);
-                const label = isDeduced ? 'Deduced • 100% Probability' : (isVerified ? 'Verified • 100% Probability' : (isAmauoed ? 'AMAUOED • 95% Probability' : `${prob}% Probability`));
+                const bestSrcLower = (bestCand.source || '').toLowerCase();
+                const isStudyGuide = Boolean(
+                    bestSrcLower.includes('study_guide') || bestSrcLower.includes('study-guide') || bestSrcLower.includes('amauoed') ||
+                    (Array.isArray(bestCand.sources) && bestCand.sources.some(s => {
+                        const sl = String(s || '').toLowerCase();
+                        return sl.includes('study_guide') || sl.includes('study-guide') || sl.includes('amauoed');
+                    }))
+                );
+                const prob = isVerified ? 100 : (isStudyGuide ? 95 : 90);
+                const label = isDeduced ? 'Deduced • 100% Probability' : (isVerified ? 'Verified • 100% Probability' : (isStudyGuide ? 'Study Guide • 95% Probability' : `${prob}% Probability`));
                 detectedAnswer = {
                     text: bestCand.ansRaw || bestCand.answer,
                     label: label,
@@ -918,7 +925,7 @@
                     const subCode = courseInfo.subjectCode || 'CS6301';
                     let cached = getCachedAnswers(subCode);
                     if ((!cached || cached.length === 0) && autoScrapeAmauoed && typeof autoFetchCloudAnswersIfMissing === 'function') {
-                        setLog(`Answers missing for <b>${subCode}</b>. Auto-fetching from AMAUOED / Cloud...`, 'var(--accent-blue)');
+                        setLog(`Answers missing for <b>${subCode}</b>. Auto-fetching from Study Guides / Cloud...`, 'var(--accent-blue)');
                         await autoFetchCloudAnswersIfMissing(subCode);
                         cached = getCachedAnswers(subCode);
                     } else if (autoCloudSync && typeof syncRecentFromRelay === 'function') {

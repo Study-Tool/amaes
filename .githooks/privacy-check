@@ -6,16 +6,49 @@ tmpfile="$(mktemp)"
 trap 'rm -f "$tmpfile"' EXIT INT TERM
 
 if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  files=$(git -C "$ROOT_DIR" ls-files | grep -Ev '(^|/)(AGENTS|GEMINI)\.md$|^\.githooks/|^extension/scripts/check-identity\.sh$|^database/\.github/workflows/privacy-check\.yml$' || true)
-  if [ -n "$files" ] && (cd "$ROOT_DIR" && printf '%s\n' "$files" | xargs grep -n -I -E '(^|/)(home|Users)/[^/ ]+|ractopen|(^|[^[:alnum:]_])ryme([^[:alnum:]_]|$)|197402134|slmails\.com|file:///|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY' >"$tmpfile"); then
-    echo "Privacy check failed; personal paths, handles, emails, or private keys were found:" >&2
-    cat "$tmpfile" >&2
-    exit 1
+  existing_files=()
+  while IFS= read -r -d '' f; do
+    if [[ "$f" =~ (^|/)(AGENTS|GEMINI)\.md$|^\.githooks/|^extension/scripts/check-identity\.sh$|^database/\.github/workflows/privacy-check\.yml$ ]]; then
+      continue
+    fi
+    if [ -f "$ROOT_DIR/$f" ]; then
+      existing_files+=("$f")
+    fi
+  done < <(git -C "$ROOT_DIR" ls-files -z)
+
+  if [ "${#existing_files[@]}" -gt 0 ]; then
+    pattern='(^|/)(home|Users)/[^/ ]+|ractopen|(^|[^[:alnum:]_])ryme([^[:alnum:]_]|$)|197402134|slmails\.com|file:///|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY'
+    rc=0
+    (
+      cd "$ROOT_DIR" && printf '%s\0' "${existing_files[@]}" | xargs -0 -r bash -c '
+        pat="$1"
+        shift
+        grep_rc=0
+        grep -n -I -E "$pat" -- "$@" || grep_rc=$?
+        if [ "$grep_rc" -eq 0 ] || [ "$grep_rc" -eq 1 ]; then
+          exit 0
+        fi
+        exit 255
+      ' _ "$pattern" >"$tmpfile"
+    ) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      echo "Privacy check failed; grep/xargs encountered an error (exit $rc)." >&2
+      exit 1
+    fi
+    if [ -s "$tmpfile" ]; then
+      echo "Privacy check failed; personal paths, handles, emails, or private keys were found:" >&2
+      cat "$tmpfile" >&2
+      exit 1
+    fi
   fi
 else
   echo "Root .git work tree not present; running workspace identity fallback scan..."
 fi
 
 if [ -f "$ROOT_DIR/extension/scripts/check-identity.sh" ]; then
-  bash "$ROOT_DIR/extension/scripts/check-identity.sh"
+  AMAES_SKIP_SOURCE_NEUTRALITY=1 bash "$ROOT_DIR/extension/scripts/check-identity.sh"
+fi
+
+if [ -f "$ROOT_DIR/extension/scripts/check-source-neutrality.mjs" ]; then
+  node "$ROOT_DIR/extension/scripts/check-source-neutrality.mjs"
 fi

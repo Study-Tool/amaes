@@ -32,7 +32,7 @@ AMAES Toolkit moved from a legacy userscript to a standalone **Manifest V3 (MV3)
 
 | Distribution | Status | Supported Platforms &amp; Sources | Canonical Links |
 | :--- | :--- | :--- | :--- |
-| **Official MV3 Browser Extension** | **Active (`v0.1.12`)** | Standalone MV3 extension for **Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (v109+)**; syncs **134 courses**, **11,430 verified answers**, **28,289 categorized entries**, plus **7,233 uncategorized Jenny's Online archive entries** | [Official Installer](https://study-tool-amaes.pages.dev/install) · [Course Directory](https://study-tool-amaes.pages.dev/courses/) · [Search All](https://study-tool-amaes.pages.dev/search) · [Study-Tool/amaes](https://github.com/Study-Tool/amaes) · [Study-Tool/database](https://github.com/Study-Tool/database) |
+| **Official MV3 Browser Extension** | **Active (`v0.1.12`)** | Standalone MV3 extension for **Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox (v109+)**; syncs **134 courses**, **11,430 verified answers**, **28,289 categorized entries**, plus **7,233 uncategorized study archive entries** | [Official Installer](https://study-tool-amaes.pages.dev/install) · [Course Directory](https://study-tool-amaes.pages.dev/courses/) · [Search All](https://study-tool-amaes.pages.dev/search) · [Study-Tool/amaes](https://github.com/Study-Tool/amaes) · [Study-Tool/database](https://github.com/Study-Tool/database) |
 | **Legacy Userscript** | **Retired / Unmaintained** | Deprecated Violentmonkey / Tampermonkey userscript and stale mirrors (`Acads-Tools/amaes-toolkit`, Greasy Fork listing, `acads-tools.github.io`, `amaestoolkit.pages.dev`) | Do not use for updates; migrate to [study-tool-amaes.pages.dev](https://study-tool-amaes.pages.dev/) |
 
 ---
@@ -92,7 +92,7 @@ Before installing, ensure your environment meets the following specifications:
 * **Landing Page 1-Click Auto-Arming:** Clicking **Start Auto-Quiz** directly on the quiz introduction page (`/mod/quiz/view.php`) arms the engine in advance so resolution begins immediately on load.
 * **100%-Score Ground-Truth Harvesting:** When you earn a 100% quiz score (`moodle_100_percent`) on an eligible course—even if individual question review feedback is hidden—verified answers from your attempt are promoted and shared anonymously so classmates benefit on future attempts.
 * **Dynamic Course Reviewability Protection:** If Moodle explicitly prohibits review or blocks ground truth on a restricted course, warnings and safeguards activate once reported by three distinct anonymous installations within 90 days.
-* **Online Study Guides (AMAUOED &amp; Jenny's Online):** Dedicated status pills, course-aware match indicators, and 1-click link copying for student study guides. Study-guide candidates remain clearly labeled and separated from Moodle-verified ground truth.
+* **External Study Guides (Community Study Guides &amp; Study Archives):** Dedicated status pills and course-aware match indicators for community study guides. Study-guide candidates remain clearly labeled and separated from Moodle-verified ground truth.
 * **Click-to-Focus Quiz Notifications:** Deduplicated OS completion notifications (`Quiz Completed · AMAES Toolkit`) bring your originating Moodle browser tab and window into focus when clicked.
 * **Live In-Question Controls:** Pause or resume automated assistance directly from the top banner inside any question without disrupting your workflow.
 
@@ -128,7 +128,7 @@ Before installing, ensure your environment meets the following specifications:
 * **Fast Account Switcher &amp; Encrypted Setup Transfer:** Optionally save Moodle profiles in local browser extension storage for quick switching (`Accounts` tab), or transfer selected settings, profiles, and AI keys between browsers using a one-time client-encrypted transfer code.
 
 ### 6. Privacy-Safe Community Synchronization
-* **Automatic Course Bank Loading:** Fetches verified questions across **54 archived courses** (**11,430 verified answers**, **12,950 total answer-bearing entries**, **13,308 raw entries**) from [`Study-Tool/database`](https://github.com/Study-Tool/database) upon opening Moodle, or browse subjects anytime on the **[Answer Lookup Dashboard](https://study-tool-amaes.pages.dev/dashboard)**.
+* **Automatic Course Bank Loading:** Fetches verified questions across **134 courses** (**11,430 verified answers**, **28,289 total answer-bearing entries**, **36,858 raw entries**, plus **7,233 uncategorized**) from [`Study-Tool/database`](https://github.com/Study-Tool/database) upon opening Moodle, or browse subjects anytime on the **[Answer Lookup Dashboard](https://study-tool-amaes.pages.dev/dashboard)**.
 * **Consensus-Driven Question Sharing:** Confirmed review answers and 100%-score attempts are pooled anonymously via the Cloudflare relay and synced daily to the public archive.
 * **Privacy by Default:** Student names, student IDs, email addresses, grades, and Moodle session tokens are never collected for telemetry, community answers, or study services. Anonymous usage telemetry (`POST /telemetry`: 6-hour `heartbeat` pulse and `quiz_completed` counts with a random `anon_id`) and sanitized unknown-question format signature uploads (`POST /unknown-question`) are enabled by default and can be disabled anytime by setting `amaes_telemetry_opt_in = "false"` (which keeps unrecognized question signatures local-only in `localStorage['amaes_unknown_question_types']`).
 
@@ -147,7 +147,7 @@ flowchart TD
     T1 -- Found Ground Truth --> V1["Highlight Green Verified<br>(Confidence: 100%)"]
     T1 -- Not in Local Cache --> T2{"Tier 2: Community Consensus Bank (Study-Tool/database)"}
     T2 -- Found in Cloud Database --> V2["Highlight Blue Verified<br>(Confidence: 95%+)"]
-    T2 -- Not in Community DB --> T3{"Tier 3: Online Study Guides (AMAUOED & Jenny's Online)"}
+    T2 -- Not in Community DB --> T3{"Tier 3: External Study Guides (Community Study Guides)"}
     T3 -- Found in Web Guide --> V3["Display Amber Study-Guide Card<br>(Unverified Student Guide)"]
     T3 -- No Online Match --> T4{"Tier 4: Multi-Provider AI (Gemini / Claude / OpenAI)"}
     T4 -- AI Key or Shared Pool Available --> V4["Display AI Card & Hint<br>(Display-Only by Default)"]
@@ -156,7 +156,7 @@ flowchart TD
 
 1. **Tier 1 (Local Verified Ground Truth - 100%):** Harvested from your own Moodle review screens or 100%-score attempts (`moodle_100_percent`).
 2. **Tier 2 (Community Verified Consensus Bank):** Merged from anonymous peer review keys and 100%-score evidence via [`Study-Tool/database`](https://github.com/Study-Tool/database).
-3. **Tier 3 (Online Study Guides - AMAUOED &amp; Jenny's Online):** Checks cached student study guides when no verified match exists, clearly labeled as unverified suggestions.
+3. **Tier 3 (External Study Guides - Community Study Guides):** Checks cached student study guides when no verified match exists, clearly labeled as unverified suggestions.
 4. **Tier 4 (Multi-Provider AI Engine):** Uses your configured Gemini, Claude, OpenAI, or OpenAI-compatible key (with optional 30m-idle encrypted shared fallback) to render display-only AI answers inside the question card.
 
 ### Multi-Course Grades Harvester (Batch Scanner)

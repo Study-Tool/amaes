@@ -7,7 +7,7 @@ export const MAX_UNCATEGORIZED_BATCH_SIZE = 100;
 
 export const UNCATEGORIZED_SOURCE_URLS = [
   'https://study-tool-amaes.pages.dev/data/courses/UNCATEGORIZED.json',
-  'https://raw.githubusercontent.com/Study-Tool/database/main/data/jennysonline/_uncategorized.json',
+  'https://raw.githubusercontent.com/Study-Tool/database/main/data/archive/_uncategorized.json',
 ] as const;
 
 export interface UncategorizedEntry {
@@ -25,7 +25,7 @@ export interface UncategorizedMatch {
   question: string;
   answer: string;
   verified: false;
-  source: 'jennysonline_global';
+  source: 'uncategorized_archive';
   evidenceType: 'uncategorized_fallback';
 }
 
@@ -137,7 +137,7 @@ export function extractUncategorizedEntries(payload: unknown): UncategorizedEntr
       question,
       answer,
       verified: false,
-      source: 'jennysonline_global',
+      source: 'uncategorized_archive',
       evidenceType: 'uncategorized_fallback',
     };
     if (rec.conflicted === true) entry.conflicted = true;
@@ -192,7 +192,7 @@ export function lookupUncategorizedQuestion(
     question: entry!.question.trim(),
     answer: entry!.answer.trim(),
     verified: false,
-    source: 'jennysonline_global',
+    source: 'uncategorized_archive',
     evidenceType: 'uncategorized_fallback',
   };
 }

@@ -404,7 +404,7 @@ function createToolkitHarness(opts: HarnessOptions) {
 
   const configSrc = readSrc('core/config.js').replace(/^\s*\(function\s*\(\)\s*\{\s*'use strict';/, '');
   const detectorSrc = readSrc('moodle/detector.js');
-  const amauoedSrc = readSrc('sync/amauoed.js');
+  const studyGuidesSrc = readSrc('sync/study-guides.js');
   const diagSrc = readSrc('dev/diagnostics.js');
   const solverSrc = readSrc('quiz/solver.js');
   const harvesterSrc = readSrc('sync/harvester.js');
@@ -417,7 +417,7 @@ function createToolkitHarness(opts: HarnessOptions) {
   'use strict';
   ${configSrc}
   ${detectorSrc}
-  ${amauoedSrc}
+  ${studyGuidesSrc}
   ${diagSrc}
   ${solverSrc}
   ${harvesterSrc}

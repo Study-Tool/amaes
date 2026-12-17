@@ -105,6 +105,10 @@ jobs:
         if: steps.check.outputs.should_deploy == 'true'
         run: bash extension/scripts/check-identity.sh
 
+      - name: Run source neutrality check
+        if: steps.check.outputs.should_deploy == 'true'
+        run: node extension/scripts/check-source-neutrality.mjs
+
       - name: Deploy portal to Cloudflare Pages
         if: steps.check.outputs.should_deploy == 'true'
         env:

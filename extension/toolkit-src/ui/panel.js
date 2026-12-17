@@ -17,7 +17,6 @@
         const detectedCodes = Array.from(new Set([...(courseInfo.subjectCode ? [courseInfo.subjectCode] : []), ...cachedCodes, ...cardCodes]));
         const hasActiveCourse = !!courseInfo.subjectCode;
         let subCode = courseInfo.subjectCode || detectedCodes[0] || '';
-        const defaultAmauoedUrl = subCode ? getStoredAmauoedUrl(subCode) : '';
         const isQuiz = checkIsQuizPage();
         const isExamPortal = (typeof detectAssessmentOrigin === 'function' && detectAssessmentOrigin().isExam) || (typeof window !== 'undefined' && window.location.hostname.includes('exam'));
         const autoCloseCourseIndex = (typeof localStorage !== 'undefined' ? localStorage.getItem('amaes_auto_close_course_index') !== 'false' : true);
@@ -203,9 +202,9 @@
                                 <input id="chk-auto-next-verified" type="checkbox" ${autoQuizMode || autoNextVerified ? 'checked' : ''} ${autoQuizMode ? 'disabled' : ''} style="cursor: pointer; margin: 0;" />
                                 <span>Auto-Advance</span>
                             </label>
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer; font-weight: 500;" title="Use Jenny's Online or AMAUOED study guides when no verified answer is in the database">
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer; font-weight: 500;" title="Use external study guides when no verified answer is in the database">
                                 <input id="chk-auto-pick-study-guide-fallback" type="checkbox" ${autoQuizMode || autoPickStudyGuideFallback ? 'checked' : ''} ${autoQuizMode ? 'disabled' : ''} style="cursor: pointer; margin: 0;" />
-                                <span>Use Study Guides (Jenny &amp; AMA)</span>
+                                <span>Use Study Guides (Fallback)</span>
                             </label>
                             <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer; font-weight: 500;" title="Automatically click Submit all and finish after reaching the quiz summary. This submits without a final manual review.">
                                 <input id="chk-auto-submit-quiz" type="checkbox" ${autoSubmitQuiz ? 'checked' : ''} style="cursor: pointer; margin: 0;" />
@@ -368,61 +367,24 @@
                     </div>
 
 
-                    <!-- Online Study Guides (AMAUOED & Jenny's Online) -->
+                    <!-- External Study Guides -->
                     <details style="border: 1px solid var(--border-subtle); border-radius: 6px; padding: 5px 7px; background: rgba(0,0,0,0.15);">
                         <summary style="font-size: 10px; font-weight: 700; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; gap: 5px; user-select: none;">
                             <span style="display: flex; align-items: center; gap: 5px;">
                                 ${ICONS.book}
                                 <span class="amaes-summary-chevron">${ICONS.chevronRight}</span>
-                                <span>Online Study Guides (AMAUOED & Jenny's Online)</span>
+                                <span>External Study Guides</span>
                             </span>
                         </summary>
-                        <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">
-                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer;" title="Automatically check online study guides if questions are not yet in your library (Default: ON)">
+                        <div style="display: flex; flex-direction: column; gap: 5px; margin-top: 5px;">
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); cursor: pointer;" title="Automatically fetch external study guides if questions are not yet in your library (Default: ON)">
                                 <input id="chk-auto-scrape-amauoed" type="checkbox" ${autoScrapeAmauoed ? 'checked' : ''} style="cursor: pointer;" />
-                                <span style="font-weight: 500; color: var(--text-secondary);">Auto-check study guides when missing</span>
+                                <span style="font-weight: 500; color: var(--text-secondary);">Auto-fetch study guides when missing</span>
                             </label>
-
-                            <!-- AMAUOED Guide Row -->
-                            <div style="font-size: 9px; font-weight: 600; color: var(--text-muted); margin-top: 1px;">AMAUOED Course Guide:</div>
-                            <div style="display: flex; gap: 6px; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px;">
-                                <a id="amauoed-link-display" href="${defaultAmauoedUrl || '#'}" target="_blank" rel="noopener noreferrer" style="
-                                    flex: 1;
-                                    min-width: 0;
-                                    font-size: 10px;
-                                    color: var(--accent-blue);
-                                    text-decoration: underline;
-                                    overflow: hidden;
-                                    text-overflow: ellipsis;
-                                    white-space: nowrap;
-                                " title="${defaultAmauoedUrl || 'No link detected yet'}">${defaultAmauoedUrl || 'No study guide link detected'}</a>
-                                <button id="btn-copy-amauoed-link" type="button" class="amaes-btn amaes-btn-outline" style="width: auto; padding: 3px 6px; font-size: 9.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;" title="Copy study guide URL to clipboard" ${defaultAmauoedUrl ? '' : 'disabled'}>
-                                    ${ICONS.copy} <span>Copy Link</span>
-                                </button>
+                            <div id="study-guide-status-indicator" style="display: flex; justify-content: space-between; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 7px; font-size: 10px; color: var(--text-secondary);">
+                                <span id="study-guide-status-text" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Checking study guides...</span>
+                                <span id="study-guide-match-badge" style="font-size: 9px; font-weight: 700; color: var(--accent-purple, #c084fc); white-space: nowrap;">0 Qs</span>
                             </div>
-                            <div id="amauoed-url-match-badge" style="display: none; font-size: 9px; padding: 2px 5px; border-radius: 4px; line-height: 1.3; box-sizing: border-box;"></div>
-
-                            <!-- Jenny's Online Guide Row -->
-                            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 9px; font-weight: 600; color: var(--text-muted); margin-top: 3px;">
-                                <span>Jenny's Online Blog Guide:</span>
-                                <span id="jennysonline-status-pill" style="font-size: 8.5px; font-weight: 600; color: var(--accent-purple, #c084fc);"></span>
-                            </div>
-                            <div style="display: flex; gap: 6px; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px;">
-                                <a id="jennysonline-link-display" href="#" target="_blank" rel="noopener noreferrer" style="
-                                    flex: 1;
-                                    min-width: 0;
-                                    font-size: 10px;
-                                    color: var(--accent-purple, #c084fc);
-                                    text-decoration: underline;
-                                    overflow: hidden;
-                                    text-overflow: ellipsis;
-                                    white-space: nowrap;
-                                " title="Jenny's Online study guide link">Checking Jenny's Online...</a>
-                                <button id="btn-copy-jennysonline-link" type="button" class="amaes-btn amaes-btn-outline" style="width: auto; padding: 3px 6px; font-size: 9.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;" title="Copy Jenny's Online link to clipboard" disabled>
-                                    ${ICONS.copy} <span>Copy Link</span>
-                                </button>
-                            </div>
-                            <div id="jennysonline-match-badge" style="display: none; font-size: 9.5px; padding: 3px 5px; border-radius: 4px; line-height: 1.35; box-sizing: border-box;"></div>
                         </div>
                     </details>
 

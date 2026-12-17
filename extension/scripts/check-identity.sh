@@ -199,4 +199,9 @@ if [ -f "$QR_SVG" ]; then
   ' "$QR_SVG"
 fi
 
+if [ "${AMAES_SKIP_SOURCE_NEUTRALITY:-0}" != "1" ] && [ -f "$ROOT_DIR/extension/scripts/check-source-neutrality.mjs" ]; then
+  echo "Running source neutrality check..."
+  node "$ROOT_DIR/extension/scripts/check-source-neutrality.mjs"
+fi
+
 echo "Identity & OPSEC check PASSED."

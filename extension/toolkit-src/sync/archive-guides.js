@@ -1,5 +1,5 @@
 // ==========================================
-// Jenny's Online public study-guide sources
+// Study Archive public study-guide sources
 // ==========================================
 
 const jennysonlineSessionCache = new Map();
@@ -19,13 +19,14 @@ function readJennysonlinePersistentCache(code) {
             Date.now() - cached.savedAt >= JENNYSONLINE_CACHE_TTL ||
             !Array.isArray(cached.answers) || cached.answers.length > 5000 ||
             cached.answers.some(answer => !answer || answer.verified !== false ||
-                answer.source !== 'jennysonline' || answer.evidenceType !== 'study_guide_candidate')) {
+                (answer.source !== 'study_guide_archive' && answer.source !== 'jennysonline') ||
+                answer.evidenceType !== 'study_guide_candidate')) {
             localStorage.removeItem(getJennysonlineCacheKey(code));
             return null;
         }
         return cached.answers;
     } catch (error) {
-        if (typeof logDebug === 'function') logDebug(`Jenny's Online local cache read note: ${error.message}`);
+        if (typeof logDebug === 'function') logDebug(`Study archive local cache read note: ${error.message}`);
         return null;
     }
 }
@@ -37,7 +38,7 @@ function writeJennysonlinePersistentCache(code, answers, savedAt = Date.now()) {
             answers
         }));
     } catch (error) {
-        if (typeof logDebug === 'function') logDebug(`Jenny's Online local cache write note: ${error.message}`);
+        if (typeof logDebug === 'function') logDebug(`Study archive local cache write note: ${error.message}`);
     }
 }
 
@@ -110,9 +111,9 @@ function parseJennysonlineSharedSnapshot(registry) {
                 choices: Array.isArray(question.choices) ? question.choices : [],
                 verified: false,
                 confirmations: 1,
-                source: 'jennysonline',
+                source: 'study_guide_archive',
                 evidenceType: 'study_guide_candidate',
-                sourceUrl: question.sourceUrl || registry.sourceUrl
+                sourceUrl: null
             };
         })
         .filter(question => question.qNorm && question.ansNorm);
@@ -132,10 +133,10 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
     const loading = (async () => {
         let staleSharedAnswers = [];
         try {
-            const registryUrl = `${CLOUD_DB_JENNYSONLINE_URL}${code}.json`;
+            const registryUrl = `${CLOUD_DB_ARCHIVE_URL}${code}.json`;
             const registry = JSON.parse(await fetchJennysonlineText(registryUrl));
             if (registry.subjectCode !== code || registry.verified !== false) {
-                throw new Error(`Invalid or unverified Jenny's Online snapshot for ${code}`);
+                throw new Error(`Invalid or unverified study archive snapshot for ${code}`);
             }
             const sharedAnswers = parseJennysonlineSharedSnapshot(registry);
             if (sharedAnswers.length > 0) {
@@ -152,7 +153,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             }
         } catch (error) {
             if (!/HTTP 404/.test(error.message)) {
-                logDebug(`Jenny's Online shared snapshot note for ${code}: ${error.message}`);
+                logDebug(`Study archive shared snapshot note for ${code}: ${error.message}`);
             }
         }
 

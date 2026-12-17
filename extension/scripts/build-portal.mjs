@@ -28,6 +28,25 @@ const EXT_PKG_PATH = path.join(ROOT_DIR, 'extension', 'package.json');
 const SITE_BASE = 'https://study-tool-amaes.pages.dev';
 
 const GENERIC_EMOJI_RE = /[\u{2600}-\u{27BF}\u{1F300}-\u{1FAFF}]/u;
+const BRAND_URL_RE = new RegExp(
+  [
+    ['ama', 'uoed'].join(''),
+    ['jenny', 'sonline'].join(''),
+    "jenny['\\u2019]?\\s*s\\s*online",
+    ['blog', 'spot'].join(''),
+    ['docs\\.google\\.com', 'spreadsheets'].join('/'),
+    ['source', 'Url'].join('')
+  ].join('|'),
+  'i'
+);
+const SCRAP_RE = new RegExp(
+  [
+    ['sc', 'rap(?:e|ed|es|ing|er|ers)'].join(''),
+    ['web[-_ ]?sc', 'rap'].join(''),
+    ['auto[-_ ]?sc', 'rap'].join('')
+  ].join('|'),
+  'i'
+);
 const FLAG_CONFLICTED = 1;
 const FLAG_TRUNCATED = 2;
 const FLAG_EXCEL_DATE = 4;
@@ -96,7 +115,7 @@ function normLookupKey(value) {
 }
 
 function loadCrossrefFromDataDir(dataDir) {
-  const crossrefPath = path.join(dataDir, 'jennysonline', '_crossref.json');
+  const crossrefPath = path.join(dataDir, 'archive', '_crossref.json');
   if (!fs.existsSync(crossrefPath)) return null;
   try {
     const raw = JSON.parse(fs.readFileSync(crossrefPath, 'utf8'));
@@ -194,8 +213,8 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
 
       const xr = xrEntries ? xrEntries[rec.qKey] : null;
       if (xr) {
-        const jennyAns = String(xr.jennyAnswer || '').trim();
-        const jennyNorm = normLookupKey(jennyAns);
+        const archiveAns = String(xr.archiveAnswer ?? xr.jennyAnswer ?? '').trim();
+        const archiveNorm = normLookupKey(archiveAns);
         const alts = Array.isArray(xr.alternateAnswers)
           ? xr.alternateAnswers.map((v) => String(v || '').trim()).filter(Boolean)
           : [];
@@ -203,7 +222,7 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
         let flags = 0;
         if (xr.truncated) flags |= FLAG_TRUNCATED;
 
-        if (jennyNorm && rec.aKey === jennyNorm) {
+        if (archiveNorm && rec.aKey === archiveNorm) {
           const otherAlts = alts.filter((alt) => normLookupKey(alt) !== rec.aKey);
           if (otherAlts.length > 0) {
             item.xr = 'conflict';
@@ -212,11 +231,11 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
           } else {
             item.xr = 'agree';
           }
-        } else if (jennyAns) {
+        } else if (archiveAns) {
           item.xr = 'conflict';
           const seenAlt = new Set([rec.aKey]);
           const distinctConflicts = [];
-          for (const candidate of [jennyAns, ...alts]) {
+          for (const candidate of [archiveAns, ...alts]) {
             const normCand = normLookupKey(candidate);
             if (normCand && !seenAlt.has(normCand)) {
               seenAlt.add(normCand);
@@ -409,7 +428,7 @@ function buildManifestObject(loadedData, sourceManifestPath, uncategorized = nul
       deptLabel: c.dept.label,
       slug: c.slug,
       canonicalPath: c.canonicalPath,
-      rawPath: c.rawPath,
+      ...(c.rawPath ? { rawPath: c.rawPath } : {}),
       verifiedCount: c.verifiedCount,
       totalEntries: c.questions.length,
       studyGuideCount: c.studyGuideCount,
@@ -436,7 +455,7 @@ function buildManifestObject(loadedData, sourceManifestPath, uncategorized = nul
       updatedAt: uncategorized.updatedAt,
       updatedDate: uncategorized.updatedDate,
       sha256: uncategorized.sha256,
-      rawPath: uncategorized.rawPath
+      ...(uncategorized.rawPath ? { rawPath: uncategorized.rawPath } : {})
     };
   }
 
@@ -1103,7 +1122,7 @@ function verifyPortal() {
 
   // Verify UNCATEGORIZED paginated course & JSON when uncategorized data exists
   const hasUncatSource = Boolean(portalManifest.uncategorized) ||
-    fs.existsSync(path.join(DATABASE_DATA_DIR, 'jennysonline', '_uncategorized.json'));
+    fs.existsSync(path.join(DATABASE_DATA_DIR, 'archive', '_uncategorized.json'));
   if (hasUncatSource) {
     const uncatJsonPath = path.join(PORTAL_COURSES_DATA_DIR, 'UNCATEGORIZED.json');
     if (!fs.existsSync(uncatJsonPath)) {
@@ -1231,6 +1250,117 @@ function verifyPortal() {
         errors.push('portal/_headers: /assets/search.*.js must appear after /assets/*');
       }
     }
+  }
+
+  // Verify source neutrality across all portal surfaces (Contract D)
+  const checkStrictNeutrality = (relLabel, content) => {
+    const brandMatch = content.match(BRAND_URL_RE);
+    if (brandMatch) {
+      errors.push(`${relLabel}: contains banned source/URL term "${brandMatch[0]}"`);
+    }
+    const termMatch = content.match(SCRAP_RE);
+    if (termMatch) {
+      errors.push(`${relLabel}: contains banned term "${termMatch[0]}"`);
+    }
+  };
+
+  const strictPortalFiles = [
+    path.join(PORTAL_DATA_DIR, 'manifest.json'),
+    path.join(PORTAL_DATA_DIR, 'search-manifest.json'),
+    path.join(PORTAL_DATA_DIR, 'build-meta.json'),
+    path.join(PORTAL_DIR, 'index.html'),
+    path.join(PORTAL_DIR, 'search.html'),
+    path.join(PORTAL_DIR, 'install.html'),
+    path.join(PORTAL_DIR, 'dashboard.html'),
+    path.join(PORTAL_DIR, 'courses', 'index.html'),
+    path.join(PORTAL_DIR, 'site.css'),
+    path.join(PORTAL_DIR, 'site.js'),
+    path.join(PORTAL_DIR, 'courses.js'),
+    path.join(PORTAL_DIR, 'dashboard.js'),
+    path.join(PORTAL_DIR, 'search.js'),
+    path.join(PORTAL_DIR, 'sitemap.xml'),
+    path.join(PORTAL_DIR, '_redirects'),
+    path.join(PORTAL_DIR, 'updates.json')
+  ];
+  for (const filePath of strictPortalFiles) {
+    if (!fs.existsSync(filePath)) continue;
+    checkStrictNeutrality(path.relative(PORTAL_DIR, filePath), fs.readFileSync(filePath, 'utf8'));
+  }
+
+  if (fs.existsSync(ASSETS_DIR)) {
+    for (const fileName of fs.readdirSync(ASSETS_DIR)) {
+      const fullPath = path.join(ASSETS_DIR, fileName);
+      if (!fs.statSync(fullPath).isFile()) continue;
+      if (fileName.endsWith('.js') || fileName.endsWith('.css')) {
+        checkStrictNeutrality(`assets/${fileName}`, fs.readFileSync(fullPath, 'utf8'));
+      } else if (fileName.startsWith('search-') && fileName.endsWith('.json')) {
+        const raw = fs.readFileSync(fullPath, 'utf8');
+        const brandMatch = raw.match(BRAND_URL_RE);
+        if (brandMatch) {
+          errors.push(`assets/${fileName}: contains banned source/URL term "${brandMatch[0]}"`);
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          const { items: _omit, ...metaOnly } = parsed;
+          const metaStr = JSON.stringify(metaOnly);
+          const metaMatch = metaStr.match(SCRAP_RE);
+          if (metaMatch) {
+            errors.push(`assets/${fileName}: metadata contains banned term "${metaMatch[0]}"`);
+          }
+        } catch (err) {
+          errors.push(`assets/${fileName}: invalid JSON (${err.message})`);
+        }
+      }
+    }
+  }
+
+  if (fs.existsSync(PORTAL_COURSES_DATA_DIR)) {
+    for (const fileName of fs.readdirSync(PORTAL_COURSES_DATA_DIR)) {
+      if (!fileName.endsWith('.json')) continue;
+      const fullPath = path.join(PORTAL_COURSES_DATA_DIR, fileName);
+      const raw = fs.readFileSync(fullPath, 'utf8');
+      const brandMatch = raw.match(BRAND_URL_RE);
+      if (brandMatch) {
+        errors.push(`data/courses/${fileName}: contains banned source/URL term "${brandMatch[0]}"`);
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        const { questions: _omit, ...metaOnly } = parsed;
+        const metaStr = JSON.stringify(metaOnly);
+        const metaMatch = metaStr.match(SCRAP_RE);
+        if (metaMatch) {
+          errors.push(`data/courses/${fileName}: metadata contains banned term "${metaMatch[0]}"`);
+        }
+      } catch (err) {
+        errors.push(`data/courses/${fileName}: invalid JSON (${err.message})`);
+      }
+    }
+  }
+
+  const coursesRootDir = path.join(PORTAL_DIR, 'courses');
+  if (fs.existsSync(coursesRootDir)) {
+    const walkCourseHtml = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walkCourseHtml(fullPath);
+        } else if (entry.isFile() && entry.name.endsWith('.html')) {
+          const rel = path.relative(PORTAL_DIR, fullPath);
+          if (rel === path.join('courses', 'index.html')) continue;
+          const html = fs.readFileSync(fullPath, 'utf8');
+          const brandMatch = html.match(BRAND_URL_RE);
+          if (brandMatch) {
+            errors.push(`${rel}: contains banned source/URL term "${brandMatch[0]}"`);
+          }
+          const chromeOnly = html.replace(/<article\b[^>]*\bclass="qa-card"[^>]*>[\s\S]*?<\/article>/gi, '');
+          const chromeMatch = chromeOnly.match(SCRAP_RE);
+          if (chromeMatch) {
+            errors.push(`${rel}: non-card chrome contains banned term "${chromeMatch[0]}"`);
+          }
+        }
+      }
+    };
+    walkCourseHtml(coursesRootDir);
   }
 
   if (errors.length > 0) {

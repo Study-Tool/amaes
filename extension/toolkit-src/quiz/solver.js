@@ -488,7 +488,7 @@
         if (!item || item.verified !== true) return false;
         const src = String(item.source || '').toLowerCase();
         const evType = String(item.evidenceType || '').toLowerCase();
-        if (src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
+        if (src === 'uncategorized_archive' || src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
             return false;
         }
         const trustedEvidence = ['moodle_review', '100_percent', 'moodle_100_percent', 'moodle_review_elimination'].includes(evType);
@@ -509,17 +509,16 @@
         const sources = [item && item.source, ...(Array.isArray(item && item.sources) ? item.sources : [])]
             .map(source => String(source || '').toLowerCase())
             .join(' ');
-        if (sources.includes('jennysonline') || sources.includes("jenny's online")) {
+        if (sources.includes('study_guide_archive') || sources.includes('jennysonline') || sources.includes("jenny's online")) {
             return {
-                label: "Jenny's Online",
-                url: item.sourceUrl || 'https://jennysonline.blogspot.com/2021/03/information-assurance-and-security-1.html'
+                label: 'Uncategorized Archive',
+                url: null
             };
         }
-        if (sources.includes('amauoed')) {
-            const subCode = detectCourseInfo().subjectCode || 'CS6301';
+        if (sources.includes('study_guide') || sources.includes('study-guide') || sources.includes('amauoed')) {
             return {
-                label: 'AMAUOED',
-                url: getStoredAmauoedUrl(subCode) || 'https://amauoed.com/courses'
+                label: 'Study Guide',
+                url: null
             };
         }
         return null;
@@ -529,10 +528,13 @@
         if (!item || typeof item !== 'object') return false;
         const src = String(item.source || '').toLowerCase().trim();
         const evType = String(item.evidenceType || '').toLowerCase().trim();
-        if (src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
+        if (src === 'uncategorized_archive' || src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
             return true;
         }
-        if (Array.isArray(item.sources) && item.sources.some(s => String(s || '').toLowerCase().trim() === 'jennysonline_global')) {
+        if (Array.isArray(item.sources) && item.sources.some(s => {
+            const sl = String(s || '').toLowerCase().trim();
+            return sl === 'uncategorized_archive' || sl === 'jennysonline_global';
+        })) {
             return true;
         }
         return false;
@@ -580,7 +582,7 @@
         banner.setAttribute('role', 'note');
         if (banner.dataset) {
             banner.dataset.amaesDisplayOnly = 'true';
-            banner.dataset.amaesSource = 'jennysonline_global';
+            banner.dataset.amaesSource = match.source || 'uncategorized_archive';
             banner.dataset.amaesEvidenceType = 'uncategorized_fallback';
         }
         banner.style.cssText = [
@@ -2094,10 +2096,10 @@
             // 1. Highlight and Auto-Select verified answers from database (ONLY click if autoQuizMode is true)
             let res = { matched: 0, total: queContainers.length };
 
-            // AUTO-FETCH FROM CLOUD DATABASE / AMAUOED FALLBACK: If local cache is empty, check cloud DB & AMAUOED!
+            // AUTO-FETCH FROM CLOUD DATABASE / STUDY GUIDE FALLBACK: If local cache is empty, check cloud DB & study guides!
             if (!cached || cached.length === 0) {
-                logDebug(`Local cache empty for ${subCode}. Checking community cloud database & AMAUOED...`);
-                setLog(`Checking database & AMAUOED for <b>${subCode}</b>...`, "var(--accent-blue)");
+                logDebug(`Local cache empty for ${subCode}. Checking community cloud database & study guides...`);
+                setLog(`Checking database & study guides for <b>${subCode}</b>...`, "var(--accent-blue)");
                 try {
                     if (typeof autoFetchCloudAnswersIfMissing === 'function') {
                         await autoFetchCloudAnswersIfMissing(subCode);
@@ -2132,7 +2134,7 @@
             if (availableAnswers.length > 0) {
                 res = highlightQuizAnswers(availableAnswers, !isRestrictedCourse && Boolean(autoQuizMode || autoPickQuiz));
             } else {
-                setLog(`<b>No Answers in DB:</b> Open amauoed or click Cloud Sync for <b>${subCode}</b>!`, "var(--accent-amber)");
+                setLog(`<b>No Answers in DB:</b> Sync study guides or click Cloud Sync for <b>${subCode}</b>!`, "var(--accent-amber)");
                 if (!isRestrictedCourse && typeof triggerUncategorizedFallbackLookup === 'function' && typeof extractQuestionMatchPrompt === 'function') {
                     queContainers.forEach(que => {
                         if (typeof identifyQuestionType === 'function' && identifyQuestionType(que) === 'unknown') return;
@@ -2167,7 +2169,7 @@
                         }
                     })
                     .catch(error => {
-                        logDebug(`Jenny's Online source note for ${subCode}: ${error.message}`);
+                        logDebug(`Study archive source note for ${subCode}: ${error.message}`);
                     })
                     .finally(() => {
                         quizStudyGuideLoads.delete(subCode);
@@ -3766,7 +3768,7 @@
             if (chkAutoPickStudyGuide) {
                 chkAutoPickStudyGuide.disabled = false;
                 chkAutoPickStudyGuide.checked = autoPickStudyGuideFallback;
-                chkAutoPickStudyGuide.title = "In Auto-Quiz, select Jenny's Online or AMAUOED study guide choices when no verified answer is available in the database.";
+                chkAutoPickStudyGuide.title = "In Auto-Quiz, select unverified study guide choices when no verified answer is available in the database.";
             }
         }
     }
@@ -6138,13 +6140,11 @@
         const studyGuide = getStudyGuideInfo(candidate) ||
             (String(candidate.source || '').toLowerCase().includes('community') ? { label: 'Community', url: null } : null);
         if (studyGuide) {
-            const subCode = (typeof detectCourseInfo === 'function' && detectCourseInfo().subjectCode) || 'CS6301';
-            const fallbackUrl = typeof getStoredAmauoedUrl === 'function' ? (getStoredAmauoedUrl(subCode) || null) : null;
             return {
                 sourceLabel: `Suggested (${studyGuide.label}, Unconfirmed)`,
                 sourceColor: '#0284c7',
                 sourceBg: 'rgba(2, 132, 199, 0.09)',
-                sourceUrl: studyGuide.url || fallbackUrl,
+                sourceUrl: null,
                 isVerified: false,
                 isStudyGuide: true,
                 isAi: false
@@ -6736,7 +6736,8 @@
                         if (que.dataset) que.dataset.amaesUncatChecked = '1';
                         renderUncategorizedHintBanner(que, {
                             question: inlineUncat.qRaw || inlineUncat.question || moodleQRaw,
-                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim()
+                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim(),
+                            source: inlineUncat.source
                         });
                     } else {
                         triggerUncategorizedFallbackLookup(que, moodleQRaw, sCode, null);
@@ -7352,7 +7353,7 @@
 
                     if (!isChoiceMatch) {
                         for (const cand of candidates) {
-                            // Never auto-pick a lower-trust AMAUOED/community answer
+                            // Never auto-pick a lower-trust study-guide/community answer
                             // when a verified review answer matches the live choices on this question.
                             if (anyVerifiedMatchesLiveChoice && !isConfirmedCandidate(cand)) continue;
                             const ansNorm = cand.ansNorm || normalizeChoice(cand.ansRaw || cand.answer || '');
@@ -7486,18 +7487,14 @@
                         // Add source badge if not already present
                         let badge = targetRow.querySelector('.amaes-verified-badge, .amaes-ai-suggested-badge');
                         if (!badge) {
-                            badge = document.createElement(isStudyGuide && studyGuide.url ? 'a' : 'span');
-                            badge.className = hasAiSource ? 'amaes-ai-suggested-badge' : (hasVerifiedSource ? 'amaes-verified-badge amaes-badge-db' : `amaes-unverified-badge ${hasStudyGuideSource ? 'amaes-badge-amauoed' : 'amaes-badge-db'}`);
+                            badge = document.createElement('span');
+                            badge.className = hasAiSource ? 'amaes-ai-suggested-badge' : (hasVerifiedSource ? 'amaes-verified-badge amaes-badge-db' : `amaes-unverified-badge ${hasStudyGuideSource ? 'amaes-badge-study-guide' : 'amaes-badge-db'}`);
                             badge.innerHTML = sourceLabels.map(label => {
                                 const icon = label.startsWith('AI Suggestion') ? '' : (label.includes('Unconfirmed') ? ICONS.external : (isDeduced ? ICONS.lightbulb : ICONS.checkCircle));
                                 return `${icon} <span>${label}</span>`;
                             }).join('<span style="opacity:.55"> + </span>');
-                            if (isStudyGuide && studyGuide.url) {
-                                badge.href = studyGuide.url;
-                                badge.target = '_blank';
-                                badge.rel = 'noopener noreferrer';
-                                badge.title = `Source: ${studyGuide.label} — Click to open source`;
-                                badge.onclick = (e) => { e.stopPropagation(); };
+                            if (isStudyGuide && studyGuide && studyGuide.label) {
+                                badge.title = `Source: ${studyGuide.label} (Unconfirmed)`;
                             }
                             badge.style.cssText = `
                                 background: ${isStudyGuide ? 'rgba(2, 132, 199, 0.15)' : sourceColor};
@@ -7515,7 +7512,7 @@
                                 white-space: nowrap;
                                 flex-shrink: 0;
                                 text-decoration: none;
-                                cursor: ${isStudyGuide && studyGuide.url ? 'pointer' : 'default'};
+                                cursor: default;
                             `;
                             targetRow.appendChild(badge);
                         }
@@ -7812,9 +7809,6 @@
                         const bestAnswer = typeof unwrapSentenceWrappedAnswer === 'function'
                             ? unwrapSentenceWrappedAnswer(rawBestAnswer, shortAnsQCtx)
                             : rawBestAnswer;
-                        const courseInfo = detectCourseInfo();
-                        const subCode = courseInfo.subjectCode || 'CS6301';
-                        const amauoedUrl = getStoredAmauoedUrl(subCode) || 'https://amauoed.com/courses';
 
                         // Parse potential multi-blank answers if multiple inputs exist in the question
                         let candAnswers = [];
@@ -7879,9 +7873,8 @@
                             const isStudyGuide = Boolean(studyGuide);
                             const sourceColor = isStudyGuide ? '#0284c7' : (confirmedShortAns ? '#10b981' : '#3b82f6');
                             const sourceBg = isStudyGuide ? 'rgba(2, 132, 199, 0.1)' : (confirmedShortAns ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
-                            const guideUrl = studyGuide && studyGuide.url ? studyGuide.url : amauoedUrl;
                             const sourceTitle = studyGuide
-                                ? `<a href="${guideUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color:${sourceColor}; font-weight:700; text-decoration:underline; cursor:pointer;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</a>`
+                                ? `<span style="color:${sourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</span>`
                                 : confirmedShortAns ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
                             answerCopyItems.push({
@@ -7978,14 +7971,10 @@
                         ? (getStudyGuideInfo(bestCand) || (bestCand && Boolean(bestCand.source || '').toLowerCase().includes('community') ? { label: 'Community', url: null } : null))
                         : null;
                     const isStudyGuide = Boolean(studyGuide);
-                    const courseInfo = detectCourseInfo();
-                    const subCode = courseInfo.subjectCode || 'CS6301';
-                    const amauoedUrl = getStoredAmauoedUrl(subCode) || 'https://amauoed.com/courses';
                     const sourceColor = isStudyGuide ? '#0284c7' : (isConfirmedCandidate(bestCand) ? '#10b981' : '#3b82f6');
                     const sourceBg = isStudyGuide ? 'rgba(2, 132, 199, 0.1)' : (isConfirmedCandidate(bestCand) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
-                    const guideUrl = studyGuide && studyGuide.url ? studyGuide.url : amauoedUrl;
                     const sourceTitle = studyGuide
-                        ? `<a href="${guideUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color:${sourceColor}; font-weight:700; text-decoration:underline; cursor:pointer;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</a>`
+                        ? `<span style="color:${sourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</span>`
                         : bestCand && isConfirmedCandidate(bestCand) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
                     let candAnswers = [];
@@ -8084,7 +8073,7 @@
                         const effectiveSourceBg = effectiveIsStudyGuide ? 'rgba(2, 132, 199, 0.1)' :
                             (isConfirmedCandidate(effectiveCandidate) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
                         const effectiveSourceTitle = effectiveStudyGuide
-                            ? `<a href="${effectiveStudyGuide.url || amauoedUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color:${effectiveSourceColor}; font-weight:700; text-decoration:underline; cursor:pointer;" title="Unconfirmed study-guide suggestion: ${effectiveStudyGuide.label}">Suggested (${effectiveStudyGuide.label}, unconfirmed):</a>`
+                            ? `<span style="color:${effectiveSourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${effectiveStudyGuide.label}">Suggested (${effectiveStudyGuide.label}, unconfirmed):</span>`
                             : isConfirmedCandidate(effectiveCandidate) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
                         // Determine target answer for this dropdown:
@@ -8318,14 +8307,10 @@
                     const bestAnswer = bestCand.ansRaw || bestCand.answer || '';
                     const studyGuide = isConfirmedCandidate(bestCand) ? null : getStudyGuideInfo(bestCand);
                     const isStudyGuide = Boolean(studyGuide);
-                    const courseInfo = detectCourseInfo();
-                    const subCode = courseInfo.subjectCode || 'CS6301';
-                    const amauoedUrl = getStoredAmauoedUrl(subCode) || 'https://amauoed.com/courses';
                     const sourceColor = isStudyGuide ? '#0284c7' : (isConfirmedCandidate(bestCand) ? '#10b981' : '#3b82f6');
                     const sourceBg = isStudyGuide ? 'rgba(2, 132, 199, 0.1)' : (isConfirmedCandidate(bestCand) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
-                    const guideUrl = studyGuide && studyGuide.url ? studyGuide.url : amauoedUrl;
                     const sourceTitle = studyGuide
-                        ? `<a href="${guideUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" style="color:${sourceColor}; font-weight:700; text-decoration:underline; cursor:pointer;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</a>`
+                        ? `<span style="color:${sourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${studyGuide.label}">Suggested (${studyGuide.label}, unconfirmed):</span>`
                         : isConfirmedCandidate(bestCand) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
                     let candAnswers = [];
@@ -8481,7 +8466,8 @@
                         if (que.dataset) que.dataset.amaesUncatChecked = '1';
                         renderUncategorizedHintBanner(que, {
                             question: inlineUncat.qRaw || inlineUncat.question || moodleQRaw,
-                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim()
+                            answer: String(inlineUncat.ansRaw || inlineUncat.answer || '').trim(),
+                            source: inlineUncat.source
                         });
                     } else {
                         triggerUncategorizedFallbackLookup(que, moodleQRaw, sCode, blockedNorms);

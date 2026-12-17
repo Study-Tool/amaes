@@ -27,6 +27,7 @@ describe('isConfirmedCandidate and auto-answer verification', () => {
     expect(isConfirmedCandidate({ verified: true, source: 'review_screen' })).toBe(true);
     expect(isConfirmedCandidate({ verified: true, source: 'verified_db' })).toBe(true);
     expect(isConfirmedCandidate({ verified: true, source: 'amauoed-ite6301' })).toBe(true);
+    expect(isConfirmedCandidate({ verified: true, source: 'study_guide' })).toBe(true);
     expect(isConfirmedCandidate({ verified: true, source: 'Elimination Deduction', evidenceType: 'moodle_review_elimination' })).toBe(true);
   });
 
@@ -35,6 +36,9 @@ describe('isConfirmedCandidate and auto-answer verification', () => {
 
     expect(isConfirmedCandidate(null)).toBe(false);
     expect(isConfirmedCandidate({ verified: false, source: 'amauoed' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: false, source: 'study_guide' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: false, source: 'study_guide_archive' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: false, source: 'uncategorized_archive' })).toBe(false);
     expect(isConfirmedCandidate({ verified: false, source: 'community_cache' })).toBe(false);
     expect(isConfirmedCandidate({ verified: true, isAiSuggestion: true, source: 'Google Gemini AI' })).toBe(false);
     expect(isConfirmedCandidate({ verified: true, source: 'Google Gemini AI', evidenceType: 'ai_inference' })).toBe(false);
@@ -60,7 +64,7 @@ describe('isConfirmedCandidate and auto-answer verification', () => {
     expect(contentSrc).not.toContain('#migration-step');
     expect(promptsSrc).toContain('highlightQuizAnswers(cached, Boolean(autoPickQuiz), false)');
     expect(promptsSrc).toContain('syncRecentFromRelay(subCode)');
-    expect(initSrc).toContain('highlightQuizAnswers((fresh || []).concat(jennyAnswers), Boolean(autoQuizMode || autoPickQuiz))');
+    expect(initSrc).toContain('highlightQuizAnswers((fresh || []).concat(archiveAnswers), Boolean(autoQuizMode || autoPickQuiz))');
 
     const harvesterSrc = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'toolkit-src', 'sync', 'harvester.js'), 'utf8');
     const solverSrc = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'toolkit-src', 'quiz', 'solver.js'), 'utf8');

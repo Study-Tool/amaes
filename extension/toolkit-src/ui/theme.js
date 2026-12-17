@@ -175,7 +175,7 @@
     let fastQuizMode = localStorage.getItem('amaes_fast_quiz_mode') !== 'false'; // default true (built-in fast answers & accelerated transitions)
     let autoPickQuiz = localStorage.getItem('amaes_auto_pick_quiz') !== 'false'; // default true: auto-select verified answers
     let autoNextVerified = localStorage.getItem('amaes_auto_next_verified') !== 'false'; // default true: auto-advance when solver answers verified question
-    let autoPickStudyGuideFallback = localStorage.getItem('amaes_auto_pick_study_guide_fallback') !== 'false'; // default true: automatically use online study guides (Jenny & AMA)
+    let autoPickStudyGuideFallback = localStorage.getItem('amaes_auto_pick_study_guide_fallback') !== 'false'; // default true: automatically use online study guides
     let autoNextQuiz = localStorage.getItem('amaes_auto_next_quiz') === 'true'; // default false: manual answers do NOT auto-advance by default (safe review)
     let adaptiveProbeQuiz = localStorage.getItem('amaes_adaptive_probe_quiz') !== 'false'; // default true: rotate choices across unreviewed attempts until 100%
     let adaptiveProbeBudget = parseInt(localStorage.getItem('amaes_adaptive_probe_budget') || '2', 10); // default: probe at most 2 unverified questions per attempt
@@ -211,14 +211,14 @@
     let autoHarvestGrades = localStorage.getItem('amaes_auto_harvest_grades') !== 'false'; // default true: auto-harvest past quizzes on course/grades open
     let storedCloudDbUrl = localStorage.getItem('amaes_cloud_db_url');
     if (storedCloudDbUrl && storedCloudDbUrl.includes('lms-study-hub')) {
-        storedCloudDbUrl = storedCloudDbUrl.replace('lms-study-hub', 'Acads-Tools');
+        storedCloudDbUrl = storedCloudDbUrl.replace('lms-study-hub', 'Study-Tool');
         localStorage.setItem('amaes_cloud_db_url', storedCloudDbUrl);
     }
-    let cloudDbBaseUrl = storedCloudDbUrl || 'https://raw.githubusercontent.com/Acads-Tools/database/main/data/verified/';
-    const communityDbBaseUrl = 'https://raw.githubusercontent.com/Acads-Tools/database/main/data/community/';
-    const CLOUD_DB_FALLBACK_URL = 'https://raw.githubusercontent.com/Acads-Tools/database/main/data/';
-    const CLOUD_DB_AMAUOED_URL = 'https://raw.githubusercontent.com/Acads-Tools/database/main/data/amauoed/';
-    const CLOUD_DB_JENNYSONLINE_URL = 'https://raw.githubusercontent.com/Acads-Tools/database/main/data/jennysonline/';
+    let cloudDbBaseUrl = storedCloudDbUrl || 'https://raw.githubusercontent.com/Study-Tool/database/main/data/verified/';
+    const communityDbBaseUrl = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/community/';
+    const CLOUD_DB_FALLBACK_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/';
+    const CLOUD_DB_STUDY_GUIDES_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/study-guides/';
+    const CLOUD_DB_ARCHIVE_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/archive/';
     const DEFAULT_COMMUNITY_RELAY_URL = COMMUNITY_RELAY_URL;
     let storedRelayUrl = localStorage.getItem('amaes_community_relay_url');
     if (storedRelayUrl && (!storedRelayUrl.includes('acads-tools.workers.dev') || storedRelayUrl === 'https://amaes-community-relay.workers.dev')) {

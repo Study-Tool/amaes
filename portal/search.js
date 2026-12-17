@@ -443,8 +443,8 @@
       const agreeBadge = document.createElement('span');
       agreeBadge.className = 'qa-badge is-agree';
       agreeBadge.textContent = doc.tier === 'verified'
-        ? "Verified + Jenny's Online Agree"
-        : "AMAUOED + Jenny's Online Agree";
+        ? 'Verified + Archive Agree'
+        : 'Multi-Source Agreement';
       badges.appendChild(agreeBadge);
     } else if (doc.xr === 'conflict') {
       const conflictBadge = document.createElement('span');
@@ -518,13 +518,13 @@
       details.className = 'qa-conflict-details';
       const summary = document.createElement('summary');
       summary.textContent = doc.xr === 'conflict'
-        ? "Cross-Source Conflict: View Jenny's Online answer"
+        ? 'Cross-Source Conflict: View alternate archive answer'
         : 'View alternate conflicting answer(s)';
       const note = document.createElement('p');
       note.className = 'qa-conflict-note';
       const prefixText = doc.xr === 'conflict'
-        ? "Jenny's Online reported a different answer: "
-        : 'Alternate answer(s) found in source sheet: ';
+        ? 'Alternate archive reported a different answer: '
+        : 'Alternate answer(s) found in source archive: ';
       note.appendChild(document.createTextNode(prefixText));
       const altStrong = document.createElement('strong');
       altStrong.textContent = altList.join(' | ');

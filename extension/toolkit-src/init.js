@@ -94,7 +94,7 @@
                                 if (link) {
                                     const scraped = await loadAllAmauoedAnswers(link);
                                     if (scraped && scraped.length > 0) {
-                                        mergeAnswersIntoCache(code, scraped, 'AMAUOED');
+                                        mergeAnswersIntoCache(code, scraped, 'Study-Guide');
                                         syncSucceeded = true;
                                         if (typeof injectDashboardCourseBadges === 'function') {
                                             injectDashboardCourseBadges();
@@ -102,7 +102,7 @@
                                     }
                                 }
                             } catch (scrapeErr) {
-                                logDebug(`Dashboard AMAUOED fallback note for ${code}: ${scrapeErr.message}`);
+                                logDebug(`Dashboard study-guide fallback note for ${code}: ${scrapeErr.message}`);
                             }
                         }
                     } finally {
@@ -330,15 +330,15 @@
                     setLog(`Auto-syncing community database for <b>${sc}</b>...`, "var(--accent-blue)");
                     syncAnswersFromCloud(sc, null, cInfo.subjectName || '').then(async (res) => {
                         if (res && res.count > 0) {
-                            const jennyCount = res.jennysonlineCount || 0;
-                            showToast(`Loaded ${res.cachedCount || 0} cached entries and ${jennyCount} unconfirmed Jenny suggestions for ${sc}.`);
-                            setLog(`Loaded <b>${res.cachedCount || 0}</b> cached entries and <b>${jennyCount}</b> locally cached, unconfirmed Jenny suggestions for <b>${sc}</b>.`, "var(--accent-green)");
+                            const archiveCount = res.jennysonlineCount || 0;
+                            showToast(`Loaded ${res.cachedCount || 0} cached entries and ${archiveCount} unconfirmed archive suggestions for ${sc}.`);
+                            setLog(`Loaded <b>${res.cachedCount || 0}</b> cached entries and <b>${archiveCount}</b> locally cached, unconfirmed archive suggestions for <b>${sc}</b>.`, "var(--accent-green)");
                             const fresh = getCachedAnswers(sc);
                             const lbl = document.getElementById('fetch-btn-label');
                             if (lbl && fresh) lbl.innerText = `Refresh Answers (${fresh.length} cached)`;
                             if (checkIsQuizPage() && (autoHighlightQuiz || autoPickQuiz || autoQuizMode)) {
-                                const jennyAnswers = jennyCount > 0 ? await loadJennysonlineAnswersForCourse(sc) : [];
-                                highlightQuizAnswers((fresh || []).concat(jennyAnswers), Boolean(autoQuizMode || autoPickQuiz));
+                                const archiveAnswers = archiveCount > 0 ? await loadJennysonlineAnswersForCourse(sc) : [];
+                                highlightQuizAnswers((fresh || []).concat(archiveAnswers), Boolean(autoQuizMode || autoPickQuiz));
                             }
                         }
                     }).catch(async (err) => {
@@ -348,9 +348,9 @@
                             if (link) {
                                 const scraped = await loadAllAmauoedAnswers(link);
                                 if (scraped && scraped.length > 0) {
-                                    mergeAnswersIntoCache(sc, scraped, 'AMAUOED');
-                                    showToast(`Auto-scraped ${scraped.length} answers from AMAUOED for ${sc}!`);
-                                    setLog(`Auto-scraped <b>${scraped.length}</b> answers for <b>${sc}</b> from AMAUOED.`, "var(--accent-green)");
+                                    mergeAnswersIntoCache(sc, scraped, 'Study-Guide');
+                                    showToast(`Loaded ${scraped.length} study-guide entries for ${sc}!`);
+                                    setLog(`Loaded <b>${scraped.length}</b> study-guide entries for <b>${sc}</b>.`, "var(--accent-green)");
                                     const fresh = getCachedAnswers(sc);
                                     const lbl = document.getElementById('fetch-btn-label');
                                     if (lbl && fresh) lbl.innerText = `Refresh Answers (${fresh.length} cached)`;

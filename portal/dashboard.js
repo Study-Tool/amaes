@@ -421,13 +421,13 @@
   async function fetchRemoteCourse(code, rawPath, cacheMode) {
     const encoded = encodeURIComponent(code);
     const resolvedPath = rawPath ? String(rawPath).replace(/^\/+/, '') : ('data/' + code + '.json');
-    const amaRelPath = 'data/amauoed/' + code + '.json';
-    const amaUrl = DB_RAW_BASE + '/amauoed/' + encoded + '.json';
+    const studyGuideRelPath = 'data/study-guides/' + code + '.json';
+    const studyGuideUrl = DB_RAW_BASE + '/study-guides/' + encoded + '.json';
 
     if (code === 'UNCATEGORIZED') {
-      const uncatPath = resolvedPath.indexOf('data/jennysonline/') === 0
+      const uncatPath = resolvedPath.indexOf('data/archive/') === 0
         ? resolvedPath
-        : 'data/jennysonline/_uncategorized.json';
+        : 'data/archive/_uncategorized.json';
       const uncatRes = await fetch(rawPathToUrl(DB_RAW_ROOT, uncatPath), { cache: cacheMode });
       if (uncatRes.ok) {
         const uncatData = await uncatRes.json();
@@ -436,11 +436,11 @@
       return null;
     }
 
-    if (resolvedPath.indexOf('data/amauoed/') === 0) {
-      const amaRes = await fetch(rawPathToUrl(DB_RAW_ROOT, resolvedPath), { cache: cacheMode });
-      if (amaRes.ok) {
-        const amaData = await amaRes.json();
-        return { data: mergeRemoteCourses(null, amaData, code), resolvedRawPath: resolvedPath };
+    if (resolvedPath.indexOf('data/study-guides/') === 0) {
+      const sgRes = await fetch(rawPathToUrl(DB_RAW_ROOT, resolvedPath), { cache: cacheMode });
+      if (sgRes.ok) {
+        const sgData = await sgRes.json();
+        return { data: mergeRemoteCourses(null, sgData, code), resolvedRawPath: resolvedPath };
       }
       return null;
     }
@@ -455,24 +455,24 @@
       if (rootData.answerSharingDisabled) {
         return { data: rootData, resolvedRawPath: resolvedPath };
       }
-      let amaData = null;
+      let sgData = null;
       try {
-        const amaRes = await fetch(amaUrl, { cache: cacheMode });
-        if (amaRes.ok) amaData = await amaRes.json();
+        const sgRes = await fetch(studyGuideUrl, { cache: cacheMode });
+        if (sgRes.ok) sgData = await sgRes.json();
       } catch (_) {}
       return {
-        data: mergeRemoteCourses(rootData, amaData, code),
+        data: mergeRemoteCourses(rootData, sgData, code),
         resolvedRawPath: resolvedPath
       };
     }
 
     try {
-      const fallbackAmaRes = await fetch(amaUrl, { cache: cacheMode });
-      if (fallbackAmaRes.ok) {
-        const amaData = await fallbackAmaRes.json();
+      const fallbackSgRes = await fetch(studyGuideUrl, { cache: cacheMode });
+      if (fallbackSgRes.ok) {
+        const sgData = await fallbackSgRes.json();
         return {
-          data: mergeRemoteCourses(null, amaData, code),
-          resolvedRawPath: amaRelPath
+          data: mergeRemoteCourses(null, sgData, code),
+          resolvedRawPath: studyGuideRelPath
         };
       }
     } catch (_) {}
@@ -487,7 +487,7 @@
       : '/data/courses/' + encoded + '.json';
     const rawPath = (catalogItem && catalogItem.rawPath)
       ? String(catalogItem.rawPath).replace(/^\/+/, '')
-      : ('data/' + code + '.json');
+      : '';
     const preferRemote = Boolean(catalogItem && catalogItem.preferRemote);
 
     if (preferRemote && window.location.protocol !== 'file:') {
@@ -535,13 +535,19 @@
 
     const catalogItem = catalog.find(function (c) { return c.code === code; });
     const titleGuess = fallbackTitle || (catalogItem && catalogItem.title) || code;
+    const encoded = encodeURIComponent(code);
+    const sameOriginCourseUrl = window.location.protocol === 'file:'
+      ? 'data/courses/' + encoded + '.json'
+      : '/data/courses/' + encoded + '.json';
     const initialRawPath = (catalogItem && catalogItem.rawPath)
       ? String(catalogItem.rawPath).replace(/^\/+/, '')
-      : ('data/' + code + '.json');
+      : '';
     activeCourseDeptEl.textContent = deptLabel(classifyDept(code));
     activeCourseCodeEl.textContent = code;
     activeCourseTitleEl.textContent = titleGuess;
-    rawJsonLink.href = rawPathToUrl(DB_BLOB_ROOT, initialRawPath);
+    rawJsonLink.href = initialRawPath
+      ? rawPathToUrl(DB_BLOB_ROOT, initialRawPath)
+      : sameOriginCourseUrl;
     if (readerPageLink) {
       if (catalogItem && catalogItem.canonicalPath) {
         readerPageLink.href = window.location.protocol === 'file:'
@@ -561,9 +567,9 @@
     try {
       const fetched = await fetchCourseJson(code, catalogItem);
       const data = fetched.data;
-      if (fetched.resolvedRawPath) {
-        rawJsonLink.href = rawPathToUrl(DB_BLOB_ROOT, fetched.resolvedRawPath);
-      }
+      rawJsonLink.href = fetched.resolvedRawPath
+        ? rawPathToUrl(DB_BLOB_ROOT, fetched.resolvedRawPath)
+        : sameOriginCourseUrl;
       const resolvedTitle = data.subjectName || titleGuess || code;
       activeCourseTitleEl.textContent = resolvedTitle;
       document.title = code + (resolvedTitle !== code ? ' — ' + resolvedTitle : '') + ' | AMAES Toolkit';
@@ -658,12 +664,12 @@
         const u = manifest.uncategorized;
         catalog.push({
           code: String(u.code).toUpperCase(),
-          title: u.title || "Uncategorized (Jenny's Online Archive)",
+          title: u.title || 'Uncategorized Study Archive',
           dept: 'OTHER',
           deptSlug: u.dept || 'other',
           slug: u.slug || 'uncategorized',
           canonicalPath: u.canonicalPath || '/courses/other/uncategorized',
-          rawPath: u.rawPath || 'data/jennysonline/_uncategorized.json',
+          rawPath: u.rawPath || '',
           verifiedCount: 0,
           totalEntries: Number(u.totalEntries) || 0,
           studyGuideCount: Number(u.totalEntries) || 0,

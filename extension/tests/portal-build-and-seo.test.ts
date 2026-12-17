@@ -34,12 +34,12 @@ interface FixtureDataResult {
 
 function createDualSourceDataFixture(baseDir: string): FixtureDataResult {
   const dataDir = path.join(baseDir, 'data');
-  const amaDir = path.join(dataDir, 'amauoed');
+  const sgDir = path.join(dataDir, 'study-guides');
   const verifiedDir = path.join(dataDir, 'verified');
   const communityDir = path.join(dataDir, 'community');
-  const jennyDir = path.join(dataDir, 'jennysonline');
+  const archiveDir = path.join(dataDir, 'archive');
 
-  for (const dir of [amaDir, verifiedDir, communityDir, jennyDir]) {
+  for (const dir of [sgDir, verifiedDir, communityDir, archiveDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -53,7 +53,7 @@ function createDualSourceDataFixture(baseDir: string): FixtureDataResult {
     JSON.stringify({ subjectCode: 'IGNORE2', questions: [{ question: 'Q2?', answer: 'A2' }] })
   );
   fs.writeFileSync(
-    path.join(jennyDir, 'IGNORE3.json'),
+    path.join(archiveDir, 'IGNORE3.json'),
     JSON.stringify({ subjectCode: 'IGNORE3', questions: [{ question: 'Q3?', answer: 'A3' }] })
   );
 
@@ -117,9 +117,9 @@ function createDualSourceDataFixture(baseDir: string): FixtureDataResult {
     'utf8'
   );
   fs.writeFileSync(path.join(dataDir, 'CS6205.json'), rootCs6205);
-  fs.writeFileSync(path.join(amaDir, 'CS6205.json'), amaCs6205);
+  fs.writeFileSync(path.join(sgDir, 'CS6205.json'), amaCs6205);
 
-  // 2. AMAOEd-only course (ACTG6144): must stay strictly unverified and use data/amauoed/ACTG6144.json rawPath.
+  // 2. Study-guide-only course (ACTG6144): must stay strictly unverified and omit rawPath.
   const amaActg = Buffer.from(
     JSON.stringify(
       {
@@ -140,7 +140,7 @@ function createDualSourceDataFixture(baseDir: string): FixtureDataResult {
     ),
     'utf8'
   );
-  fs.writeFileSync(path.join(amaDir, 'ACTG6144.json'), amaActg);
+  fs.writeFileSync(path.join(sgDir, 'ACTG6144.json'), amaActg);
 
   // 3. Root-only course (BAMM6301).
   const rootBamm = Buffer.from(
@@ -158,7 +158,7 @@ function createDualSourceDataFixture(baseDir: string): FixtureDataResult {
   );
   fs.writeFileSync(path.join(dataDir, 'BAMM6301.json'), rootBamm);
 
-  // 4. Restricted course (answerSharingDisabled: true) present in both root and amauoed -> must be completely excluded.
+  // 4. Restricted course (answerSharingDisabled: true) present in both root and study-guides -> must be completely excluded.
   fs.writeFileSync(
     path.join(dataDir, 'RES101.json'),
     JSON.stringify({
@@ -169,7 +169,7 @@ function createDualSourceDataFixture(baseDir: string): FixtureDataResult {
     })
   );
   fs.writeFileSync(
-    path.join(amaDir, 'RES101.json'),
+    path.join(sgDir, 'RES101.json'),
     JSON.stringify({
       subjectCode: 'RES101',
       subjectName: 'Restricted Course',
@@ -309,7 +309,7 @@ function createPortalFixture(portalDir: string): void {
 }
 
 describe('portal dual-source counting, kicker hydration, and SEO generation', () => {
-  it('merges root and amauoed tiers with strict Moodle-verified counts, exclusions, and complete SEO outputs', () => {
+  it('merges root and study-guides tiers with strict Moodle-verified counts, exclusions, and complete SEO outputs', () => {
     const tmp = createTempDir('amaes-gen-');
     const { dataDir, expectedSha } = createDualSourceDataFixture(tmp);
     const portalDir = path.join(tmp, 'portal');
@@ -341,7 +341,7 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
       verifiedCount: 0,
       studyGuideCount: 2,
       rawCount: 4,
-      rawPath: 'data/amauoed/ACTG6144.json',
+      rawPath: null,
       sha256: expectedSha.ACTG6144,
     });
     expect(fs.existsSync(path.join(dataDir, 'ACTG6144.json'))).toBe(false);
@@ -393,7 +393,9 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
       path.join(portalDir, 'courses', 'other', 'cost-accounting-and-control-actg6144.html'),
       'utf8'
     );
-    expect(actgHtml).toContain('https://github.com/Study-Tool/database/blob/main/data/amauoed/ACTG6144.json');
+    expect(actgHtml).toContain('href="https://github.com/Study-Tool/database"');
+    expect(actgHtml).not.toContain('data/study-guides/');
+    expect(actgHtml).not.toContain('data/amauoed/');
   });
 
   it('runs build-portal.mjs and --verify-only end-to-end and fails verification on SEO or stat regressions', () => {
@@ -418,6 +420,11 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
       studyGuideEntries: 5,
       rawEntries: 15,
     });
+    const manifestByCode = Object.fromEntries(
+      portalManifest.courses.map((c: { code: string; rawPath?: string }) => [c.code, c])
+    );
+    expect(manifestByCode.CS6205.rawPath).toBe('data/CS6205.json');
+    expect(manifestByCode.ACTG6144.rawPath).toBeUndefined();
 
     const stampedIndex = fs.readFileSync(path.join(portalDir, 'index.html'), 'utf8');
     expect(stampedIndex).toContain('Anonymous community answer sync across 3 courses and 2 verified answers');
@@ -453,5 +460,15 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
     expect(() =>
       execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], { env, stdio: 'pipe' })
     ).toThrow();
+    fs.writeFileSync(coursesIndexPath, originalCoursesIndex, 'utf8');
+
+    // Negative check 3: introducing a banned source/scraping term in static portal HTML must fail --verify-only.
+    const indexPath = path.join(portalDir, 'index.html');
+    const originalIndex = fs.readFileSync(indexPath, 'utf8');
+    fs.writeFileSync(indexPath, originalIndex.replace('</body>', '<!-- web scraping leak --></body>'), 'utf8');
+    expect(() =>
+      execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], { env, stdio: 'pipe' })
+    ).toThrow();
+    fs.writeFileSync(indexPath, originalIndex, 'utf8');
   });
 });

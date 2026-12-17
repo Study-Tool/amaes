@@ -9,13 +9,13 @@ Reference guide for AMAES Toolkit terminology, data tiers, and canonical portal 
 | Term | Definition |
 | :--- | :--- |
 | **Verified Library (Tier 1 / Tier 2)** | Questions backed by local Moodle review-screen ground truth (`review_screen`, `Grades-Harvester`), 100%-score attempts (`moodle_100_percent`), or multi-submission community consensus (`data/verified/[CODE].json`). |
-| **Study Guides (Tier 3)** | Unverified reference entries fetched from AMAUOED (`data/amauoed/`) and Jenny's Online (`data/jennysonline/`). Always marked `verified: false` and displayed distinctly from verified ground truth. |
+| **Study Guides (Tier 3)** | Unverified reference entries synced from community study guides (`data/study-guides/`) and study-guide archives (`data/archive/`). Always marked `verified: false` and displayed distinctly from verified ground truth. |
 | **Eliminated Wrong (`wrongAnswers`)** | Options proven incorrect via Moodle quiz review feedback (`moodle_review_elimination`). Used to prevent auto-pick and AI prompts from selecting known wrong answers. |
 | **Anomaly Demotion (`anomaly_demoted`)** | Automatic safeguard triggered by `POST /telemetry/anomaly` (`VERIFIED_ANSWER_FAILED`) when a previously verified answer fails during grading. Demoted entries are protected against low-trust replays. |
 | **Course Reviewability Guard** | Automated restriction (`POST /course-reviewability/report`) that disables community answer sharing for a course once 3 distinct anonymous installations report `reviewPermitted: false` within 90 days. |
 | **Contributor Key Pool** | Opt-in encrypted AI keys (`AES-GCM` in Cloudflare D1) shared server-side via `POST /ai` only after 30 minutes of owner inactivity. |
 | **Encrypted Setup Transfer** | Optional one-time transfer (`POST /transfer/create`, `/transfer/consume`) encrypted client-side with `AES-GCM` and indexed via `SHA-256` lookup hash. |
-| **Canonical Counts** | Derived from `database/scripts/generate_manifest.py` into `database/data/manifest.json`: **54** courses, **11,430** verified answers, **12,950** total answer-bearing entries (**1,520** study-guide entries), and **13,308** raw entries. |
+| **Canonical Counts** | Derived from `database/scripts/generate_manifest.py` into `database/data/manifest.json`: **134** courses, **11,430** verified answers, **28,289** total answer-bearing entries (**16,859** study-guide entries), and **36,858** raw entries (plus **7,233** uncategorized study archive entries). |
 
 ---
 

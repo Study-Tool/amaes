@@ -667,7 +667,9 @@
         questions.forEach(q => {
             const s = (q.source || '').toLowerCase();
             const sources = Array.isArray(q.sources) ? q.sources.map(x => (x || '').toLowerCase()) : [];
-            const isStudyGuide = s.includes('amauoed') || s.includes('jennysonline') || sources.some(x => x.includes('amauoed') || x.includes('jennysonline'));
+            const isStudyGuide = s.includes('study_guide') || s.includes('study-guide') || s.includes('study_guide_archive') ||
+                s.includes('amauoed') || s.includes('jennysonline') ||
+                sources.some(x => x.includes('study_guide') || x.includes('study-guide') || x.includes('study_guide_archive') || x.includes('amauoed') || x.includes('jennysonline'));
             if (isStudyGuide) {
                 amauoedCount++;
             } else {

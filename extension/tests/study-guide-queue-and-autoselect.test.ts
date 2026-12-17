@@ -764,8 +764,67 @@ describe('R3: Unverified AMAUOED study-guide auto-selection fallback & evidenceT
     const solverSrc = readSrc('quiz/solver.js');
 
     expect(initSrc).toContain('highlightQuizAnswers(fresh, Boolean(autoQuizMode || autoPickQuiz))');
-    expect(eventsSrc).toContain('highlightQuizAnswers(finalDb.concat(jennyAnswers), Boolean(autoQuizMode || autoPickQuiz))');
+    expect(eventsSrc).toContain('highlightQuizAnswers(finalDb.concat(archiveAnswers), Boolean(autoQuizMode || autoPickQuiz))');
     expect(eventsSrc).toContain('if (checkIsQuizPage()) highlightQuizAnswers(finalDb, Boolean(autoQuizMode || autoPickQuiz))');
     expect(solverSrc).toContain('const autoPickFallback = !isRestrictedCourse && Boolean(autoQuizMode || autoPickQuiz) && autoPickStudyGuideFallback;');
+  });
+
+  it('8. neutralizes UI labels, study-guide badges, and sourceUrl across panel, modals, prompts, and solver', () => {
+    const panelSrc = readSrc('ui/panel.js');
+    const modalsSrc = readSrc('ui/modals.js');
+    const promptsSrc = readSrc('ai/prompts.js');
+    const archiveSrc = readSrc('sync/archive-guides.js');
+
+    expect(panelSrc).toContain('Use Study Guides (Fallback)');
+    expect(panelSrc).toContain('External Study Guides');
+    expect(panelSrc).toContain('Auto-fetch study guides when missing');
+    expect(panelSrc).toContain('id="study-guide-status-indicator"');
+    expect(panelSrc).toContain('id="study-guide-match-badge"');
+    expect(panelSrc).not.toMatch(/amauoed\.com|jennysonline|Jenny/i);
+    expect(modalsSrc).toContain('Auto-check online study guides');
+    expect(modalsSrc).not.toMatch(/AMAUOED|Jenny|jennysonline/);
+    expect(promptsSrc).toContain('Study Guide • 95% Probability');
+    expect(archiveSrc).toContain("source: 'study_guide_archive'");
+
+    const html = `
+      <div class="que multichoice" id="q1">
+        <div class="formulation">
+          <div class="qtext">Which diagram shows object interactions over time?</div>
+          <div class="answer">
+            <div class="r0"><input type="radio" name="q1" value="0"><label>a. Sequence Diagram</label></div>
+            <div class="r1"><input type="radio" name="q1" value="1"><label>b. Class Diagram</label></div>
+          </div>
+        </div>
+      </div>
+    `;
+    const harness = createSolverHarness({ html, autoPickQuiz: false, autoQuizMode: false });
+    const getStudyGuideInfo = harness.sandbox.getStudyGuideInfo as (item: Record<string, unknown>) => { label: string; url: string | null } | null;
+    const resolveCandidateSourceMeta = harness.sandbox.resolveCandidateSourceMeta as (item: Record<string, unknown>) => { sourceLabel: string; sourceUrl: string | null };
+
+    expect(getStudyGuideInfo({ source: 'study_guide' })).toEqual({ label: 'Study Guide', url: null });
+    expect(getStudyGuideInfo({ source: 'amauoed' })).toEqual({ label: 'Study Guide', url: null });
+    expect(getStudyGuideInfo({ source: 'study_guide_archive' })).toEqual({ label: 'Uncategorized Archive', url: null });
+    expect(getStudyGuideInfo({ source: 'jennysonline' })).toEqual({ label: 'Uncategorized Archive', url: null });
+    expect(resolveCandidateSourceMeta({ verified: false, source: 'study_guide' }).sourceUrl).toBeNull();
+
+    harness.highlightQuizAnswers(
+      [
+        {
+          qRaw: 'Which diagram shows object interactions over time?',
+          qNorm: 'which diagram shows object interactions over time',
+          ansRaw: 'Sequence Diagram',
+          ansNorm: 'sequence diagram',
+          verified: false,
+          source: 'study_guide',
+          evidenceType: 'study_guide_candidate',
+        },
+      ],
+      false,
+      true,
+    );
+    const badge = harness.document.querySelector('.amaes-badge-study-guide');
+    expect(badge).not.toBeNull();
+    expect(badge?.tagName.toLowerCase()).toBe('span');
+    expect(badge?.textContent).toContain('Study Guide');
   });
 });

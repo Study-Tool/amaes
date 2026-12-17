@@ -94,7 +94,7 @@
                             </label>
                             <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: ${isLight ? '#52525b' : '#a1a1aa'}; cursor: pointer;">
                                 <input id="welcome-chk-scrape" type="checkbox" ${autoScrapeAmauoed ? 'checked' : ''} style="cursor: pointer; width: 14px; height: 14px;" />
-                                <span>Auto-check online study guides (AMAUOED)</span>
+                                <span>Auto-check online study guides</span>
                             </label>
                             <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: ${isLight ? '#52525b' : '#a1a1aa'}; cursor: pointer;">
                                 <input id="welcome-chk-share" type="checkbox" ${autoCommunityShare ? 'checked' : ''} style="cursor: pointer; width: 14px; height: 14px;" />

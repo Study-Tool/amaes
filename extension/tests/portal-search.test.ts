@@ -287,7 +287,28 @@ describe('portal global search engine (2-pointer inverted index, ranking, XSS sa
       .findAll((el) => el.className.includes('qa-badge'))
       .map((el) => el.textContent);
     expect(agreeBadges).toContain('Verified');
-    expect(agreeBadges).toContain("Verified + Jenny's Online Agree");
+    expect(agreeBadges).toContain('Verified + Archive Agree');
+
+    const sgAgreeCard = api.renderResultCard(
+      {
+        id: 2,
+        tier: 'study_guide',
+        codes: ['IT6205A'],
+        q: 'Study guide question?',
+        a: 'Study guide answer',
+        xr: 'agree',
+        xa: null,
+        f: 0,
+      },
+      courseMap,
+      0,
+      false
+    );
+    const sgAgreeBadges = sgAgreeCard
+      .findAll((el) => el.className.includes('qa-badge'))
+      .map((el) => el.textContent);
+    expect(sgAgreeBadges).toContain('Study Guide');
+    expect(sgAgreeBadges).toContain('Multi-Source Agreement');
 
     const xssPayload = '<img src=x onerror=alert(1)><script>window.pwned=1</script>';
     const conflictCard = api.renderResultCard(
@@ -298,7 +319,7 @@ describe('portal global search engine (2-pointer inverted index, ranking, XSS sa
         q: `Question with ${xssPayload}`,
         a: `Answer with ${xssPayload}`,
         xr: 'conflict',
-        xa: `Jenny conflict ${xssPayload}`,
+        xa: `Archive conflict ${xssPayload}`,
         f: api.FLAG_CONFLICTED | api.FLAG_TRUNCATED | api.FLAG_EXCEL_DATE,
       },
       courseMap,
@@ -320,7 +341,8 @@ describe('portal global search engine (2-pointer inverted index, ranking, XSS sa
 
     const details = conflictCard.findAll((el) => el.tagName === 'DETAILS');
     expect(details).toHaveLength(1);
-    expect(details[0].textContent).toContain(`Jenny conflict ${xssPayload}`);
+    expect(details[0].textContent).toContain('Cross-Source Conflict: View alternate archive answer');
+    expect(details[0].textContent).toContain(`Alternate archive reported a different answer: Archive conflict ${xssPayload}`);
   });
 });
 
@@ -473,15 +495,24 @@ describe('built portal search shards, manifest, paginated uncategorized page, an
     expect(idxSearchJson).toBeGreaterThan(idxAssets);
     expect(idxSearchJs).toBeGreaterThan(idxAssets);
 
+    const brandUrlRe = /(amauoed|jennysonline|jenny['\u2019]?\s*s\s*online|blogspot|docs\.google\.com\/spreadsheets|sourceUrl)/i;
+    const scrapRe = /(scrap(?:e|ed|es|ing|er|ers)|web[-_ ]?scrap|auto[-_ ]?scrap)/i;
     for (const relPath of [
+      'index.html',
       'search.html',
       'search.js',
+      'dashboard.js',
       'courses.js',
       'courses/index.html',
       'courses/other/uncategorized.html',
     ]) {
       const text = fs.readFileSync(path.join(PORTAL_DIR, relPath), 'utf8');
       expect(GENERIC_EMOJI_RE.test(text)).toBe(false);
+      expect(brandUrlRe.test(text)).toBe(false);
+      const chromeOnly = relPath.endsWith('uncategorized.html')
+        ? text.replace(/<article\b[^>]*\bclass="qa-card"[^>]*>[\s\S]*?<\/article>/gi, '')
+        : text;
+      expect(scrapRe.test(chromeOnly)).toBe(false);
     }
   });
 });
