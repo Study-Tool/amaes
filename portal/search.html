@@ -19,11 +19,11 @@
   <meta property="og:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Search All AMAOEd &amp; AMAES Questions | AMAES Toolkit">
-  <meta name="twitter:description" content="Instant search across 35,500+ AMAOEd and AMAES Moodle questions with verified-first ranking.">
+  <meta name="twitter:description" content="Instant search across 35,500+ AMAOEd and AMAES Moodle questions with relevance-ranked search and Verified confidence boost.">
   <meta name="twitter:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png">
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.4280c453.css">
+  <link rel="stylesheet" href="assets/site.2905a203.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -80,9 +80,9 @@
 
   <main class="search-main">
     <section class="courses-hero">
-      <div class="eyebrow courses-kicker">Global Search · <span data-live-courses>134</span> Courses · <span data-live-global-total>35,522</span> Total Entries · <span data-live-verified>11,430</span> Verified · <span data-live-unverified>16,859</span> Study Guide · <span data-live-uncategorized>7,233</span> Uncategorized</div>
+      <div class="eyebrow courses-kicker">Global Search · <span data-live-courses>134</span> Courses · <span data-live-global-total>35,522</span> Raw Course Entries · <span data-live-verified>11,430</span> Verified · <span data-live-unverified>16,859</span> Study Guide · <span data-live-uncategorized>7,233</span> Uncategorized · Search index deduplicates cross-course repeats</div>
       <h1>Search All AMAOEd &amp; AMAES Questions</h1>
-      <p>Search across every Moodle-verified course bank, community study guides, and the cross-referenced uncategorized study archive in one place. Verified answers always rank first.</p>
+      <p>Search across every Moodle-verified course bank, community study guides, and the cross-referenced uncategorized study archive in one place. Exact matches rank highest, with Verified Moodle answers boosted and clearly badged.</p>
 
       <aside class="always-disclaimer" aria-label="Important Disclaimer">
         <div class="always-disclaimer-head">
@@ -98,7 +98,7 @@
     <div class="sticky-qa-search search-sticky-bar">
       <div class="sticky-qa-inner">
         <div class="big-search-wrap">
-          <input id="globalSearchInput" type="search" placeholder="Type at least 3 characters (e.g. OSI layer, IT6205A, polymorphism)..." autocomplete="off" aria-label="Search all AMAOEd and AMAES questions">
+          <input id="globalSearchInput" type="search" placeholder="Search any keyword, acronym (IP, OS, AI), symbol (C++, C#), decimal (0.1225), or course code (IT6205A)..." autocomplete="off" aria-label="Search all AMAOEd and AMAES questions">
           <button id="globalClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
         <span id="globalResultMeta" class="qa-match-count">Ready</span>
@@ -121,13 +121,14 @@
       <div class="search-status-bar" id="searchStatusBar" role="status" aria-live="polite">
         <span class="status-dot-sm is-loading" id="searchStatusDot"></span>
         <span id="searchStatusText">Loading Verified index first...</span>
+        <button type="button" id="searchRetryBtn" class="search-retry-btn" hidden>Retry failed shards</button>
       </div>
     </div>
 
     <section class="qa-list" id="globalSearchResults" aria-label="Global search results"></section>
 
     <div id="globalSearchPrompt" class="empty-state">
-      Type at least 3 characters or 2 words above to search across verified course answers, study guides, and uncategorized entries.
+      Search any keyword, acronym (<code>IP</code>, <code>OS</code>, <code>AI</code>), symbol (<code>C++</code>, <code>C#</code>), decimal (<code>0.1225</code>), or course code (<code>IT6205A</code>) across verified course answers, study guides, and uncategorized entries.
     </div>
 
     <div id="globalSearchEmpty" class="empty-state" hidden>
@@ -143,6 +144,6 @@
   </footer>
 
   <script src="assets/site.d7a2683c.js" defer></script>
-  <script src="assets/search.34ab441b.js" defer></script>
+  <script src="assets/search.ebbe49a0.js" defer></script>
 </body>
 </html>

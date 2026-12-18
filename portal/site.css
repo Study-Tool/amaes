@@ -1659,6 +1659,7 @@ code {
 .status-dot-sm { background: var(--muted); border-radius: 50%; display: inline-block; height: 8px; width: 8px; }
 .status-dot-sm.is-ok { background: var(--text); }
 .status-dot-sm.is-loading { background: var(--status-warn); }
+.status-dot-sm.is-warn { background: var(--status-warn); }
 .status-dot-sm.is-err { background: var(--status-err); }
 .status-refresh-btn {
   align-items: center;
@@ -1938,6 +1939,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   .compact-btn,
   .qa-copy-btn,
   .search-clear-btn,
+  .search-retry-btn,
   .status-refresh-btn,
   .qa-choices-details summary,
   .back-to-top-btn,
@@ -2082,9 +2084,50 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   align-items: center;
   color: var(--muted);
   display: flex;
+  flex-wrap: wrap;
   font-size: 12px;
   gap: 8px;
   line-height: 1.4;
+}
+
+.search-retry-btn {
+  align-items: center;
+  background: var(--pill-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  justify-content: center;
+  min-height: 28px;
+  padding: 3px 11px;
+  transition: background-color .15s ease, border-color .15s ease, opacity .15s ease;
+  white-space: nowrap;
+}
+
+.search-retry-btn:hover:not(:disabled) {
+  background: var(--btn-outline-hover);
+  border-color: var(--text);
+}
+
+.search-retry-btn:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.search-hl {
+  background: rgba(214, 185, 140, .24);
+  border-radius: 3px;
+  color: var(--text);
+  padding: 0 2px;
+}
+
+:root[data-theme="light"] .search-hl {
+  background: #fef08a;
+  color: #111215;
 }
 
 .search-card-left {
@@ -2140,6 +2183,19 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   background: var(--disclaimer-pill-bg);
   border-color: var(--disclaimer-border);
   color: var(--disclaimer-pill-text);
+}
+
+.qa-badge.is-also-tier {
+  background: transparent;
+  border-color: var(--line);
+  border-style: dashed;
+  color: var(--muted);
+}
+
+:root[data-theme="light"] .qa-badge.is-also-tier {
+  background: var(--bg-subtle);
+  border-color: var(--line-strong);
+  color: var(--text-secondary);
 }
 
 .qa-conflict-details {
