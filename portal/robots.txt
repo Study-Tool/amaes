@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /mod
+Disallow: /mod.html
+Disallow: /404
+Disallow: /404.html
 
 Sitemap: https://study-tool-amaes.pages.dev/sitemap.xml

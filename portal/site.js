@@ -21,6 +21,10 @@
   function applyPortalTheme(theme) {
     const resolved = theme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', resolved);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', resolved === 'light' ? '#fafafa' : '#0c0d10');
+    }
     document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
       btn.textContent = resolved === 'light' ? 'Dark' : 'Light';
       btn.setAttribute('aria-pressed', resolved === 'light' ? 'true' : 'false');
@@ -2321,6 +2325,315 @@
       if (window.location.hash === '#contact-maintainer') {
         openContactModal();
       }
+    }
+  } catch (_) {}
+
+  // 15. Accessibility Skip-to-Content link + Back-to-Top button + Global Quick-Search (Ctrl+K / /)
+  try {
+    const pageIdUx = (document.body && document.body.getAttribute('data-page')) || '';
+
+    // 15a. Skip-to-content link for keyboard navigation
+    const mainEl = document.querySelector('main');
+    if (mainEl && !document.querySelector('.skip-to-content')) {
+      if (!mainEl.id) mainEl.id = 'main-content';
+      if (!mainEl.hasAttribute('tabindex')) mainEl.setAttribute('tabindex', '-1');
+      const skip = document.createElement('a');
+      skip.className = 'skip-to-content';
+      skip.href = '#' + mainEl.id;
+      skip.textContent = 'Skip to content';
+      document.body.insertBefore(skip, document.body.firstChild);
+    }
+
+    // 15b. Back-to-Top button on long public pages
+    if (pageIdUx !== 'mod' && pageIdUx !== 'not-found') {
+      const topBtn = document.createElement('button');
+      topBtn.type = 'button';
+      topBtn.className = 'back-to-top-btn';
+      topBtn.setAttribute('aria-label', 'Back to top');
+      topBtn.textContent = 'Top';
+      topBtn.hidden = true;
+      topBtn.addEventListener('click', function () {
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+      });
+      document.body.appendChild(topBtn);
+
+      let bttVisible = false;
+      const syncBackToTop = function () {
+        const show = window.scrollY > 520;
+        if (show !== bttVisible) {
+          bttVisible = show;
+          topBtn.hidden = !show;
+        }
+      };
+      window.addEventListener('scroll', syncBackToTop, { passive: true });
+      syncBackToTop();
+    }
+
+    // 15c. Global Quick-Search Command Palette (Ctrl+K / Cmd+K / /)
+    if (pageIdUx !== 'mod') {
+      const STATIC_ITEMS = [
+        { type: 'Page', title: 'Home', subtitle: 'AMAES Toolkit overview', href: '/' },
+        { type: 'Page', title: 'Courses Directory', subtitle: 'Browse all 134 college courses', href: '/courses/' },
+        { type: 'Page', title: 'Academic Programs', subtitle: 'BSCS, BSIT, Engineering, Business, GE, PE & SHS', href: '/programs/' },
+        { type: 'Page', title: 'Search All Questions', subtitle: 'Full-text question & answer search', href: '/search' },
+        { type: 'Page', title: 'Forum & Requests', subtitle: 'Student discussions and subject requests', href: '/community' },
+        { type: 'Page', title: 'Contribute Answers', subtitle: 'Upload graded Moodle reviews or notes', href: '/community#contribute' },
+        { type: 'Page', title: 'Get Browser Extension', subtitle: 'Install AMAES Toolkit for Chrome, Edge, or Firefox', href: '/install' },
+        { type: 'Page', title: 'Dashboard', subtitle: 'Archive coverage and live community stats', href: '/dashboard' },
+        { type: 'Page', title: 'About & Contact', subtitle: 'Project info, verification tiers, and takedowns', href: '/about' },
+        { type: 'Page', title: 'Privacy Policy', subtitle: 'Zero accounts, retention, and static ads', href: '/privacy' },
+        { type: 'Page', title: 'Terms of Use', subtitle: 'Educational reference and takedown policy', href: '/terms' },
+        { type: 'Program', title: 'Computer Science (BSCS)', subtitle: 'Academic program track', href: '/programs/computer-science' },
+        { type: 'Program', title: 'Information Technology (BSIT)', subtitle: 'Academic program track', href: '/programs/information-technology' },
+        { type: 'Program', title: 'Engineering & Computer Engineering', subtitle: 'Academic program track', href: '/programs/engineering' },
+        { type: 'Program', title: 'Business & Accountancy', subtitle: 'Academic program track', href: '/programs/business-and-accountancy' },
+        { type: 'Program', title: 'General Education & Arts', subtitle: 'Academic program track', href: '/programs/arts-and-sciences' },
+        { type: 'Program', title: 'PE & NSTP', subtitle: 'Academic program track', href: '/programs/pe-and-nstp' },
+        { type: 'Program', title: 'Senior High School (SHS)', subtitle: 'Grade 11 & 12 Academic and TVL strands', href: '/programs/senior-high-school' }
+      ];
+
+      let qsCoursesCache = null;
+      let qsCoursesPromise = null;
+      let qsBackdrop = null;
+      let qsActiveIdx = 0;
+      let qsResults = [];
+
+      function loadQuickSearchCourses() {
+        if (qsCoursesCache) return Promise.resolve(qsCoursesCache);
+        if (qsCoursesPromise) return qsCoursesPromise;
+        qsCoursesPromise = fetch(resolvePortalPath('data/manifest.json'), { headers: { Accept: 'application/json' } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            const list = [];
+            if (data && Array.isArray(data.courses)) {
+              data.courses.forEach(function (c) {
+                if (!c || !c.code || !c.canonicalPath) return;
+                const v = Number(c.verifiedCount || 0);
+                const t = Number(c.totalCount || 0);
+                list.push({
+                  type: 'Course',
+                  code: String(c.code),
+                  title: String(c.code) + ' — ' + String(c.title || c.code),
+                  subtitle: v.toLocaleString('en-US') + ' verified · ' + t.toLocaleString('en-US') + ' total',
+                  href: c.canonicalPath,
+                  haystack: (String(c.code) + ' ' + String(c.title || '')).toLowerCase()
+                });
+              });
+            }
+            qsCoursesCache = list;
+            return list;
+          })
+          .catch(function () {
+            qsCoursesPromise = null;
+            return [];
+          });
+        return qsCoursesPromise;
+      }
+
+      function closeQuickSearch() {
+        if (qsBackdrop) {
+          qsBackdrop.remove();
+          qsBackdrop = null;
+        }
+        if (!document.getElementById('amaesAdblockGate') && !document.getElementById('amaesContactModal')) {
+          document.body.style.overflow = '';
+        }
+      }
+
+      function openQuickSearch() {
+        if (qsBackdrop) return;
+        const backdrop = document.createElement('div');
+        backdrop.id = 'amaesQuickSearch';
+        backdrop.className = 'quick-search-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-label', 'Quick search');
+
+        const panel = document.createElement('div');
+        panel.className = 'quick-search-card';
+
+        const head = document.createElement('div');
+        head.className = 'quick-search-input-row';
+        const input = document.createElement('input');
+        input.type = 'search';
+        input.className = 'quick-search-input';
+        input.placeholder = 'Jump to a course code, program, or search questions...';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        const escHint = document.createElement('kbd');
+        escHint.className = 'quick-search-kbd';
+        escHint.textContent = 'ESC';
+        head.appendChild(input);
+        head.appendChild(escHint);
+
+        const listEl = document.createElement('div');
+        listEl.className = 'quick-search-list';
+        listEl.setAttribute('role', 'listbox');
+
+        const foot = document.createElement('div');
+        foot.className = 'quick-search-foot';
+        foot.textContent = 'Up/Down to move · Enter to open · Press / or Ctrl+K anywhere';
+
+        panel.appendChild(head);
+        panel.appendChild(listEl);
+        panel.appendChild(foot);
+        backdrop.appendChild(panel);
+
+        function paintResults(qRaw) {
+          const q = String(qRaw || '').trim();
+          const ql = q.toLowerCase();
+          const out = [];
+
+          if (q.length >= 2) {
+            out.push({
+              type: 'Search',
+              title: 'Search all questions for "' + q + '"',
+              subtitle: 'Open full-text question & answer search',
+              href: '/search?q=' + encodeURIComponent(q)
+            });
+          }
+
+          const courses = qsCoursesCache || [];
+          if (ql) {
+            const exact = [];
+            const partial = [];
+            for (let i = 0; i < courses.length; i += 1) {
+              const c = courses[i];
+              if (c.code.toLowerCase().startsWith(ql)) exact.push(c);
+              else if (c.haystack.indexOf(ql) !== -1) partial.push(c);
+            }
+            exact.concat(partial).slice(0, 8).forEach(function (c) { out.push(c); });
+            STATIC_ITEMS.forEach(function (st) {
+              if ((st.title + ' ' + st.subtitle).toLowerCase().indexOf(ql) !== -1) out.push(st);
+            });
+          } else {
+            STATIC_ITEMS.slice(0, 8).forEach(function (st) { out.push(st); });
+          }
+
+          qsResults = out.slice(0, 12);
+          qsActiveIdx = 0;
+          listEl.textContent = '';
+
+          if (qsResults.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'quick-search-empty';
+            empty.textContent = 'No matching courses or pages.';
+            listEl.appendChild(empty);
+            return;
+          }
+
+          const frag = document.createDocumentFragment();
+          qsResults.forEach(function (item, idx) {
+            const a = document.createElement('a');
+            a.className = 'quick-search-item' + (idx === 0 ? ' is-active' : '');
+            a.href = item.href;
+            a.setAttribute('role', 'option');
+            a.setAttribute('aria-selected', idx === 0 ? 'true' : 'false');
+
+            const badge = document.createElement('span');
+            badge.className = 'quick-search-type';
+            badge.textContent = item.type;
+
+            const textWrap = document.createElement('div');
+            textWrap.className = 'quick-search-text';
+            const titleEl = document.createElement('strong');
+            titleEl.textContent = item.title;
+            const subEl = document.createElement('span');
+            subEl.textContent = item.subtitle;
+            textWrap.appendChild(titleEl);
+            textWrap.appendChild(subEl);
+
+            a.appendChild(badge);
+            a.appendChild(textWrap);
+            a.addEventListener('mouseenter', function () {
+              qsActiveIdx = idx;
+              syncActiveRow();
+            });
+            a.addEventListener('click', function () {
+              closeQuickSearch();
+            });
+            frag.appendChild(a);
+          });
+          listEl.appendChild(frag);
+        }
+
+        function syncActiveRow() {
+          const rows = listEl.querySelectorAll('.quick-search-item');
+          rows.forEach(function (r, idx) {
+            const active = idx === qsActiveIdx;
+            r.classList.toggle('is-active', active);
+            r.setAttribute('aria-selected', active ? 'true' : 'false');
+            if (active && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
+          });
+        }
+
+        input.addEventListener('input', function () {
+          paintResults(input.value);
+        });
+
+        input.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            closeQuickSearch();
+            return;
+          }
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (qsResults.length > 0) {
+              qsActiveIdx = (qsActiveIdx + 1) % qsResults.length;
+              syncActiveRow();
+            }
+            return;
+          }
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (qsResults.length > 0) {
+              qsActiveIdx = (qsActiveIdx - 1 + qsResults.length) % qsResults.length;
+              syncActiveRow();
+            }
+            return;
+          }
+          if (e.key === 'Enter' && qsResults[qsActiveIdx]) {
+            e.preventDefault();
+            const dest = qsResults[qsActiveIdx].href;
+            closeQuickSearch();
+            window.location.href = dest;
+          }
+        });
+
+        backdrop.addEventListener('click', function (e) {
+          if (e.target === backdrop) closeQuickSearch();
+        });
+
+        qsBackdrop = backdrop;
+        document.body.style.overflow = 'hidden';
+        document.body.appendChild(backdrop);
+        paintResults('');
+        input.focus();
+        loadQuickSearchCourses().then(function () {
+          if (qsBackdrop && input.isConnected) paintResults(input.value);
+        });
+      }
+
+      document.addEventListener('keydown', function (e) {
+        if (document.getElementById('amaesContactModal') || document.getElementById('amaesAdblockGate')) return;
+        const k = String(e.key || '').toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && k === 'k') {
+          e.preventDefault();
+          if (qsBackdrop) closeQuickSearch();
+          else openQuickSearch();
+          return;
+        }
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const tag = (e.target && e.target.tagName || '').toLowerCase();
+          const editable = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+          if (!editable && !qsBackdrop) {
+            e.preventDefault();
+            openQuickSearch();
+          }
+        }
+      });
     }
   } catch (_) {}
 }());

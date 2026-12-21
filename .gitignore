@@ -4,6 +4,7 @@
 /amaes-moodle-toolkit-backup/
 /amaes-toolkit.user.js
 /dashboard.html
+/WEBSITE_CHECKLIST.txt
 
 # Build outputs, toolchains, and secrets
 .wrangler/

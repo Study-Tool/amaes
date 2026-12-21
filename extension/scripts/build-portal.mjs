@@ -894,6 +894,20 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
     );
   }
 
+  // Ensure PWA manifest, apple-touch-icon, and theme-color exist on every root page
+  const isModPage = fileBase === 'mod.html';
+  if (!isModPage && !/<link rel="manifest"/.test(html) && /<link rel="icon"/.test(html)) {
+    html = html.replace(
+      /(<link rel="icon"[^>]*>)/,
+      `$1\n  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">\n  <link rel="manifest" href="/site.webmanifest">\n  <meta name="theme-color" content="#0c0d10">`
+    );
+  } else if (isModPage && !/<meta name="theme-color"/.test(html) && /<link rel="icon"/.test(html)) {
+    html = html.replace(
+      /(<link rel="icon"[^>]*>)/,
+      `$1\n  <meta name="theme-color" content="#0c0d10">`
+    );
+  }
+
   // Stamp canonical counts in [data-live-*]
   html = html.replace(
     /(<[^>]+data-live-courses[^>]*>)[^<]*(<\/[^>]+>)/g,

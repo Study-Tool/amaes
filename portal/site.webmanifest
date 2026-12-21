@@ -1,0 +1,35 @@
+{
+  "name": "AMAES Toolkit — Study Archive & Forum",
+  "short_name": "AMAES Toolkit",
+  "description": "Independent, student-run study archive, course discussion forum, and browser extension for AMAOEd and AMAES Moodle.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c0d10",
+  "theme_color": "#0c0d10",
+  "icons": [
+    {
+      "src": "/assets/amaes-toolkit-logo.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Browse Courses",
+      "short_name": "Courses",
+      "url": "/courses/"
+    },
+    {
+      "name": "Search All Questions",
+      "short_name": "Search",
+      "url": "/search"
+    },
+    {
+      "name": "Student Forum",
+      "short_name": "Forum",
+      "url": "/community"
+    }
+  ]
+}

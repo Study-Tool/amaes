@@ -932,6 +932,9 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?course=${encodeURIComponent(course.code)}">
   <link rel="icon" type="image/png" href="../../assets/amaes-toolkit-logo.png">
+  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../../${assets.siteCss}">
   <script type="application/ld+json">
@@ -1219,6 +1222,9 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?course=UNCATEGORIZED">
   <link rel="icon" type="image/png" href="${rootRel}assets/amaes-toolkit-logo.png">
+  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="${rootRel}${assets.siteCss}">
   <script type="application/ld+json">
@@ -1442,6 +1448,9 @@ function renderCoursesIndex(
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=courses">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
+  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
   <script type="application/ld+json">
@@ -1635,6 +1644,9 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=programs">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
+  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
   <script type="application/ld+json">
@@ -1799,6 +1811,9 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=shs">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
+  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
   <script type="application/ld+json">
@@ -1936,6 +1951,9 @@ function renderProgramDetail(
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?program=${encodeURIComponent(program.slug)}">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
+  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
   <script type="application/ld+json">

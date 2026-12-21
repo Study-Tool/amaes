@@ -2,7 +2,18 @@
 /*
   Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+/favicon.ico
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+
+/site.webmanifest
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+  Content-Type: application/manifest+json; charset=utf-8
 
 /assets/*
   ! Cache-Control
