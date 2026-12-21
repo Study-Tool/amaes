@@ -769,11 +769,321 @@
   let loadedComments = [];
   let hasMounted = false;
   let collapsedSet = new Set();
-  let pendingComposerMedia = null;
   let isCommunityPaused = false;
   let communityPauseReason = '';
   let requireImagePreApproval = false;
   let gifPickerEnabled = false;
+
+  function buildMediaPayload(mediaObj) {
+    if (!mediaObj) return undefined;
+    if (mediaObj.type === 'image_upload') {
+      return {
+        type: 'image_upload',
+        mimeType: mediaObj.mimeType,
+        dataBase64: mediaObj.dataBase64,
+        width: mediaObj.width,
+        height: mediaObj.height,
+        alt: mediaObj.alt || ''
+      };
+    }
+    return {
+      type: mediaObj.type,
+      url: mediaObj.url,
+      width: mediaObj.width || 0,
+      height: mediaObj.height || 0,
+      alt: mediaObj.alt || ''
+    };
+  }
+
+  function createMediaControls(msgEl) {
+    let selectedMedia = null;
+
+    const bar = document.createElement('div');
+    bar.className = 'comment-media-bar';
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/png,image/jpeg,image/webp';
+    fileInput.hidden = true;
+
+    const imgBtn = document.createElement('button');
+    imgBtn.type = 'button';
+    imgBtn.className = 'button outline compact-btn';
+    imgBtn.textContent = 'Image';
+
+    const gifBtn = document.createElement('button');
+    gifBtn.type = 'button';
+    gifBtn.className = 'button outline compact-btn';
+    gifBtn.textContent = 'GIF';
+
+    bar.appendChild(fileInput);
+    bar.appendChild(imgBtn);
+    bar.appendChild(gifBtn);
+
+    const panel = document.createElement('div');
+    panel.className = 'comment-media-panel';
+    panel.hidden = true;
+
+    const preview = document.createElement('div');
+    preview.className = 'comment-media-preview';
+    preview.hidden = true;
+
+    function renderPreview() {
+      preview.textContent = '';
+      if (!selectedMedia) {
+        preview.hidden = true;
+        return;
+      }
+      preview.hidden = false;
+      const thumb = document.createElement('img');
+      thumb.src = selectedMedia.previewUrl || selectedMedia.url;
+      thumb.alt = selectedMedia.alt || 'Attached media';
+      thumb.referrerPolicy = 'no-referrer';
+      thumb.className = 'comment-media-thumb';
+
+      const info = document.createElement('div');
+      info.className = 'comment-media-preview-info';
+      const title = document.createElement('strong');
+      if (selectedMedia.type === 'gif') {
+        title.textContent = 'GIF attached';
+      } else if (selectedMedia.type === 'image_link') {
+        title.textContent = requireImagePreApproval ? 'Image link (pending approval)' : 'Image link attached';
+      } else {
+        const kb = Math.max(1, Math.round((selectedMedia.sizeBytes || 0) / 1024));
+        title.textContent = 'Image attached (' + kb + ' KB)' + (requireImagePreApproval ? ' · pending approval' : '');
+      }
+      info.appendChild(title);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'button outline compact-btn';
+      removeBtn.textContent = 'Remove';
+      removeBtn.addEventListener('click', function () {
+        selectedMedia = null;
+        renderPreview();
+      });
+
+      preview.appendChild(thumb);
+      preview.appendChild(info);
+      preview.appendChild(removeBtn);
+    }
+
+    function closePanel() {
+      panel.hidden = true;
+      panel.removeAttribute('data-panel-mode');
+      panel.textContent = '';
+    }
+
+    fileInput.addEventListener('change', function () {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      if (msgEl) msgEl.textContent = 'Optimizing image...';
+      compressForumImageToWebp(f)
+        .then(function (prepared) {
+          selectedMedia = prepared;
+          if (msgEl) msgEl.textContent = '';
+          closePanel();
+          renderPreview();
+        })
+        .catch(function (err) {
+          if (msgEl) msgEl.textContent = (err && err.message) ? err.message : 'Could not optimize image.';
+        });
+    });
+
+    imgBtn.addEventListener('click', function () {
+      const opening = panel.hidden || panel.getAttribute('data-panel-mode') !== 'image';
+      panel.textContent = '';
+      if (!opening) {
+        closePanel();
+        return;
+      }
+      panel.hidden = false;
+      panel.setAttribute('data-panel-mode', 'image');
+
+      const row = document.createElement('div');
+      row.className = 'media-link-row';
+
+      const uploadBtn = document.createElement('button');
+      uploadBtn.type = 'button';
+      uploadBtn.className = 'button primary compact-btn';
+      uploadBtn.textContent = 'Upload File';
+      uploadBtn.addEventListener('click', function () {
+        fileInput.value = '';
+        fileInput.click();
+      });
+
+      const urlInput = document.createElement('input');
+      urlInput.type = 'url';
+      urlInput.placeholder = 'Or paste image URL (https://...)';
+      urlInput.maxLength = 500;
+
+      const attachBtn = document.createElement('button');
+      attachBtn.type = 'button';
+      attachBtn.className = 'button outline compact-btn';
+      attachBtn.textContent = 'Use Link';
+
+      function attachUrl() {
+        const raw = urlInput.value.trim();
+        if (!/^https:\/\/[^\s]+$/i.test(raw)) {
+          if (msgEl) msgEl.textContent = 'Enter a valid HTTPS image URL.';
+          return;
+        }
+        attachBtn.disabled = true;
+        if (msgEl) msgEl.textContent = 'Checking link...';
+        testExternalImageUrl(raw)
+          .then(function (info) {
+            if (msgEl) {
+              msgEl.textContent = info.isExpiringHost
+                ? 'Note: Discord links expire in 24h. Use Upload File to keep it saved.'
+                : '';
+            }
+            selectedMedia = {
+              type: 'image_link',
+              url: info.url,
+              previewUrl: info.url,
+              width: info.width,
+              height: info.height,
+              alt: ''
+            };
+            closePanel();
+            renderPreview();
+          })
+          .catch(function (err) {
+            if (msgEl) msgEl.textContent = (err && err.message) ? err.message : 'Could not load that image URL.';
+          })
+          .finally(function () {
+            attachBtn.disabled = false;
+          });
+      }
+
+      attachBtn.addEventListener('click', attachUrl);
+      urlInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          attachUrl();
+        }
+      });
+
+      row.appendChild(uploadBtn);
+      row.appendChild(urlInput);
+      row.appendChild(attachBtn);
+      panel.appendChild(row);
+    });
+
+    gifBtn.addEventListener('click', function () {
+      const opening = panel.hidden || panel.getAttribute('data-panel-mode') !== 'gif';
+      panel.textContent = '';
+      if (!opening) {
+        closePanel();
+        return;
+      }
+      panel.hidden = false;
+      panel.setAttribute('data-panel-mode', 'gif');
+
+      const searchRow = document.createElement('div');
+      searchRow.className = 'media-link-row';
+      const qInput = document.createElement('input');
+      qInput.type = 'search';
+      qInput.placeholder = 'Search GIFs...';
+      qInput.maxLength = 64;
+      const searchBtn = document.createElement('button');
+      searchBtn.type = 'button';
+      searchBtn.className = 'button outline compact-btn';
+      searchBtn.textContent = 'Search';
+      searchRow.appendChild(qInput);
+      searchRow.appendChild(searchBtn);
+
+      const grid = document.createElement('div');
+      grid.className = 'gif-picker-grid';
+      const status = document.createElement('div');
+      status.className = 'comment-time';
+      status.textContent = 'Loading GIFs...';
+
+      panel.appendChild(searchRow);
+      panel.appendChild(status);
+      panel.appendChild(grid);
+
+      function loadGifs(query) {
+        status.textContent = query ? ('Searching "' + query + '"...') : 'Loading trending GIFs...';
+        grid.textContent = '';
+        const ep = query
+          ? ('/v1/gifs/search?q=' + encodeURIComponent(query) + '&limit=16')
+          : '/v1/gifs/trending?limit=16';
+        apiFetch(ep)
+          .then(function (res) {
+            if (!res.ok || !res.data) {
+              status.textContent = 'Could not load GIFs right now.';
+              return;
+            }
+            if (res.data.configured === false) {
+              status.textContent = 'GIF search is unavailable right now.';
+              return;
+            }
+            const items = Array.isArray(res.data.items) ? res.data.items : [];
+            if (items.length === 0) {
+              status.textContent = 'No GIFs found.';
+              return;
+            }
+            status.textContent = 'Powered by ' + (res.data.provider === 'giphy' ? 'GIPHY' : 'KLIPY');
+            const frag = document.createDocumentFragment();
+            items.forEach(function (g) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'gif-picker-item';
+              btn.title = g.title || 'Select GIF';
+              const img = document.createElement('img');
+              img.src = g.previewUrl || g.url;
+              img.alt = g.title || 'GIF';
+              img.loading = 'lazy';
+              img.decoding = 'async';
+              img.referrerPolicy = 'no-referrer';
+              btn.appendChild(img);
+              btn.addEventListener('click', function () {
+                selectedMedia = {
+                  type: 'gif',
+                  url: g.url,
+                  previewUrl: g.previewUrl || g.url,
+                  alt: g.title || 'GIF',
+                  width: Number(g.width || 0),
+                  height: Number(g.height || 0)
+                };
+                closePanel();
+                renderPreview();
+              });
+              frag.appendChild(btn);
+            });
+            grid.appendChild(frag);
+          })
+          .catch(function () {
+            status.textContent = 'Could not load GIFs right now.';
+          });
+      }
+
+      searchBtn.addEventListener('click', function () {
+        loadGifs(qInput.value.trim());
+      });
+      qInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          loadGifs(qInput.value.trim());
+        }
+      });
+      loadGifs('');
+      qInput.focus();
+    });
+
+    return {
+      bar: bar,
+      panel: panel,
+      preview: preview,
+      getPayload: function () { return buildMediaPayload(selectedMedia); },
+      reset: function () {
+        selectedMedia = null;
+        closePanel();
+        renderPreview();
+      }
+    };
+  }
 
   function createExpiredMediaPlaceholder(labelText) {
     const box = document.createElement('div');
@@ -1134,278 +1444,6 @@
       : ('Share a study tip, exam update, or note for ' + subjectCode + '...');
     textarea.setAttribute('aria-label', isSiteForum ? 'Post in Site Forum' : ('Add a comment for ' + subjectCode));
 
-    const mediaBar = document.createElement('div');
-    mediaBar.className = 'comment-media-bar';
-
-    const fileInput = document.createElement('input');
-    fileInput.type = 'file';
-    fileInput.accept = 'image/png,image/jpeg,image/webp';
-    fileInput.hidden = true;
-
-    const addImgBtn = document.createElement('button');
-    addImgBtn.type = 'button';
-    addImgBtn.className = 'button outline compact-btn';
-    addImgBtn.textContent = 'Add Image';
-
-    const addLinkBtn = document.createElement('button');
-    addLinkBtn.type = 'button';
-    addLinkBtn.className = 'button outline compact-btn';
-    addLinkBtn.textContent = 'Image Link';
-
-    const addGifBtn = document.createElement('button');
-    addGifBtn.type = 'button';
-    addGifBtn.className = 'button outline compact-btn';
-    addGifBtn.textContent = 'GIF';
-
-    const mediaHint = document.createElement('span');
-    mediaHint.className = 'comment-time';
-    mediaHint.id = 'discussionMediaHint';
-    mediaHint.textContent = requireImagePreApproval
-      ? 'Images auto-optimize (<120 KB WebP) and require approval before public display.'
-      : 'Images auto-optimize (<120 KB WebP) with metadata stripped.';
-
-    mediaBar.appendChild(fileInput);
-    mediaBar.appendChild(addImgBtn);
-    mediaBar.appendChild(addLinkBtn);
-    mediaBar.appendChild(addGifBtn);
-    mediaBar.appendChild(mediaHint);
-
-    const mediaPanel = document.createElement('div');
-    mediaPanel.className = 'comment-media-panel';
-    mediaPanel.hidden = true;
-
-    const mediaPreview = document.createElement('div');
-    mediaPreview.className = 'comment-media-preview';
-    mediaPreview.hidden = true;
-
-    function renderMediaPreview() {
-      mediaPreview.textContent = '';
-      if (!pendingComposerMedia) {
-        mediaPreview.hidden = true;
-        return;
-      }
-      mediaPreview.hidden = false;
-      const thumb = document.createElement('img');
-      thumb.src = pendingComposerMedia.previewUrl || pendingComposerMedia.url;
-      thumb.alt = pendingComposerMedia.alt || 'Attached media';
-      thumb.referrerPolicy = 'no-referrer';
-      thumb.className = 'comment-media-thumb';
-
-      const info = document.createElement('div');
-      info.className = 'comment-media-preview-info';
-      const title = document.createElement('strong');
-      title.textContent = pendingComposerMedia.type === 'gif'
-        ? 'GIF attached'
-        : (pendingComposerMedia.type === 'image_link'
-          ? ('Image link attached' + (requireImagePreApproval ? ' (requires approval)' : ''))
-          : ('Optimized WebP attached (' + Math.max(1, Math.round((pendingComposerMedia.sizeBytes || 0) / 1024)) + ' KB' + (requireImagePreApproval ? ' · requires approval)' : ')')));
-      const sub = document.createElement('span');
-      sub.className = 'comment-time';
-      sub.textContent = pendingComposerMedia.type === 'gif'
-        ? 'Safe GIF picker — zero storage used.'
-        : (requireImagePreApproval
-          ? 'Your text posts immediately; the image displays publicly once approved by a moderator.'
-          : 'Optimized and ready to post.');
-      info.appendChild(title);
-      info.appendChild(sub);
-
-      const removeBtn = document.createElement('button');
-      removeBtn.type = 'button';
-      removeBtn.className = 'button outline compact-btn';
-      removeBtn.textContent = 'Remove';
-      removeBtn.addEventListener('click', function () {
-        pendingComposerMedia = null;
-        renderMediaPreview();
-      });
-
-      mediaPreview.appendChild(thumb);
-      mediaPreview.appendChild(info);
-      mediaPreview.appendChild(removeBtn);
-    }
-
-    addImgBtn.addEventListener('click', function () {
-      mediaPanel.hidden = true;
-      fileInput.value = '';
-      fileInput.click();
-    });
-
-    fileInput.addEventListener('change', function () {
-      const f = fileInput.files && fileInput.files[0];
-      if (!f) return;
-      msgEl.textContent = 'Optimizing image & stripping metadata...';
-      compressForumImageToWebp(f)
-        .then(function (prepared) {
-          pendingComposerMedia = prepared;
-          msgEl.textContent = '';
-          renderMediaPreview();
-        })
-        .catch(function (err) {
-          msgEl.textContent = (err && err.message) ? err.message : 'Could not optimize image.';
-        });
-    });
-
-    addLinkBtn.addEventListener('click', function () {
-      const opening = mediaPanel.hidden || mediaPanel.getAttribute('data-panel-mode') !== 'link';
-      mediaPanel.textContent = '';
-      if (!opening) {
-        mediaPanel.hidden = true;
-        mediaPanel.removeAttribute('data-panel-mode');
-        return;
-      }
-      mediaPanel.hidden = false;
-      mediaPanel.setAttribute('data-panel-mode', 'link');
-      const row = document.createElement('div');
-      row.className = 'media-link-row';
-      const urlInput = document.createElement('input');
-      urlInput.type = 'url';
-      urlInput.placeholder = 'Paste direct HTTPS image link (https://...)';
-      urlInput.maxLength = 500;
-      const attachBtn = document.createElement('button');
-      attachBtn.type = 'button';
-      attachBtn.className = 'button primary compact-btn';
-      attachBtn.textContent = 'Attach Link';
-      attachBtn.addEventListener('click', function () {
-        const raw = urlInput.value.trim();
-        if (!/^https:\/\/[^\s]+$/i.test(raw)) {
-          msgEl.textContent = 'Enter a valid HTTPS image URL.';
-          return;
-        }
-        attachBtn.disabled = true;
-        msgEl.textContent = 'Checking image link...';
-        testExternalImageUrl(raw)
-          .then(function (info) {
-            msgEl.textContent = info.isExpiringHost
-              ? 'Note: Discord links usually expire within 24 hours. Use "Add Image" instead if you want it saved permanently.'
-              : '';
-            pendingComposerMedia = {
-              type: 'image_link',
-              url: info.url,
-              previewUrl: info.url,
-              width: info.width,
-              height: info.height,
-              alt: ''
-            };
-            mediaPanel.hidden = true;
-            mediaPanel.removeAttribute('data-panel-mode');
-            renderMediaPreview();
-          })
-          .catch(function (err) {
-            msgEl.textContent = (err && err.message) ? err.message : 'Could not load that image URL.';
-          })
-          .finally(function () {
-            attachBtn.disabled = false;
-          });
-      });
-      row.appendChild(urlInput);
-      row.appendChild(attachBtn);
-      mediaPanel.appendChild(row);
-      urlInput.focus();
-    });
-
-    addGifBtn.addEventListener('click', function () {
-      const opening = mediaPanel.hidden || mediaPanel.getAttribute('data-panel-mode') !== 'gif';
-      mediaPanel.textContent = '';
-      if (!opening) {
-        mediaPanel.hidden = true;
-        mediaPanel.removeAttribute('data-panel-mode');
-        return;
-      }
-      mediaPanel.hidden = false;
-      mediaPanel.setAttribute('data-panel-mode', 'gif');
-
-      const searchRow = document.createElement('div');
-      searchRow.className = 'media-link-row';
-      const qInput = document.createElement('input');
-      qInput.type = 'search';
-      qInput.placeholder = 'Search safe GIFs (e.g. study, passed, coding)...';
-      qInput.maxLength = 64;
-      const searchBtn = document.createElement('button');
-      searchBtn.type = 'button';
-      searchBtn.className = 'button outline compact-btn';
-      searchBtn.textContent = 'Search';
-      searchRow.appendChild(qInput);
-      searchRow.appendChild(searchBtn);
-
-      const grid = document.createElement('div');
-      grid.className = 'gif-picker-grid';
-      const status = document.createElement('div');
-      status.className = 'comment-time';
-      status.textContent = 'Loading trending GIFs...';
-
-      mediaPanel.appendChild(searchRow);
-      mediaPanel.appendChild(status);
-      mediaPanel.appendChild(grid);
-
-      function loadGifs(query) {
-        status.textContent = query ? ('Searching "' + query + '"...') : 'Loading trending GIFs...';
-        grid.textContent = '';
-        const ep = query
-          ? ('/v1/gifs/search?q=' + encodeURIComponent(query) + '&limit=16')
-          : '/v1/gifs/trending?limit=16';
-        apiFetch(ep)
-          .then(function (res) {
-            if (!res.ok || !res.data) {
-              status.textContent = 'Could not load GIFs right now.';
-              return;
-            }
-            if (res.data.configured === false) {
-              status.textContent = 'GIF search is not activated yet (waiting for free Klipy or Giphy API key). You can still attach an image or image link.';
-              return;
-            }
-            const items = Array.isArray(res.data.items) ? res.data.items : [];
-            if (items.length === 0) {
-              status.textContent = 'No GIFs found. Try another search term.';
-              return;
-            }
-            status.textContent = 'Powered by ' + (res.data.provider === 'giphy' ? 'GIPHY' : 'KLIPY') + ' · Safe filter enabled';
-            const frag = document.createDocumentFragment();
-            items.forEach(function (g) {
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.className = 'gif-picker-item';
-              btn.title = g.title || 'Select GIF';
-              const img = document.createElement('img');
-              img.src = g.previewUrl || g.url;
-              img.alt = g.title || 'GIF';
-              img.loading = 'lazy';
-              img.decoding = 'async';
-              img.referrerPolicy = 'no-referrer';
-              btn.appendChild(img);
-              btn.addEventListener('click', function () {
-                pendingComposerMedia = {
-                  type: 'gif',
-                  url: g.url,
-                  previewUrl: g.previewUrl || g.url,
-                  alt: g.title || 'GIF',
-                  width: Number(g.width || 0),
-                  height: Number(g.height || 0)
-                };
-                mediaPanel.hidden = true;
-                mediaPanel.removeAttribute('data-panel-mode');
-                renderMediaPreview();
-              });
-              frag.appendChild(btn);
-            });
-            grid.appendChild(frag);
-          })
-          .catch(function () {
-            status.textContent = 'Could not load GIFs right now.';
-          });
-      }
-
-      searchBtn.addEventListener('click', function () {
-        loadGifs(qInput.value.trim());
-      });
-      qInput.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter') {
-          ev.preventDefault();
-          loadGifs(qInput.value.trim());
-        }
-      });
-      loadGifs('');
-      qInput.focus();
-    });
-
     const honeypot = document.createElement('input');
     honeypot.type = 'text';
     honeypot.name = 'website';
@@ -1426,6 +1464,8 @@
     submitBtn.className = 'button primary compact-btn';
     submitBtn.textContent = 'Post Comment';
 
+    const rootMedia = createMediaControls(msgEl);
+
     textarea.addEventListener('input', function () {
       counter.textContent = textarea.value.length + ' / 600';
     });
@@ -1437,39 +1477,18 @@
     foot.appendChild(msgEl);
     foot.appendChild(submitBtn);
     form.appendChild(textarea);
-    form.appendChild(mediaBar);
-    form.appendChild(mediaPanel);
-    form.appendChild(mediaPreview);
+    form.appendChild(rootMedia.bar);
+    form.appendChild(rootMedia.panel);
+    form.appendChild(rootMedia.preview);
     form.appendChild(honeypot);
     form.appendChild(inlineCheckinSlot);
     form.appendChild(foot);
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      let mediaPayload;
-      if (pendingComposerMedia) {
-        if (pendingComposerMedia.type === 'image_upload') {
-          mediaPayload = {
-            type: 'image_upload',
-            mimeType: pendingComposerMedia.mimeType,
-            dataBase64: pendingComposerMedia.dataBase64,
-            width: pendingComposerMedia.width,
-            height: pendingComposerMedia.height,
-            alt: pendingComposerMedia.alt || ''
-          };
-        } else {
-          mediaPayload = {
-            type: pendingComposerMedia.type,
-            url: pendingComposerMedia.url,
-            width: pendingComposerMedia.width || 0,
-            height: pendingComposerMedia.height || 0,
-            alt: pendingComposerMedia.alt || ''
-          };
-        }
-      }
       submitComment({
         body: textarea.value,
-        media: mediaPayload,
+        media: rootMedia.getPayload(),
         website: honeypot.value,
         parentId: null,
         msgEl: msgEl,
@@ -1478,9 +1497,7 @@
         onSuccess: function () {
           textarea.value = '';
           counter.textContent = '0 / 600';
-          pendingComposerMedia = null;
-          mediaPanel.hidden = true;
-          renderMediaPreview();
+          rootMedia.reset();
         }
       });
     });
@@ -1768,6 +1785,7 @@
         rFoot.className = 'comment-composer-foot';
         const rMsg = document.createElement('span');
         rMsg.className = 'comment-form-msg';
+        const rMedia = createMediaControls(rMsg);
         const rCancel = document.createElement('button');
         rCancel.type = 'button';
         rCancel.className = 'button outline compact-btn';
@@ -1781,12 +1799,16 @@
         rFoot.appendChild(rCancel);
         rFoot.appendChild(rSubmit);
         rForm.appendChild(rText);
+        rForm.appendChild(rMedia.bar);
+        rForm.appendChild(rMedia.panel);
+        rForm.appendChild(rMedia.preview);
         rForm.appendChild(rHp);
         rForm.appendChild(rFoot);
         rForm.addEventListener('submit', function (e) {
           e.preventDefault();
           submitComment({
             body: rText.value,
+            media: rMedia.getPayload(),
             website: rHp.value,
             parentId: node.id,
             msgEl: rMsg,
@@ -1932,12 +1954,6 @@
         requireImagePreApproval = Boolean(res.data.requireImagePreApproval);
         isCommunityPaused = Boolean(res.data.communityReadOnly);
         communityPauseReason = String(res.data.pauseReason || '');
-        const hintEl = document.getElementById('discussionMediaHint');
-        if (hintEl) {
-          hintEl.textContent = requireImagePreApproval
-            ? 'Images auto-optimize (<120 KB WebP) and require approval before public display.'
-            : 'Images auto-optimize (<120 KB WebP) with metadata stripped.';
-        }
         const banner = document.getElementById('discussionPauseBanner');
         if (banner) {
           banner.hidden = !isCommunityPaused;
