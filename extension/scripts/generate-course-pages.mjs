@@ -645,6 +645,23 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR, options = {})
   return { courses, totalVerified, totalQuestions, totalRaw, totalUnansweredKnownWrong, unansweredCourseMeta };
 }
 
+function classifyQuestionType(q) {
+  const choices = Array.isArray(q && q.choices) ? q.choices : [];
+  const normChoices = new Set(choices.map((c) => normalizeOptionComparisonKey(c)).filter(Boolean));
+  const normAns = normalizeOptionComparisonKey(q && q.answer);
+  const normWrong = Array.isArray(q && q.wrongAnswers)
+    ? q.wrongAnswers.map((w) => normalizeOptionComparisonKey(w)).filter(Boolean)
+    : [];
+  const isTf =
+    normAns === 'true' ||
+    normAns === 'false' ||
+    (normChoices.size === 2 && normChoices.has('true') && normChoices.has('false')) ||
+    (normChoices.size === 0 && normWrong.length > 0 && normWrong.every((w) => w === 'true' || w === 'false'));
+  if (isTf) return 'tf';
+  if (choices.length >= 2) return 'mc';
+  return 'short';
+}
+
 function renderCoursePage(course, assets, latestVersion, footerTemplate = null) {
   const displayTitle = course.title !== course.code
     ? `${course.code} — ${course.title}`
@@ -688,11 +705,15 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
 
   // Render every question directly in crawlable HTML for full word-for-word SEO indexing
   // (CSS content-visibility: auto keeps mobile scrolling fast without hiding content from Googlebot).
+  const typeCounts = { tf: 0, mc: 0, short: 0 };
   const qaCardsHtml = course.questions.map((q, index) => {
     const qText = escapeHtml(q.question);
     const ansText = escapeHtml(q.answer);
     const badgeClass = q.verified ? 'qa-badge is-verified' : 'qa-badge is-unverified';
     const badgeLabel = q.verified ? 'Verified' : 'Unverified';
+    const statusAttr = q.verified ? 'verified' : 'unverified';
+    const qType = classifyQuestionType(q);
+    typeCounts[qType] += 1;
 
     let choicesHtml = '';
     if (q.choices.length > 1) {
@@ -703,7 +724,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
       choicesHtml = `<details class="qa-choices-details"><summary>Show choices (${q.choices.length})</summary><div class="qa-choices">${choicePills}</div></details>`;
     }
 
-    return `<article class="qa-card">
+    return `<article class="qa-card" data-status="${statusAttr}" data-qtype="${qType}">
       <div class="qa-card-top">
         <span class="qa-num">#${index + 1}</span>
         <div class="qa-badges"><span class="${badgeClass}">${badgeLabel}</span></div>
@@ -718,9 +739,13 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   }).join('\n');
 
   const unansweredList = Array.isArray(course.unansweredQuestions) ? course.unansweredQuestions : [];
+  let brokenKeyCount = 0;
   const unansweredCardsHtml = unansweredList.map((q, index) => {
     const qText = escapeHtml(q.question);
     const isBrokenKey = Boolean(q.brokenKey);
+    if (isBrokenKey) brokenKeyCount += 1;
+    const qType = classifyQuestionType(q);
+    typeCounts[qType] += 1;
     const secondaryBadge = isBrokenKey
       ? '<span class="qa-badge is-broken-key">Broken / Updated Key Warning</span>'
       : '<span class="qa-badge is-known-wrong">Known Wrong</span>';
@@ -752,7 +777,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
       ? '<p class="qa-unanswered-note">No verified answer yet. Excluded options were marked incorrect in past Moodle reviews; check remaining choices carefully.</p>'
       : '';
 
-    return `<article class="qa-unanswered-card${isBrokenKey ? ' is-broken-key' : ''}">
+    return `<article class="qa-unanswered-card${isBrokenKey ? ' is-broken-key' : ''}" data-status="unanswered" data-broken="${isBrokenKey ? 'true' : 'false'}" data-qtype="${qType}">
       <div class="qa-card-top">
         <span class="qa-num">#U${index + 1}</span>
         <div class="qa-badges"><span class="qa-badge is-unanswered">Unanswered</span>${secondaryBadge}</div>
@@ -764,6 +789,45 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
       ${noteHtml}
     </article>`;
   }).join('\n');
+
+  const statusPills = [
+    `<button type="button" class="qa-filter-pill active" data-qa-status="all" aria-pressed="true">All (${(course.questions.length + unansweredList.length).toLocaleString()})</button>`
+  ];
+  if (course.verifiedCount > 0) {
+    statusPills.push(`<button type="button" class="qa-filter-pill" data-qa-status="verified" aria-pressed="false">Verified (${course.verifiedCount.toLocaleString()})</button>`);
+  }
+  if (unverifiedCount > 0) {
+    statusPills.push(`<button type="button" class="qa-filter-pill" data-qa-status="unverified" aria-pressed="false">Unverified (${unverifiedCount.toLocaleString()})</button>`);
+  }
+  if (unansweredList.length > 0) {
+    statusPills.push(`<button type="button" class="qa-filter-pill" data-qa-status="unanswered" aria-pressed="false">Known Wrong (${unansweredList.length.toLocaleString()})</button>`);
+  }
+  if (brokenKeyCount > 0) {
+    statusPills.push(`<button type="button" class="qa-filter-pill" data-qa-status="broken" aria-pressed="false">Broken Key (${brokenKeyCount.toLocaleString()})</button>`);
+  }
+
+  const presentTypes = [
+    typeCounts.tf > 0 ? { id: 'tf', label: 'True / False', count: typeCounts.tf } : null,
+    typeCounts.mc > 0 ? { id: 'mc', label: 'Multiple Choice', count: typeCounts.mc } : null,
+    typeCounts.short > 0 ? { id: 'short', label: 'Short Answer', count: typeCounts.short } : null
+  ].filter(Boolean);
+
+  const typeFilterHtml = presentTypes.length > 1
+    ? `<div class="qa-filter-group" id="qaTypeFilters" role="group" aria-label="Filter by question type">` +
+        `<button type="button" class="qa-filter-pill active" data-qa-type="all" aria-pressed="true">All Types</button>` +
+        presentTypes.map((t) => `<button type="button" class="qa-filter-pill" data-qa-type="${t.id}" aria-pressed="false">${t.label} (${t.count.toLocaleString()})</button>`).join('') +
+      `</div>`
+    : '';
+
+  const showFilterBar = statusPills.length > 2 || presentTypes.length > 1;
+  const qaFilterBarHtml = showFilterBar
+    ? `\n      <div class="qa-filter-bar" aria-label="Filter course questions">` +
+        (statusPills.length > 2
+          ? `<div class="qa-filter-group" id="qaStatusFilters" role="group" aria-label="Filter by verification status">${statusPills.join('')}</div>`
+          : '') +
+        typeFilterHtml +
+      `</div>`
+    : '';
 
   const unansweredSectionHtml = unansweredCardsHtml
     ? `\n    <section class="qa-unanswered-list" id="qaUnansweredList" aria-label="${escapeHtml(course.code)} unanswered questions with known wrong choices">\n      <div class="qa-unanswered-header">\n        <h2>Unanswered Questions (Known Wrong Choices)</h2>\n        <p>${unansweredList.length.toLocaleString()} ${unansweredList.length === 1 ? 'entry has' : 'entries have'} no verified answer yet, but past Moodle reviews recorded choices that are confirmed wrong.</p>\n      </div>\n      ${unansweredCardsHtml}\n    </section>`
@@ -863,7 +927,7 @@ ${jsonLd}
           <button id="clearSearchBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
         <span id="qaMatchCount" class="qa-match-count">${matchCountLabel}</span>
-      </div>
+      </div>${qaFilterBarHtml}
     </div>
 
     <section class="qa-list" id="qaList" aria-label="${escapeHtml(course.code)} questions and answers">

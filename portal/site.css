@@ -3171,3 +3171,84 @@ footer a:hover { color: var(--text); text-decoration: underline; }
     min-height: 40px;
   }
 }
+
+/* Course Detail Filter Bar (Status + Question Type) */
+.qa-filter-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.qa-filter-group {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qa-filter-group + .qa-filter-group {
+  border-left: 1px solid var(--line);
+  padding-left: 14px;
+}
+
+.qa-filter-pill {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 11px;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+  white-space: nowrap;
+}
+
+.qa-filter-pill:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.qa-filter-pill.active {
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+@media (max-width: 720px) {
+  .qa-filter-bar {
+    flex-wrap: nowrap;
+    gap: 6px 10px;
+    margin: 8px -16px 0;
+    overflow-x: auto;
+    padding: 0 16px 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .qa-filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .qa-filter-group {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  .qa-filter-group + .qa-filter-group {
+    padding-left: 10px;
+  }
+
+  .qa-filter-pill {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 6px 12px;
+  }
+}

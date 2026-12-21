@@ -568,6 +568,8 @@
 
     // --- Standard Static Course Detail Mode ---
     const unansweredSection = document.getElementById('qaUnansweredList');
+    const statusFiltersEl = document.getElementById('qaStatusFilters');
+    const typeFiltersEl = document.getElementById('qaTypeFilters');
     const answerCards = Array.from(qaList.querySelectorAll('.qa-card'));
     const unansweredCards = unansweredSection
       ? Array.from(unansweredSection.querySelectorAll('.qa-unanswered-card'))
@@ -575,6 +577,8 @@
     const cards = answerCards.concat(unansweredCards);
     const total = cards.length;
     const defaultCountText = countEl && countEl.textContent ? countEl.textContent : (total.toLocaleString() + ' questions');
+    let activeStatus = 'all';
+    let activeQType = 'all';
     let searchIndex = null;
     let debounceTimer = null;
 
@@ -598,32 +602,79 @@
       return searchIndex;
     }
 
+    function matchesCardFilters(card) {
+      if (activeStatus !== 'all') {
+        const st = card.getAttribute('data-status') || '';
+        if (activeStatus === 'broken') {
+          if (card.getAttribute('data-broken') !== 'true') return false;
+        } else if (st !== activeStatus) {
+          return false;
+        }
+      }
+      if (activeQType !== 'all') {
+        if ((card.getAttribute('data-qtype') || '') !== activeQType) return false;
+      }
+      return true;
+    }
+
     function applyFilter() {
       const q = searchInput.value.trim().toLowerCase();
       if (clearBtn) clearBtn.hidden = !q;
       const idx = q ? ensureSearchIndex() : null;
+      const hasAnyFilter = Boolean(q || activeStatus !== 'all' || activeQType !== 'all');
       let matched = 0;
+      let matchedAnswers = 0;
       let matchedUnanswered = 0;
 
       for (let i = 0; i < total; i += 1) {
-        const hit = !q || idx[i].indexOf(q) !== -1;
+        const hit = matchesCardFilters(cards[i]) && (!q || idx[i].indexOf(q) !== -1);
         cards[i].hidden = !hit;
         if (hit) {
           matched += 1;
-          if (i >= answerCards.length) matchedUnanswered += 1;
+          if (i < answerCards.length) matchedAnswers += 1;
+          else matchedUnanswered += 1;
         }
       }
 
+      qaList.hidden = answerCards.length > 0 && matchedAnswers === 0;
       if (unansweredSection) {
         unansweredSection.hidden = unansweredCards.length > 0 && matchedUnanswered === 0;
       }
 
       if (countEl) {
-        countEl.textContent = q
+        countEl.textContent = hasAnyFilter
           ? matched.toLocaleString() + ' of ' + total.toLocaleString() + ' matches'
           : defaultCountText;
       }
       if (noMatch) noMatch.hidden = matched > 0;
+    }
+
+    if (statusFiltersEl) {
+      statusFiltersEl.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-qa-status]');
+        if (!btn) return;
+        activeStatus = btn.getAttribute('data-qa-status') || 'all';
+        statusFiltersEl.querySelectorAll('[data-qa-status]').forEach(function (b) {
+          const isOn = b === btn;
+          b.classList.toggle('active', isOn);
+          b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        });
+        applyFilter();
+      });
+    }
+
+    if (typeFiltersEl) {
+      typeFiltersEl.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-qa-type]');
+        if (!btn) return;
+        activeQType = btn.getAttribute('data-qa-type') || 'all';
+        typeFiltersEl.querySelectorAll('[data-qa-type]').forEach(function (b) {
+          const isOn = b === btn;
+          b.classList.toggle('active', isOn);
+          b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        });
+        applyFilter();
+      });
     }
 
     searchInput.addEventListener('input', function () {
@@ -640,9 +691,40 @@
       });
     }
 
-    const initialQuery = new URLSearchParams(window.location.search).get('q');
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialQuery = urlParams.get('q');
+    const initialStatus = (urlParams.get('status') || '').trim().toLowerCase();
+    const initialType = (urlParams.get('type') || '').trim().toLowerCase();
+    let shouldApplyInitial = false;
     if (initialQuery) {
       searchInput.value = initialQuery;
+      shouldApplyInitial = true;
+    }
+    if (initialStatus && statusFiltersEl) {
+      const targetBtn = statusFiltersEl.querySelector('[data-qa-status="' + initialStatus.replace(/[^a-z]/g, '') + '"]');
+      if (targetBtn) {
+        activeStatus = targetBtn.getAttribute('data-qa-status') || 'all';
+        statusFiltersEl.querySelectorAll('[data-qa-status]').forEach(function (b) {
+          const isOn = b === targetBtn;
+          b.classList.toggle('active', isOn);
+          b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        });
+        shouldApplyInitial = true;
+      }
+    }
+    if (initialType && typeFiltersEl) {
+      const targetBtn = typeFiltersEl.querySelector('[data-qa-type="' + initialType.replace(/[^a-z]/g, '') + '"]');
+      if (targetBtn) {
+        activeQType = targetBtn.getAttribute('data-qa-type') || 'all';
+        typeFiltersEl.querySelectorAll('[data-qa-type]').forEach(function (b) {
+          const isOn = b === targetBtn;
+          b.classList.toggle('active', isOn);
+          b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        });
+        shouldApplyInitial = true;
+      }
+    }
+    if (shouldApplyInitial) {
       applyFilter();
     }
   }
