@@ -60,8 +60,9 @@ For future interactive features that benefit from continuity across devices (suc
 * **Course & Answer Requests (`/requests`):** Dedicated community board backed by D1 with duplicate-code auto-merging, instant existing-archive checks against `manifest.json`, and guest upvotes.
 
 ### Remaining Deferred Backlog
-1. **Optional Accounts & Guest-Post Claiming:**
+1. **Optional Accounts, Verified Account Badges & Guest-Post Claiming:**
    * Passkey (WebAuthn) or Handle + Recovery Key sign-in (zero email) that links existing `guest_hash` posts and votes to the nullable `user_id` column already present in D1 (`0008_community_interactions.sql`).
+   * **Author Role Badge Contract (already wired in relay + portal UI):** `authorRole` resolves automatically from `user_id` (`maintainer_official` -> **`Maintainer`** badge; any signed-in `user_id` -> **`Verified Account`** badge; `NULL` -> **`Guest`** badge), so future sign-up/sign-in accounts display as **`Verified Account`** with zero UI rewrite.
 2. **Aggregated Search Trends:**
    * Opt-in, sanitized query-token aggregation (strictly non-PII, minimum threshold cutoff `>= 10` searches before surfacing, zero raw query string logging) to identify missing course aliases and unindexed study topics.
 3. **Static Study Guides & Blog Articles (`/guides/`):**

@@ -3519,6 +3519,20 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   padding: 1px 7px;
 }
 
+.comment-guest-tag.is-maintainer {
+  background: rgba(16, 185, 129, .14);
+  border-color: rgba(16, 185, 129, .42);
+  color: var(--status-ok);
+  font-weight: 700;
+}
+
+.comment-guest-tag.is-member {
+  background: rgba(56, 189, 248, .12);
+  border-color: rgba(56, 189, 248, .4);
+  color: var(--text);
+  font-weight: 700;
+}
+
 .comment-time {
   color: var(--muted);
   font-size: 11.5px;

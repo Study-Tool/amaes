@@ -1088,10 +1088,19 @@
     nick.textContent = node.removed ? 'Removed' : node.nickname;
     authorWrap.appendChild(nick);
     if (!node.removed) {
-      const guestTag = document.createElement('span');
-      guestTag.className = 'comment-guest-tag';
-      guestTag.textContent = node.isOwn ? 'You' : 'Guest';
-      authorWrap.appendChild(guestTag);
+      const role = node.authorRole || (node.nickname === 'AMAES Maintainer' ? 'maintainer' : 'guest');
+      const roleTag = document.createElement('span');
+      if (role === 'maintainer') {
+        roleTag.className = 'comment-guest-tag is-maintainer';
+        roleTag.textContent = 'Maintainer';
+      } else if (role === 'member') {
+        roleTag.className = 'comment-guest-tag is-member';
+        roleTag.textContent = node.isOwn ? 'You · Verified' : 'Verified Account';
+      } else {
+        roleTag.className = 'comment-guest-tag';
+        roleTag.textContent = node.isOwn ? 'You' : 'Guest';
+      }
+      authorWrap.appendChild(roleTag);
     }
     const timeEl = document.createElement('span');
     timeEl.className = 'comment-time';
@@ -1223,7 +1232,7 @@
             .finally(function () { delBtn.disabled = false; });
         });
         actions.appendChild(delBtn);
-      } else {
+      } else if ((node.authorRole || (node.nickname === 'AMAES Maintainer' ? 'maintainer' : 'guest')) !== 'maintainer') {
         const reportBtn = document.createElement('button');
         reportBtn.type = 'button';
         reportBtn.className = 'comment-action-btn';
