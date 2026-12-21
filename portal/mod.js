@@ -962,6 +962,9 @@
     card.className = 'mod-snap-card' + (item.reviewedAt && activeFilter === 'pending' ? ' is-handled' : '');
     card.setAttribute('data-card-index', String(idx));
     card.setAttribute('data-item-id', item.id);
+    const repliesSearchText = Array.isArray(item.replies)
+      ? item.replies.map(function (r) { return (r && r.body) || ''; }).join(' ')
+      : '';
     card.setAttribute('data-search', [
       item.id || '',
       item.category || '',
@@ -973,6 +976,7 @@
       item.flair || '',
       item.nickname || '',
       item.body || '',
+      repliesSearchText,
       item.status || ''
     ].join(' ').toLowerCase());
 
@@ -1139,6 +1143,17 @@
 
       function loadModTicketAttachmentInto(ticketId, att, btnEl, slotEl) {
         const isImg = String(att.mimeType || '').startsWith('image/');
+        const cacheKey = 'tk:' + ticketId + ':' + att.fileId;
+        if (isImg && blobUrlCache.has(cacheKey)) {
+          slotEl.textContent = '';
+          const img = document.createElement('img');
+          img.src = blobUrlCache.get(cacheKey);
+          img.alt = att.fileName || 'Attachment';
+          img.className = 'mod-media-preview-img';
+          slotEl.appendChild(img);
+          btnEl.hidden = true;
+          return;
+        }
         btnEl.disabled = true;
         modFetch('/admin/community/messages/' + encodeURIComponent(ticketId) + '/files/' + encodeURIComponent(att.fileId))
           .then(function (res) {
@@ -1148,6 +1163,7 @@
             }
             const url = base64ToBlobUrl(res.data.dataBase64, res.data.mimeType);
             if (isImg) {
+              blobUrlCache.set(cacheKey, url);
               slotEl.textContent = '';
               const img = document.createElement('img');
               img.src = url;

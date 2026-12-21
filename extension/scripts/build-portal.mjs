@@ -848,14 +848,14 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
   const pageviewsStr = formatPageviewsCount(safePageviews);
   const pageviewsExactTitle = `${pageviewsStr} total portal pageviews`;
 
-  // Rewrite CSS / JS bundle links
+  // Rewrite CSS / JS bundle links (supports both relative and root-relative /assets/ paths for 404.html)
   html = html.replace(
-    /href="(?:assets\/site\.[a-f0-9]+\.css|site\.css)"/g,
-    `href="${assets.siteCss}"`
+    /href="(\/?)(?:assets\/site\.[a-f0-9]+\.css|site\.css)"/g,
+    `href="$1${assets.siteCss}"`
   );
   html = html.replace(
-    /src="(?:assets\/site\.[a-f0-9]+\.js|site\.js)"/g,
-    `src="${assets.siteJs}"`
+    /src="(\/?)(?:assets\/site\.[a-f0-9]+\.js|site\.js)"/g,
+    `src="$1${assets.siteJs}"`
   );
   html = html.replace(
     /src="(?:assets\/dashboard\.[a-f0-9]+\.js|dashboard\.js)"/g,
@@ -2166,7 +2166,7 @@ async function main() {
   });
 
   const htmlToStamp = ['index.html', 'install.html', 'dashboard.html'];
-  for (const extraHtml of ['search.html', 'community.html', 'mod.html', 'about.html', 'privacy.html', 'terms.html']) {
+  for (const extraHtml of ['search.html', 'community.html', 'mod.html', 'about.html', 'privacy.html', 'terms.html', '404.html']) {
     if (fs.existsSync(path.join(PORTAL_DIR, extraHtml))) {
       htmlToStamp.push(extraHtml);
     }

@@ -1042,7 +1042,7 @@
   try {
     const adIframes = document.querySelectorAll('.sponsor-banner-frame iframe[data-aa]');
     const pageId = (document.body && document.body.getAttribute('data-page')) || '';
-    const skipGatePages = pageId === 'mod' || pageId === 'privacy' || pageId === 'terms' || pageId === 'about';
+    const skipGatePages = pageId === 'mod' || pageId === 'privacy' || pageId === 'terms' || pageId === 'about' || pageId === 'not-found';
     const isLikelyBot = Boolean(navigator && navigator.webdriver) || /bot|crawl|spider|slurp|lighthouse|pagespeed/i.test((navigator && navigator.userAgent) || '');
 
     if (adIframes.length > 0 && window.location.protocol !== 'file:' && typeof fetch === 'function') {
@@ -1856,12 +1856,9 @@
 
           const tsWrap = document.createElement('div');
           tsWrap.className = 'contact-turnstile-wrap';
-          if (guestSession.sessionToken) {
-            const okBadge = document.createElement('span');
-            okBadge.className = 'contact-verified-note';
-            okBadge.textContent = 'Verified session active — ready to send.';
-            tsWrap.appendChild(okBadge);
-          } else {
+          function mountContactTurnstile() {
+            clearContactTurnstile();
+            tsWrap.textContent = '';
             const loadingNote = document.createElement('span');
             loadingNote.className = 'contact-muted-note';
             loadingNote.textContent = 'Loading human check...';
@@ -1883,6 +1880,14 @@
                   tsWrap.textContent = 'Could not load human check. Disable script blockers or refresh and try again.';
                 }
               });
+          }
+          if (guestSession.sessionToken) {
+            const okBadge = document.createElement('span');
+            okBadge.className = 'contact-verified-note';
+            okBadge.textContent = 'Verified session active — ready to send.';
+            tsWrap.appendChild(okBadge);
+          } else {
+            mountContactTurnstile();
           }
           form.appendChild(tsWrap);
           form.appendChild(errEl);
@@ -1944,6 +1949,12 @@
               })
               .then(function (res) {
                 if (!res.ok || !res.data || !res.data.ticket) {
+                  if (res.status === 401 && res.data && res.data.requiresVerification && guestSession.sessionToken) {
+                    guestSession.sessionToken = '';
+                    mountContactTurnstile();
+                    errEl.textContent = 'Session expired. Complete the quick human check below and click Create Private Ticket again.';
+                    return;
+                  }
                   errEl.textContent = (res.data && res.data.error) || 'Could not send message. Please try again.';
                   if (activeTsWidgetId !== null && window.turnstile && window.turnstile.reset) {
                     try { window.turnstile.reset(activeTsWidgetId); } catch (_) {}
