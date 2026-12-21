@@ -689,15 +689,9 @@ function emitPortalData(manifest, loadedData, latestVersion, uncategorized = nul
   return buildMeta;
 }
 
-function formatCompactPageviews(value) {
+function formatPageviewsCount(value) {
   const n = Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
-  if (n < 10000) return n.toLocaleString();
-  if (n < 1000000) {
-    const k = (n / 1000).toFixed(1).replace(/\.0$/, '');
-    return `${k}K`;
-  }
-  const m = (n / 1000000).toFixed(1).replace(/\.0$/, '');
-  return `${m}M`;
+  return n.toLocaleString('en-US');
 }
 
 function loadPortalStats(statsPath) {
@@ -836,8 +830,8 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
     : 0;
   const unansweredStr = unansweredCount.toLocaleString();
   const safePageviews = Number.isFinite(totalPageviews) && totalPageviews >= 0 ? Math.floor(totalPageviews) : 0;
-  const pageviewsStr = formatCompactPageviews(safePageviews);
-  const pageviewsExactTitle = `${safePageviews.toLocaleString()} total portal pageviews`;
+  const pageviewsStr = formatPageviewsCount(safePageviews);
+  const pageviewsExactTitle = `${pageviewsStr} total portal pageviews`;
 
   // Rewrite CSS / JS bundle links
   html = html.replace(
@@ -1696,7 +1690,7 @@ function verifyPortal() {
         if (!Array.isArray(stats?.topSubjects)) {
           errors.push('portal-stats.json: topSubjects must be an array');
         }
-        const expectedPvLabel = formatCompactPageviews(verifiedStatsTotal);
+        const expectedPvLabel = formatPageviewsCount(verifiedStatsTotal);
         const dashHtml = fs.readFileSync(path.join(PORTAL_DIR, 'dashboard.html'), 'utf8');
         const dashPvMatch = dashHtml.match(/<[^>]+data-live-pageviews[^>]*>([^<]*)<\/[^>]+>/);
         if (dashPvMatch && dashPvMatch[1].trim() !== expectedPvLabel) {

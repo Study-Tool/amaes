@@ -1258,7 +1258,7 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
     const coldDash = fs.readFileSync(path.join(coldPortal, 'dashboard.html'), 'utf8');
     expect(coldDash).toContain('<span data-live-pageviews>42</span>');
 
-    // 2. Hot-start (>= 10,000 compact K formatting + >= 10 subject views)
+    // 2. Hot-start (exact comma-formatted count >= 10,000 + >= 10 subject views)
     const hotPortal = path.join(tmp, 'portal-hot');
     createUpgradedPortalFixture(hotPortal, {
       stats: {
@@ -1286,10 +1286,10 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
     });
     const hotIndex = fs.readFileSync(path.join(hotPortal, 'index.html'), 'utf8');
     expect(hotIndex).not.toMatch(/data-pageviews-card[^>]*hidden/);
-    expect(hotIndex).toContain('<span data-live-pageviews>12.4K</span>');
+    expect(hotIndex).toContain('<span data-live-pageviews>12,400</span>');
     expect(hotIndex).toContain('Most Viewed Courses');
     const hotDash = fs.readFileSync(path.join(hotPortal, 'dashboard.html'), 'utf8');
-    expect(hotDash).toContain('<span data-live-pageviews>12.4K</span>');
+    expect(hotDash).toContain('<span data-live-pageviews>12,400</span>');
     const hotCoursesIdx = fs.readFileSync(path.join(hotPortal, 'courses', 'index.html'), 'utf8');
     expect(hotCoursesIdx).toMatch(/data-code="CS6205"[^>]*data-views="30"/);
 

@@ -740,11 +740,6 @@
   try {
     const pvEls = document.querySelectorAll('[data-live-pageviews]');
     if (pvEls.length > 0 && window.location.protocol !== 'file:') {
-      const formatCompactPv = function (n) {
-        if (n < 10000) return n.toLocaleString();
-        if (n < 1000000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
-        return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
-      };
       const refreshPageviews = function () {
         fetch(`${RELAY_BASE_URL}/v1/portal-stats`, { headers: { Accept: 'application/json' } })
           .then(function (res) { return res.ok ? res.json() : null; })
@@ -759,9 +754,10 @@
               const currentRaw = Number(el.getAttribute('data-raw-pageviews') || 0);
               const best = Math.max(Number.isFinite(currentRaw) ? currentRaw : 0, remoteTotal);
               if (best > currentRaw) {
+                const exact = best.toLocaleString('en-US');
                 el.setAttribute('data-raw-pageviews', String(best));
-                el.setAttribute('title', `${best.toLocaleString()} total portal pageviews`);
-                el.textContent = formatCompactPv(best);
+                el.setAttribute('title', `${exact} total portal pageviews`);
+                el.textContent = exact;
               }
             });
           })
