@@ -142,7 +142,17 @@ function themeInitScript() {
   return `<script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>`;
 }
 
-const DEFAULT_FOOTER_TEMPLATE = `<footer class="site-footer">
+const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
+<aside class="sponsor-banner-bar" aria-label="Sponsored">
+  <div class="sponsor-banner-inner">
+    <span class="sponsor-banner-label">Sponsored · Static ad (no tracking cookies)</span>
+    <div id="frame" class="sponsor-banner-frame">
+      <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive" title="Sponsored banner" referrerpolicy="no-referrer" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:auto; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    </div>
+  </div>
+</aside>
+<!-- END AADS AD UNIT 2466709 -->
+<footer class="site-footer">
   <div class="site-footer-grid">
     <div class="site-footer-col">
       <h3>Browse</h3>
