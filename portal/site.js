@@ -735,4 +735,40 @@
       } else schedulePageview();
     }());
   } catch (_) {}
+
+  // 12. Deferred hybrid Site Visits refresh (uses 1h edge-cached /v1/portal-stats; only upgrades above baked static total)
+  try {
+    const pvEls = document.querySelectorAll('[data-live-pageviews]');
+    if (pvEls.length > 0 && window.location.protocol !== 'file:') {
+      const formatCompactPv = function (n) {
+        if (n < 10000) return n.toLocaleString();
+        if (n < 1000000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+        return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+      };
+      const refreshPageviews = function () {
+        fetch(`${RELAY_BASE_URL}/v1/portal-stats`, { headers: { Accept: 'application/json' } })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (data) {
+            if (!data || !data.months || typeof data.months !== 'object') return;
+            let remoteTotal = 0;
+            Object.keys(data.months).forEach(function (m) {
+              const v = Number(data.months[m] && data.months[m].pageviews);
+              if (Number.isFinite(v) && v > 0) remoteTotal += Math.floor(v);
+            });
+            pvEls.forEach(function (el) {
+              const currentRaw = Number(el.getAttribute('data-raw-pageviews') || 0);
+              const best = Math.max(Number.isFinite(currentRaw) ? currentRaw : 0, remoteTotal);
+              if (best > currentRaw) {
+                el.setAttribute('data-raw-pageviews', String(best));
+                el.setAttribute('title', `${best.toLocaleString()} total portal pageviews`);
+                el.textContent = formatCompactPv(best);
+              }
+            });
+          })
+          .catch(function () {});
+      };
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(refreshPageviews, { timeout: 2000 });
+      else setTimeout(refreshPageviews, 1200);
+    }
+  } catch (_) {}
 }());

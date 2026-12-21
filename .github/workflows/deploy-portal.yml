@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: deploy-portal
@@ -98,6 +98,25 @@ jobs:
       - name: Sync portal pageview statistics (fail-open)
         if: steps.check.outputs.should_deploy == 'true'
         run: node extension/scripts/sync-portal-stats.mjs || echo "::warning::Portal stats sync skipped (fail-open)"
+
+      - name: Commit updated monthly portal stats ledger (UTC day 1 or manual dispatch)
+        if: steps.check.outputs.should_deploy == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: |
+          IS_DAY_ONE=$(node -e 'process.stdout.write(new Date().getUTCDate() === 1 ? "true" : "false")')
+          if [ "$IS_DAY_ONE" != "true" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "Not monthly UTC day 1 rollover; skipping git commit of portal-stats.json."
+            exit 0
+          fi
+          if git diff --quiet -- portal/data/portal-stats.json; then
+            echo "portal/data/portal-stats.json unchanged."
+            exit 0
+          fi
+          git config user.name "RealGoodStudent"
+          git config user.email "357379015+RealGoodStudent@users.noreply.github.com"
+          git add portal/data/portal-stats.json
+          MONTH=$(date -u +%Y-%m)
+          git commit --author="RealGoodStudent <357379015+RealGoodStudent@users.noreply.github.com>" -m "chore(portal): monthly portal pageviews snapshot ${MONTH} [skip ci]"
+          git push origin HEAD:main || echo "::warning::Could not push monthly portal-stats.json snapshot (continuing deploy)"
 
       - name: Build portal pages, manifests, and content-hashed bundles
         if: steps.check.outputs.should_deploy == 'true'

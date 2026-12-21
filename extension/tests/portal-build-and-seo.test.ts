@@ -1252,23 +1252,24 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
       encoding: 'utf8',
     });
     const coldIndex = fs.readFileSync(path.join(coldPortal, 'index.html'), 'utf8');
-    expect(coldIndex).toMatch(/data-pageviews-card[^>]*hidden/);
+    expect(coldIndex).not.toMatch(/data-pageviews-card[^>]*hidden/);
+    expect(coldIndex).toContain('<span data-live-pageviews>42</span>');
     expect(coldIndex).toContain('Most Verified Courses');
     const coldDash = fs.readFileSync(path.join(coldPortal, 'dashboard.html'), 'utf8');
-    expect(coldDash).toContain('<span data-live-pageviews>Active</span>');
+    expect(coldDash).toContain('<span data-live-pageviews>42</span>');
 
-    // 2. Hot-start (>= 100 total pageviews, >= 10 subject views)
+    // 2. Hot-start (>= 10,000 compact K formatting + >= 10 subject views)
     const hotPortal = path.join(tmp, 'portal-hot');
     createUpgradedPortalFixture(hotPortal, {
       stats: {
         schemaVersion: 1,
         updatedAt: '2026-12-21T00:00:00Z',
         lastSyncedMonth: '2026-12',
-        totals: { pageviews: 250, courseViews: 40 },
+        totals: { pageviews: 12400, courseViews: 40 },
         months: {
           '2026-12': {
-            pageviews: 250,
-            pages: { home: 150, courses: 40, programs: 10, search: 10, install: 0, dashboard: 0, course: 40, program: 0 },
+            pageviews: 12400,
+            pages: { home: 12300, courses: 40, programs: 10, search: 10, install: 0, dashboard: 0, course: 40, program: 0 },
             subjects: { CS6205: 30, BAMM6301: 10 },
           },
         },
@@ -1285,10 +1286,10 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
     });
     const hotIndex = fs.readFileSync(path.join(hotPortal, 'index.html'), 'utf8');
     expect(hotIndex).not.toMatch(/data-pageviews-card[^>]*hidden/);
-    expect(hotIndex).toContain('<span data-live-pageviews>250</span>');
+    expect(hotIndex).toContain('<span data-live-pageviews>12.4K</span>');
     expect(hotIndex).toContain('Most Viewed Courses');
     const hotDash = fs.readFileSync(path.join(hotPortal, 'dashboard.html'), 'utf8');
-    expect(hotDash).toContain('<span data-live-pageviews>250</span>');
+    expect(hotDash).toContain('<span data-live-pageviews>12.4K</span>');
     const hotCoursesIdx = fs.readFileSync(path.join(hotPortal, 'courses', 'index.html'), 'utf8');
     expect(hotCoursesIdx).toMatch(/data-code="CS6205"[^>]*data-views="30"/);
 
@@ -1329,7 +1330,7 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
       });
       const merged = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
       expect(merged.schemaVersion).toBe(1);
-      expect(merged.months['2026-12'].pages.home).toBe(150);
+      expect(merged.months['2026-12'].pages.home).toBe(12300);
       expect(merged.months['2026-12'].pages.courses).toBe(65);
       expect(merged.months['2026-12'].subjects.CS6205).toBe(30);
       expect(merged.months['2026-12'].subjects.BAMM6301).toBe(55);

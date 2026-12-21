@@ -2834,6 +2834,14 @@ footer a:hover { color: var(--text); text-decoration: underline; }
     gap: 18px;
   }
 
+  .site-footer-col a {
+    min-height: 38px;
+  }
+
+  .dir-sort-pill {
+    min-height: 44px;
+  }
+
   .popular-showcase {
     padding: 18px 16px;
   }

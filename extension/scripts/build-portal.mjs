@@ -689,6 +689,17 @@ function emitPortalData(manifest, loadedData, latestVersion, uncategorized = nul
   return buildMeta;
 }
 
+function formatCompactPageviews(value) {
+  const n = Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+  if (n < 10000) return n.toLocaleString();
+  if (n < 1000000) {
+    const k = (n / 1000).toFixed(1).replace(/\.0$/, '');
+    return `${k}K`;
+  }
+  const m = (n / 1000000).toFixed(1).replace(/\.0$/, '');
+  return `${m}M`;
+}
+
 function loadPortalStats(statsPath) {
   const fallback = {
     schemaVersion: 1,
@@ -825,9 +836,8 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
     : 0;
   const unansweredStr = unansweredCount.toLocaleString();
   const safePageviews = Number.isFinite(totalPageviews) && totalPageviews >= 0 ? Math.floor(totalPageviews) : 0;
-  const pageviewsStr = fileBase === 'dashboard.html'
-    ? (safePageviews >= 100 ? safePageviews.toLocaleString() : 'Active')
-    : safePageviews.toLocaleString();
+  const pageviewsStr = formatCompactPageviews(safePageviews);
+  const pageviewsExactTitle = `${safePageviews.toLocaleString()} total portal pageviews`;
 
   // Rewrite CSS / JS bundle links
   html = html.replace(
@@ -888,17 +898,24 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
   );
   html = html.replace(
     /(<[^>]+data-live-pageviews[^>]*>)[^<]*(<\/[^>]+>)/g,
-    `$1${pageviewsStr}$2`
+    (_m, openTag, closeTag) => {
+      let updatedOpen = openTag;
+      if (/\bdata-raw-pageviews="/.test(updatedOpen)) {
+        updatedOpen = updatedOpen.replace(/\bdata-raw-pageviews="[^"]*"/, `data-raw-pageviews="${safePageviews}"`);
+      }
+      if (/\btitle="[^"]*total portal pageviews"/.test(updatedOpen)) {
+        updatedOpen = updatedOpen.replace(/\btitle="[^"]*total portal pageviews"/, `title="${pageviewsExactTitle}"`);
+      }
+      return `${updatedOpen}${pageviewsStr}${closeTag}`;
+    }
   );
 
-  // Toggle [data-pageviews-card] hidden attribute based on cold-start threshold (>= 100)
+  // Keep [data-pageviews-card] visible immediately at any visit count
   html = html.replace(
     /(<div\b[^>]*\bdata-pageviews-card\b)([^>]*)(>)/g,
     (_m, start, rest, end) => {
       const cleanedRest = rest.replace(/\s*\bhidden(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi, '');
-      return safePageviews >= 100
-        ? `${start}${cleanedRest}${end}`
-        : `${start}${cleanedRest} hidden${end}`;
+      return `${start}${cleanedRest}${end}`;
     }
   );
 
@@ -1679,21 +1696,21 @@ function verifyPortal() {
         if (!Array.isArray(stats?.topSubjects)) {
           errors.push('portal-stats.json: topSubjects must be an array');
         }
+        const expectedPvLabel = formatCompactPageviews(verifiedStatsTotal);
         const dashHtml = fs.readFileSync(path.join(PORTAL_DIR, 'dashboard.html'), 'utf8');
         const dashPvMatch = dashHtml.match(/<[^>]+data-live-pageviews[^>]*>([^<]*)<\/[^>]+>/);
-        if (dashPvMatch) {
-          const expectedDashPv = verifiedStatsTotal >= 100 ? verifiedStatsTotal.toLocaleString() : 'Active';
-          if (dashPvMatch[1].trim() !== expectedDashPv) {
-            errors.push(`dashboard.html: [data-live-pageviews]="${dashPvMatch[1].trim()}" != "${expectedDashPv}"`);
-          }
+        if (dashPvMatch && dashPvMatch[1].trim() !== expectedPvLabel) {
+          errors.push(`dashboard.html: [data-live-pageviews]="${dashPvMatch[1].trim()}" != "${expectedPvLabel}"`);
+        }
+        const indexPvMatch = indexHtml.match(/<[^>]+data-live-pageviews[^>]*>([^<]*)<\/[^>]+>/);
+        if (indexPvMatch && indexPvMatch[1].trim() !== expectedPvLabel) {
+          errors.push(`index.html: [data-live-pageviews]="${indexPvMatch[1].trim()}" != "${expectedPvLabel}"`);
         }
         if (indexHtml.includes('data-pageviews-card')) {
           const cardTagMatch = indexHtml.match(/<div\b[^>]*\bdata-pageviews-card\b[^>]*>/);
           const hasHidden = Boolean(cardTagMatch && /\bhidden\b/.test(cardTagMatch[0]));
-          if (verifiedStatsTotal >= 100 && hasHidden) {
-            errors.push('index.html: data-pageviews-card must not be hidden when pageviews >= 100');
-          } else if (verifiedStatsTotal < 100 && !hasHidden) {
-            errors.push('index.html: data-pageviews-card must remain hidden when pageviews < 100');
+          if (hasHidden) {
+            errors.push('index.html: data-pageviews-card must be visible');
           }
         }
       } catch (err) {
