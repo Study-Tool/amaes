@@ -111,6 +111,12 @@ describe('matching TypeScript module', () => {
         evidenceType: 'moodle_review',
       }),
     ).toBe(true);
+    expect(isConfirmedCandidate({ verified: true, deduced: true, source: 'Review', answer: 'Alpha' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'Elimination Deduction', answer: 'Alpha' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'anomaly_demoted', answer: 'Alpha' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'Review', answer: '' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'Review', ansRaw: '' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'Review', ansRaw: '', answers: ['Alpha'] })).toBe(true);
   });
 
   it('strips nested moodle-asset, Image, and blank tokens in stripQuestionMarkup', () => {
@@ -237,6 +243,12 @@ describe('matching TypeScript module', () => {
       },
       { verified: true, evidenceType: 'ai_inference', source: 'review_screen' },
       { verified: true, source: 'ai_assistant', evidenceType: 'moodle_100_percent' },
+      { verified: true, deduced: true, source: 'Review', answer: 'Option A' },
+      { verified: true, source: 'Elimination Deduction', evidenceType: 'moodle_review_elimination', answer: 'Option A' },
+      { verified: true, source: 'anomaly_demoted', answer: 'Option A' },
+      { verified: true, source: 'Review', answer: '' },
+      { verified: true, source: 'Review', ansRaw: '' },
+      { verified: true, source: 'Review', answer: '', answers: ['Option A'] },
     ];
     for (const cand of candidateSamples) {
       expect(runtime.isConfirmedCandidate(cand)).toBe(isConfirmedCandidate(cand));

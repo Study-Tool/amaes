@@ -143,6 +143,7 @@ function createToolkitHarness(opts: HarnessOptions) {
   const logs: string[] = [];
   const fetchCalls: Array<{ url: string; init?: RequestInit }> = [];
   const gmCalls: Array<{ url: string; method?: string; data?: string; headers?: Record<string, string> }> = [];
+  const copiedTexts: string[] = [];
   let hiddenFlag = false;
 
   Object.defineProperty(domDocument, 'hidden', {
@@ -272,7 +273,13 @@ function createToolkitHarness(opts: HarnessOptions) {
         return parsed;
       }
     },
-    navigator: { clipboard: { writeText: async () => {} } },
+    navigator: {
+      clipboard: {
+        writeText: async (txt: string) => {
+          copiedTexts.push(txt);
+        },
+      },
+    },
     crypto: globalThis.crypto,
     setTimeout,
     clearTimeout,
@@ -306,6 +313,13 @@ function createToolkitHarness(opts: HarnessOptions) {
       lock: '',
       alertTriangle: '',
       help: '',
+      upload: '',
+      shieldCheck: '',
+      github: '',
+    },
+    copyToClipboard: async (txt: string) => {
+      copiedTexts.push(txt);
+      return true;
     },
     communityRelayUrl: 'https://relay.example.workers.dev',
     DEFAULT_COMMUNITY_RELAY_URL: 'https://relay.example.workers.dev',
@@ -460,6 +474,7 @@ function createToolkitHarness(opts: HarnessOptions) {
   __exports.getReviewQuestionStateSignature = getReviewQuestionStateSignature;
   __exports.handleQuizReviewPageLoad = handleQuizReviewPageLoad;
   __exports.highlightQuizAnswers = highlightQuizAnswers;
+  __exports.showCommunityContributionModal = showCommunityContributionModal;
   __exports.getState = () => ({
     shouldStop: typeof shouldStop !== 'undefined' ? shouldStop : false,
     autoQuizMode: typeof autoQuizMode !== 'undefined' ? autoQuizMode : false,
@@ -481,6 +496,7 @@ function createToolkitHarness(opts: HarnessOptions) {
     sessionStorage,
     fetchCalls,
     gmCalls,
+    copiedTexts,
     toasts,
     logs,
     observers,
@@ -1282,6 +1298,282 @@ describe('Post-finish quiz answer harvesting acceptance and regression tests', (
       await new Promise((r) => setTimeout(r, 20));
       const postsAfterSecond = harness.gmCalls.filter((c) => c.method === 'POST' && c.url.includes('relay')).length;
       expect(postsAfterSecond).toBe(1);
+    });
+  });
+
+  // 7. No-auto-deduction, matching visual-only deduction, wrongAnswers-only modal export, & recovery reconciliation
+  describe('7. Elimination non-promotion, matching visual-only deduction, modal export, and Cloud-Recent/Community reconciliation', () => {
+    it('never auto-promotes 3-of-4 wrong choices in harvestFromReviewDOM, mergeAnswersIntoCache, or injectReviewQuestionMarkers', () => {
+      const harness = createToolkitHarness({
+        url: 'https://semestral.amaes.com/mod/quiz/review.php?attempt=9501&cmid=901',
+        title: 'IT6205 Review',
+        bodyHtml: `
+          <div class="page-header-headings"><h1>IT6205 Information Assurance</h1></div>
+          <div id="region-main">
+            ${buildReviewQuestionHtml({
+              id: 'q-3of4',
+              qText: 'Which port is used for HTTPS?',
+              gradeText: 'Mark 0.00 out of 1.00',
+              queClass: 'incorrect',
+              choicesHtml: `
+                <div class="r0 incorrect"><input type="radio" checked><label>a. 80</label></div>
+                <div class="r1"><input type="radio"><label>b. 21</label></div>
+                <div class="r0"><input type="radio"><label>c. 22</label></div>
+                <div class="r1"><input type="radio"><label>d. 443</label></div>
+              `,
+            })}
+          </div>
+        `,
+        localStorageSeed: {
+          amaes_amauoed_cache_IT6205: JSON.stringify([
+            {
+              qRaw: 'Which port is used for HTTPS?',
+              qNorm: 'which port is used for https',
+              ansRaw: '',
+              ansNorm: '',
+              choices: ['80', '21', '22', '443'],
+              wrongAnswers: [
+                { text: '21', norm: '21', count: 1, sources: ['Review'] },
+                { text: '22', norm: '22', count: 1, sources: ['Review'] },
+              ],
+              wrongAnswerEvidence: true,
+              verified: false,
+            },
+          ]),
+        },
+      });
+
+      const harvested = harness.exports.harvestReviewAnswers() as {
+        questions: Array<{
+          qRaw: string;
+          ansRaw: string;
+          verified: boolean;
+          deduced?: boolean;
+          evidenceType: string;
+          wrongAnswers: Array<{ text: string }>;
+        }>;
+      };
+      expect(harvested.questions).toHaveLength(1);
+      expect(harvested.questions[0].ansRaw).toBe('');
+      expect(harvested.questions[0].verified).toBe(false);
+      expect(harvested.questions[0].deduced).toBe(false);
+      expect(harvested.questions[0].evidenceType).toBe('moodle_review_elimination');
+
+      harness.exports.mergeAnswersIntoCache('IT6205', harvested.questions, 'Review');
+      harness.exports.injectReviewQuestionMarkers(harvested);
+
+      const cached = harness.exports.getCachedAnswers('IT6205') as Array<{
+        ansRaw: string;
+        verified: boolean;
+        deduced?: boolean;
+        source?: string;
+        wrongAnswers: Array<{ text: string; norm: string }>;
+      }>;
+      expect(cached).toHaveLength(1);
+      expect(cached[0].ansRaw).toBe('');
+      expect(cached[0].verified).toBe(false);
+      expect(cached[0].deduced).not.toBe(true);
+      expect(cached[0].source).not.toBe('Elimination Deduction');
+      expect(cached[0].wrongAnswers.map((w) => w.norm).sort()).toEqual(['21', '22', '80']);
+    });
+
+    it('keeps multi-row matching permutation deduction visual-only without persisting unconfirmed rows', () => {
+      const harness = createToolkitHarness({
+        url: 'https://semestral.amaes.com/mod/quiz/review.php?attempt=9502&cmid=902',
+        title: 'CS6204 Review',
+        bodyHtml: `
+          <div class="page-header-headings"><h1>CS6204 Computer Architecture</h1></div>
+          <div id="region-main">
+            <div class="que match" id="q-match">
+              <div class="info"><div class="grade">Mark 1.00 out of 2.00</div></div>
+              <div class="content">
+                <div class="formulation">
+                  <div class="qtext">Match each layer to its unit:</div>
+                  <div class="answer">
+                    <table class="answer">
+                      <tbody>
+                        <tr class="correct">
+                          <td class="text">Transport Layer</td>
+                          <td class="control">
+                            <select>
+                              <option value="0">Choose...</option>
+                              <option value="1" selected>Segment</option>
+                              <option value="2">Packet</option>
+                            </select>
+                            <i class="fa fa-check"></i>
+                          </td>
+                        </tr>
+                        <tr class="incorrect">
+                          <td class="text">Network Layer</td>
+                          <td class="control">
+                            <select>
+                              <option value="0">Choose...</option>
+                              <option value="1" selected>Segment</option>
+                              <option value="2">Packet</option>
+                            </select>
+                            <i class="fa fa-remove"></i>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `,
+      });
+
+      const harvested = harness.exports.harvestReviewAnswers() as {
+        questions: Array<{
+          qRaw: string;
+          ansRaw: string;
+          verified: boolean;
+          wrongAnswers: Array<{ text: string }>;
+        }>;
+      };
+      const transport = harvested.questions.find((q) => q.qRaw.includes('Transport Layer'));
+      const network = harvested.questions.find((q) => q.qRaw.includes('Network Layer'));
+
+      expect(transport?.verified).toBe(true);
+      expect(transport?.ansRaw).toBe('Segment');
+      expect(network?.verified).toBe(false);
+      expect(network?.ansRaw).toBe('');
+      expect(network?.wrongAnswers.map((w) => w.text)).toContain('Segment');
+    });
+
+    it('exports wrongAnswers-only items from showCommunityContributionModal()', async () => {
+      const harness = createToolkitHarness({
+        url: 'https://semestral.amaes.com/my/',
+        localStorageSeed: {
+          amaes_amauoed_cache_IT6205: JSON.stringify([
+            {
+              qRaw: 'Unanswered question with wrong choice?',
+              qNorm: 'unanswered question with wrong choice',
+              ansRaw: '',
+              ansNorm: '',
+              choices: ['Wrong A', 'Choice B'],
+              wrongAnswers: [{ text: 'Wrong A', norm: 'wrong a', count: 1 }],
+              wrongAnswerEvidence: true,
+              verified: false,
+            },
+          ]),
+        },
+      });
+
+      harness.exports.showCommunityContributionModal('IT6205');
+      const copyBtn = harness.document.getElementById('amaes-contribute-copy-btn') as HTMLElement & {
+        onclick?: () => void;
+      };
+      expect(copyBtn).not.toBeNull();
+      copyBtn.onclick?.();
+      await new Promise((r) => setTimeout(r, 10));
+
+      expect(harness.copiedTexts.length).toBe(1);
+      const exported = JSON.parse(harness.copiedTexts[0]);
+      expect(exported.totalQuestions).toBe(1);
+      expect(exported.questions[0]).toMatchObject({
+        question: 'Unanswered question with wrong choice?',
+        answer: '',
+        wrongAnswers: ['Wrong A'],
+        wrongAnswerEvidence: true,
+        evidenceType: 'moodle_review_elimination',
+      });
+    });
+
+    it('reconciles Cloud-Community anomaly_demoted/brokenKey and allows Cloud-Recent recovery only when distinctContributors >= 2', () => {
+      const harness = createToolkitHarness({
+        url: 'https://semestral.amaes.com/my/',
+        localStorageSeed: {
+          amaes_amauoed_cache_IT6202: JSON.stringify([
+            {
+              qRaw: 'Stale unverified question?',
+              qNorm: 'stale unverified question',
+              ansRaw: 'Old Wrong',
+              ansNorm: 'old wrong',
+              choices: ['Old Wrong', 'Option B'],
+              wrongAnswers: [],
+              verified: false,
+              source: 'study_guide',
+            },
+          ]),
+        },
+      });
+
+      // 1. Cloud-Community demotes unverified local entry when incoming is anomaly_demoted / brokenKey
+      harness.exports.mergeAnswersIntoCache(
+        'IT6202',
+        [
+          {
+            qRaw: 'Stale unverified question?',
+            qNorm: 'stale unverified question',
+            ansRaw: '',
+            ansNorm: '',
+            wrongAnswers: ['Old Wrong', 'Option B'],
+            verified: false,
+            brokenKey: true,
+            source: 'anomaly_demoted',
+          },
+        ],
+        'Cloud-Community',
+      );
+
+      let cached = harness.exports.getCachedAnswers('IT6202') as Array<{
+        ansRaw: string;
+        verified: boolean;
+        brokenKey?: boolean;
+        source?: string;
+        keyHistory?: Array<{ event: string }>;
+      }>;
+      expect(cached[0].ansRaw).toBe('');
+      expect(cached[0].verified).toBe(false);
+      expect(cached[0].brokenKey).toBe(true);
+      expect(cached[0].source).toBe('anomaly_demoted');
+      expect(cached[0].keyHistory?.some((h) => h.event === 'demoted')).toBe(true);
+
+      // 2. Single-contributor Cloud-Recent submission must NOT break anomaly_demoted / brokenKey
+      harness.exports.mergeAnswersIntoCache(
+        'IT6202',
+        [
+          {
+            qRaw: 'Stale unverified question?',
+            qNorm: 'stale unverified question',
+            ansRaw: 'Option B',
+            ansNorm: 'option b',
+            verified: true,
+            evidenceType: 'moodle_review',
+            distinctContributors: 1,
+            source: 'review_screen',
+          },
+        ],
+        'Cloud-Recent',
+      );
+      cached = harness.exports.getCachedAnswers('IT6202') as typeof cached;
+      expect(cached[0].verified).toBe(false);
+      expect(cached[0].brokenKey).toBe(true);
+
+      // 3. Multi-contributor Cloud-Recent (>= 2) recovers cleanly, clearing brokenKey and logging keyHistory
+      harness.exports.mergeAnswersIntoCache(
+        'IT6202',
+        [
+          {
+            qRaw: 'Stale unverified question?',
+            qNorm: 'stale unverified question',
+            ansRaw: 'Option B',
+            ansNorm: 'option b',
+            verified: true,
+            evidenceType: 'moodle_review',
+            distinctContributors: 2,
+            source: 'review_screen',
+          },
+        ],
+        'Cloud-Recent',
+      );
+      cached = harness.exports.getCachedAnswers('IT6202') as typeof cached;
+      expect(cached[0].ansRaw).toBe('Option B');
+      expect(cached[0].verified).toBe(true);
+      expect(cached[0].brokenKey).toBe(false);
+      expect(cached[0].keyHistory?.some((h) => h.event === 'recovered')).toBe(true);
     });
   });
 });

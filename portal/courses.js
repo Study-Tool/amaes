@@ -488,8 +488,14 @@
     }
 
     // --- Standard Static Course Detail Mode ---
-    const cards = Array.from(qaList.querySelectorAll('.qa-card'));
+    const unansweredSection = document.getElementById('qaUnansweredList');
+    const answerCards = Array.from(qaList.querySelectorAll('.qa-card'));
+    const unansweredCards = unansweredSection
+      ? Array.from(unansweredSection.querySelectorAll('.qa-unanswered-card'))
+      : Array.from(document.querySelectorAll('.qa-unanswered-card'));
+    const cards = answerCards.concat(unansweredCards);
     const total = cards.length;
+    const defaultCountText = countEl && countEl.textContent ? countEl.textContent : (total.toLocaleString() + ' questions');
     let searchIndex = null;
     let debounceTimer = null;
 
@@ -499,7 +505,16 @@
       for (let i = 0; i < total; i += 1) {
         const qEl = cards[i].querySelector('.qa-question');
         const aEl = cards[i].querySelector('.qa-answer-text');
-        searchIndex[i] = ((qEl ? qEl.textContent : '') + ' ' + (aEl ? aEl.textContent : '')).toLowerCase();
+        const wEl = cards[i].querySelector('.qa-wrong-row');
+        const rEl = cards[i].querySelector('.qa-remaining-row');
+        const cEl = cards[i].querySelector('.qa-choices');
+        searchIndex[i] = [
+          qEl ? qEl.textContent : '',
+          aEl ? aEl.textContent : '',
+          wEl ? wEl.textContent : '',
+          rEl ? rEl.textContent : '',
+          cEl ? cEl.textContent : ''
+        ].join(' ').toLowerCase();
       }
       return searchIndex;
     }
@@ -509,17 +524,25 @@
       if (clearBtn) clearBtn.hidden = !q;
       const idx = q ? ensureSearchIndex() : null;
       let matched = 0;
+      let matchedUnanswered = 0;
 
       for (let i = 0; i < total; i += 1) {
         const hit = !q || idx[i].indexOf(q) !== -1;
         cards[i].hidden = !hit;
-        if (hit) matched += 1;
+        if (hit) {
+          matched += 1;
+          if (i >= answerCards.length) matchedUnanswered += 1;
+        }
+      }
+
+      if (unansweredSection) {
+        unansweredSection.hidden = unansweredCards.length > 0 && matchedUnanswered === 0;
       }
 
       if (countEl) {
         countEl.textContent = q
           ? matched.toLocaleString() + ' of ' + total.toLocaleString() + ' matches'
-          : total.toLocaleString() + ' questions';
+          : defaultCountText;
       }
       if (noMatch) noMatch.hidden = matched > 0;
     }

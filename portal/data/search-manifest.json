@@ -1,13 +1,15 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T18:28:50Z",
+  "generatedAt": "2026-12-21T02:24:07Z",
   "totals": {
     "courses": 134,
     "verifiedEntries": 11430,
     "studyGuideEntries": 16859,
     "uncategorizedEntries": 7233,
+    "unansweredEntries": 348,
+    "brokenKeyEntries": 22,
     "totalEntries": 35522,
-    "indexedItems": 34919
+    "indexedItems": 35267
   },
   "crossref": {
     "matchedQuestions": 20104,
@@ -19,25 +21,32 @@
   },
   "shards": {
     "verified": {
-      "path": "assets/search-verified.d38fa4f8.json",
+      "path": "assets/search-verified.130142f8.json",
       "count": 11093,
       "rawEntries": 11430,
       "bytes": 1752174,
       "gzipBytes": 437053
     },
     "study_guide": {
-      "path": "assets/search-studyguide.01b8ec9d.json",
+      "path": "assets/search-studyguide.0b5e560e.json",
       "count": 16593,
       "rawEntries": 16859,
       "bytes": 2723443,
       "gzipBytes": 669837
     },
     "uncategorized": {
-      "path": "assets/search-uncategorized.252688f0.json",
+      "path": "assets/search-uncategorized.3705454a.json",
       "count": 7233,
       "rawEntries": 7233,
       "bytes": 1105608,
-      "gzipBytes": 314598
+      "gzipBytes": 314597
+    },
+    "unanswered": {
+      "path": "assets/search-unanswered.dc36afa6.json",
+      "count": 348,
+      "rawEntries": 348,
+      "bytes": 94274,
+      "gzipBytes": 26502
     }
   }
 }

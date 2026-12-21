@@ -3408,6 +3408,9 @@ export function bootToolkit(gmApi) {
 
     function getEliminatedChoicesForQuestion(que, qData, courseCode = '') {
         const eliminatedTexts = new Set();
+        if (que && que.dataset && que.dataset.amaesBrokenKey === 'true') {
+            return eliminatedTexts;
+        }
         if (que) {
             const choiceRows = que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr, .answer label');
             choiceRows.forEach(r => {
@@ -3459,6 +3462,7 @@ export function bootToolkit(gmApi) {
                     const qNorm = normalizeText(qData.qText);
                     const candidates = cached.filter(item => questionTextMatches(item.qNorm || item.qRaw || item.question, qNorm));
                     candidates.forEach(cand => {
+                        if (cand && cand.brokenKey === true) return;
                         if (Array.isArray(cand.wrongAnswers)) {
                             cand.wrongAnswers.forEach(w => {
                                 const wNorm = typeof w === 'string' ? normalizeChoice(w) : (w.norm || normalizeChoice(w.text || ''));
@@ -4975,7 +4979,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
         qClone.querySelectorAll(
             'script, style, noscript, .accesshide, .sr-only, .feedbackimage, .fa-check, .fa-remove, .fa-times, .fa-close, ' +
             '.amaes-shortans-hint, .amaes-select-hint, .amaes-select-elim-hint, .amaes-drag-hint, .amaes-unanswered-hint, .amaes-answer-copy-card, ' +
-            '.amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-unsure-help-chip, .amaes-known-wrong-answer-warning, ' +
+            '.amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-unsure-help-chip, .amaes-known-wrong-answer-warning, .amaes-broken-key-warning, ' +
             '.amaes-ambiguous-question-match-note, .amaes-pool-changed-hint, .amaes-matching-row-conflict-note, .amaes-study-guide-conflict-note, ' +
             '.amaes-verified-badge, .amaes-unverified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-review-status-pill, ' +
             '.amaes-review-outcome-banner, .amaes-que-top-toolbar, .amaes-que-stop-btn, .amaes-web-ai-row, .amaes-card-btn-container, ' +
@@ -5439,9 +5443,67 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
         document.getElementById('amaes-next-btn-beacon')?.remove();
     }
 
+    function renderBrokenKeyWarningBanner(que, totalChoicesCount) {
+        if (!que) return null;
+        que.querySelectorAll('.amaes-broken-key-warning').forEach(el => el.remove());
+        const formulation = que.querySelector('.formulation, .content') || que;
+        const banner = document.createElement('div');
+        banner.className = 'amaes-broken-key-warning';
+        banner.setAttribute('role', 'alert');
+        banner.setAttribute('aria-live', 'polite');
+        banner.style.cssText = [
+            'margin: 6px 0 10px 0',
+            'padding: 9px 12px',
+            'background: rgba(245, 158, 11, 0.12)',
+            'border: 1.5px solid #f59e0b',
+            'border-left: 4px solid #d97706',
+            'border-radius: 6px',
+            'font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            'font-size: 11.5px',
+            'line-height: 1.45',
+            'color: var(--amaes-embed-text, #78350f)',
+            'box-sizing: border-box'
+        ].join('; ');
+
+        const header = document.createElement('div');
+        header.style.cssText = 'display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;';
+
+        const pill = document.createElement('span');
+        pill.className = 'amaes-broken-key-pill';
+        pill.textContent = 'BROKEN OR UPDATED KEY';
+        pill.style.cssText = [
+            'background: #d97706',
+            'color: #ffffff',
+            'padding: 2px 7px',
+            'border-radius: 4px',
+            'font-weight: 800',
+            'font-size: 9.5px',
+            'letter-spacing: 0.4px'
+        ].join('; ');
+        header.appendChild(pill);
+
+        const body = document.createElement('div');
+        body.className = 'amaes-broken-key-body';
+        const n = Number(totalChoicesCount) || 0;
+        body.textContent = n >= 2
+            ? `All ${n} of ${n} choices for this question were marked wrong in previous attempts. The Moodle answer key may be broken or recently updated — choice elimination and auto-pick are paused. Review all options carefully.`
+            : 'All recorded choices for this question were marked wrong in previous attempts. The Moodle answer key may be broken or recently updated — choice elimination and auto-pick are paused. Review all options carefully.';
+
+        banner.appendChild(header);
+        banner.appendChild(body);
+
+        const qtextElem = que.querySelector('.qtext, .formulation .qtext');
+        if (qtextElem && qtextElem.parentNode === formulation) {
+            formulation.insertBefore(banner, qtextElem);
+        } else {
+            formulation.insertBefore(banner, formulation.firstChild);
+        }
+        return banner;
+    }
+
     // High-visibility focused banner for unanswered questions: clear, non-technical guidance and 1-click actions
     function renderNewQuestionFocusBanner(que, qNum) {
-        if (!que || checkIsReviewPage()) return;
+        if (!que || checkIsReviewPage() || (que.dataset && que.dataset.amaesBrokenKey === 'true')) return;
         // Clean up any stale hints/chips on this question to guarantee a single banner
         que.querySelectorAll('.amaes-unanswered-hint, .amaes-unsure-help-chip, .amaes-ai-fallback-bar, .amaes-new-question-focus-banner, .amaes-blockage-hud').forEach(el => el.remove());
         const formulation = que.querySelector('.formulation, .content') || que;
@@ -10542,6 +10604,13 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
 
     function updateKnownWrongAnswerWarning(que) {
         if (!que) return;
+        if (que.dataset && que.dataset.amaesBrokenKey === 'true') {
+            que.querySelectorAll('.amaes-known-wrong-selection').forEach(el => {
+                el.classList.remove('amaes-known-wrong-selection');
+            });
+            que.querySelectorAll('.amaes-known-wrong-answer-warning').forEach(el => el.remove());
+            return;
+        }
         let knownWrongAnswers = [];
         try {
             knownWrongAnswers = JSON.parse(que.dataset.amaesKnownWrongAnswers || '[]');
@@ -10776,7 +10845,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                 ? ` - ${candidate.originLabel}`
                 : '';
             return {
-                sourceLabel: candidate.deduced ? `Deduced Answer${originSuffix}` : `Verified Answer${originSuffix}`,
+                sourceLabel: `Verified Answer${originSuffix}`,
                 sourceColor: '#10b981',
                 sourceBg: 'rgba(16, 185, 129, 0.09)',
                 sourceUrl: null,
@@ -11151,6 +11220,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             'amaes-study-guide-question-tag',
             'amaes-ai-question-tag',
             'amaes-known-wrong-answer-warning',
+            'amaes-broken-key-warning',
             'amaes-study-guide-conflict-note',
             'amaes-pool-changed-hint',
             'amaes-uncategorized-hint',
@@ -11312,7 +11382,8 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             const hasAnyVerifiedCandidate = candidates.some(item => isConfirmedCandidate(item));
 
             // Clean up any prior hints
-            que.querySelectorAll('.amaes-unanswered-hint, .amaes-known-wrong-answer-warning, .amaes-ambiguous-question-match-note, .amaes-study-guide-question-tag, .amaes-answer-copy-card').forEach(b => b.remove());
+            if (que.dataset) delete que.dataset.amaesBrokenKey;
+            que.querySelectorAll('.amaes-unanswered-hint, .amaes-known-wrong-answer-warning, .amaes-broken-key-warning, .amaes-ambiguous-question-match-note, .amaes-study-guide-question-tag, .amaes-answer-copy-card').forEach(b => b.remove());
             if (!canUseUncategorizedFallback(sCode) || hasAnyVerifiedCandidate) {
                 que.querySelectorAll('.amaes-uncategorized-hint').forEach(b => b.remove());
             }
@@ -11399,7 +11470,14 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             const isReviewSourceCandidate = (item) => {
                 if (!item) return false;
                 const src = String(item.source || '').toLowerCase();
-                return src === 'review' || src === 'review_screen' || src === 'moodle_review' || src.includes('review') || src.includes('verified database');
+                const ev = String(item.evidenceType || '').toLowerCase();
+                if (src === 'review' || src === 'review_screen' || src === 'moodle_review' || src === 'verified_db' || src === 'moodle_100_percent' || src.includes('review') || src.includes('verified database')) {
+                    return true;
+                }
+                if ((ev === 'moodle_review' || ev === 'moodle_100_percent' || ev === 'official_review') && Number(item.distinctContributors) >= 2) {
+                    return true;
+                }
+                return false;
             };
             const collectCandAnswerNorms = (cand) => {
                 const norms = new Set();
@@ -11438,7 +11516,17 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         if (!matchesTarget) return;
 
                         const isDifferentAnswerCand = targetCand !== elimCand && elimOwnNorm !== wNorm && unscriptDigits(elimOwnNorm) !== unscriptDigits(wNorm);
-                        const isLowerTrustTarget = !isReviewSourceCandidate(targetCand);
+                        const isTargetReview = isReviewSourceCandidate(targetCand);
+                        const isLowerTrustTarget = !isTargetReview;
+                        if (isTargetReview) {
+                            const verifiedMs = Date.parse(targetCand.lastVerifiedAt || '');
+                            const evidenceMs = Date.parse(elimCand.lastEvidenceAt || '');
+                            const hasNewerEvidence = Number.isFinite(evidenceMs) && (!Number.isFinite(verifiedMs) || evidenceMs > verifiedMs);
+                            if (!hasNewerEvidence) return;
+                            overriddenVerifiedNorms.add(wNorm);
+                            overriddenVerifiedNorms.add(unscriptDigits(wNorm));
+                            return;
+                        }
                         if (isDifferentAnswerCand || (isExplicitReviewWrong && isLowerTrustTarget)) {
                             overriddenVerifiedNorms.add(wNorm);
                             overriddenVerifiedNorms.add(unscriptDigits(wNorm));
@@ -11497,10 +11585,11 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             });
 
             // Clean up any prior highlighting or elimination badges on this question
-            que.querySelectorAll('.amaes-highlighted-choice, .amaes-eliminated-choice, .amaes-ai-suggested-choice').forEach(el => {
+            que.querySelectorAll('.amaes-highlighted-choice, .amaes-eliminated-choice, .amaes-ai-suggested-choice, .amaes-remaining-unverified-choice').forEach(el => {
                 el.classList.remove('amaes-highlighted-choice');
                 el.classList.remove('amaes-eliminated-choice');
                 el.classList.remove('amaes-ai-suggested-choice');
+                el.classList.remove('amaes-remaining-unverified-choice');
                 el.style.outline = '';
                 el.style.backgroundColor = '';
                 el.style.borderRadius = '';
@@ -11528,7 +11617,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                 el.style.backgroundColor = '';
                 el.style.borderRadius = '';
             });
-            que.querySelectorAll('.amaes-verified-badge, .amaes-unverified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-select-elim-hint, .amaes-matching-row-conflict-note, .amaes-drag-hint, .amaes-unanswered-hint, .amaes-ai-matching-suggestion, .amaes-ai-suggested-badge, .amaes-ai-question-tag, .amaes-study-guide-question-tag, .amaes-pool-changed-hint, .amaes-answer-copy-card').forEach(b => b.remove());
+            que.querySelectorAll('.amaes-verified-badge, .amaes-unverified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-select-elim-hint, .amaes-matching-row-conflict-note, .amaes-drag-hint, .amaes-unanswered-hint, .amaes-broken-key-warning, .amaes-ai-matching-suggestion, .amaes-ai-suggested-badge, .amaes-ai-question-tag, .amaes-study-guide-question-tag, .amaes-pool-changed-hint, .amaes-answer-copy-card').forEach(b => b.remove());
 
             const answerCopyItems = [];
             let hasShortAnsTypeMismatch = false;
@@ -11700,9 +11789,38 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                 que.querySelector('.amaes-study-guide-conflict-note')?.remove();
             }
 
-            // Contradiction Guard: A multiple-choice question cannot have 100% of choices wrong!
-            // If all choices are marked wrong, keep only those with higher failure counts, preserving at least 1 candidate.
-            if (choiceRows.length >= 2 && allWrongList.length >= choiceRows.length) {
+            const liveChoices = Array.from(choiceRows).map(r => {
+                const lbl = r.querySelector('label') || r;
+                return normalizeChoice(cleanDOMToAI(lbl));
+            }).filter(Boolean);
+            const uniqueLiveChoices = Array.from(new Set(liveChoices));
+            const hasOverridingVerifiedMatch = candidates.some(cand => {
+                if (!isConfirmedCandidate(cand)) return false;
+                const ansNorm = cand.ansNorm || normalizeChoice(cand.ansRaw || cand.answer || '');
+                if (!ansNorm || isOverriddenNorm(ansNorm)) return false;
+                return uniqueLiveChoices.some(cNorm => cNorm === ansNorm || unscriptDigits(cNorm) === unscriptDigits(ansNorm));
+            });
+            const matchedWrongChoiceCount = uniqueLiveChoices.filter(cNorm =>
+                allWrongList.some(w => w.norm === cNorm || unscriptDigits(w.norm) === unscriptDigits(cNorm))
+            ).length;
+            const hasBrokenKeyFlag = !hasOverridingVerifiedMatch && candidates.some(cand =>
+                cand && (
+                    cand.brokenKey === true ||
+                    (String(cand.source || '').toLowerCase() === 'anomaly_demoted' && allWrongList.length >= uniqueLiveChoices.length)
+                )
+            );
+            let isBrokenKeyState = Boolean(
+                (liveChoices.length === choiceRows.length && uniqueLiveChoices.length >= 2 && matchedWrongChoiceCount === uniqueLiveChoices.length) ||
+                (uniqueLiveChoices.length >= 2 && hasBrokenKeyFlag)
+            );
+
+            const reportBrokenKeyAnomalyOnce = (attemptWrongList, domTypeName) => {
+                const hash = Array.from(moodleQNorm || moodleQRaw || '').reduce((acc, ch) => ((acc << 5) - acc) + ch.charCodeAt(0), 0) >>> 0;
+                const dedupKey = `amaes_broken_key_telemetry_${sCode}_${hash}`;
+                try {
+                    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(dedupKey)) return;
+                    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(dedupKey, '1');
+                } catch (_) {}
                 if (typeof detectAndReportQuestionAnomaly === 'function') {
                     detectAndReportQuestionAnomaly({
                         anomalyType: 'ALL_CHOICES_ELIMINATED',
@@ -11710,16 +11828,20 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         activityTitle: document.title || '',
                         questionRaw: moodleQRaw,
                         questionNorm: moodleQNorm,
-                        domType: identifyQuestionType(que) || 'multichoice',
+                        domType: domTypeName || identifyQuestionType(que) || 'multichoice',
                         submittedAnswer: '',
                         markScored: 0,
                         maxMark: 1,
-                        attemptHistory: allWrongList.map(w => w.text || w.norm),
+                        attemptHistory: attemptWrongList.map(w => w.text || w.norm),
                         dbCandidate: candidates[0] || null
                     });
                 }
-                allWrongList.sort((a, b) => (b.count || 1) - (a.count || 1));
-                allWrongList.splice(choiceRows.length - 1);
+            };
+
+            if (isBrokenKeyState) {
+                if (que.dataset) que.dataset.amaesBrokenKey = 'true';
+                renderBrokenKeyWarningBanner(que, uniqueLiveChoices.length);
+                reportBrokenKeyAnomalyOnce(allWrongList, identifyQuestionType(que) || 'multichoice');
             }
             que.dataset.amaesKnownWrongAnswers = JSON.stringify(allWrongList
                 .filter(item => item.norm && item.text)
@@ -11833,7 +11955,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                 Array.from(choiceRows).some(row => hasChoiceCross(row) || hasChoiceCross(row.querySelector('label')));
 
             // Probe ONLY rotates on questions lacking a confirmed answer (never touches confirmed review/100% answers!)
-            if (!hasAnyVerifiedCandidate && isQuestionSuspect && hasQuestionLevelFailureEvidence &&
+            if (!isBrokenKeyState && !hasAnyVerifiedCandidate && isQuestionSuspect && hasQuestionLevelFailureEvidence &&
                 isAdaptiveProbeActive && choiceRows.length >= 2 && !foundMatchForQuestion) {
                 // If student took a prior attempt manually, Moodle's attemptonlast=1 may have pre-checked their prior choice
                 const preCheckedRadio = que.querySelector('.answer input[type="radio"]:checked');
@@ -11969,7 +12091,8 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                 return subList.some(sc => liveChoiceNormsSet.has(sc) || liveChoiceNormsSet.has(unscriptDigits(sc)));
             });
 
-            choiceRows.forEach(row => {
+            if (!isBrokenKeyState) {
+                choiceRows.forEach(row => {
                 if (row.querySelector('select')) return;
                 const rowInput = row.querySelector('input[type="radio"], input[type="checkbox"]');
                 const rowRadioGroup = rowInput && rowInput.type === 'radio'
@@ -12266,38 +12389,39 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         }
                     }
                 }
-            });
+                });
+            }
 
-            // 3. Real-Time Deduction by Elimination: If all choices except 1 are eliminated, deduce the remaining 1 as correct!
-            if (!foundMatchForQuestion && choiceRows.length >= 2) {
+            // 3. Single Remaining Choice Hint (Unverified): never auto-promote or auto-select when only 1 choice remains
+            if (!isBrokenKeyState && !foundMatchForQuestion && choiceRows.length >= 2) {
                 const uneliminated = Array.from(choiceRows).filter(r => !r.classList.contains('amaes-eliminated-choice'));
                 if (uneliminated.length === 1) {
-                    const deducedRow = uneliminated[0];
-                    const deducedLabel = deducedRow.querySelector('label') || deducedRow;
-                    const deducedInput = deducedRow.querySelector('input[type="radio"], input[type="checkbox"]');
-                    foundMatchForQuestion = true;
+                    const remainingRow = uneliminated[0];
+                    const remainingLabel = remainingRow.querySelector('label') || remainingRow;
 
-                    deducedRow.classList.add('amaes-highlighted-choice');
-                    deducedRow.style.outline = '2px solid #10b981';
-                    deducedRow.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
-                    deducedRow.style.borderRadius = '6px';
-                    deducedRow.style.padding = '6px 12px';
-                    deducedRow.style.margin = '4px 0';
-                    deducedRow.style.display = 'flex';
-                    deducedRow.style.alignItems = 'center';
-                    deducedRow.style.flexWrap = 'wrap';
-                    deducedRow.style.gap = '8px';
-                    deducedRow.style.width = '100%';
-                    deducedRow.style.boxSizing = 'border-box';
+                    remainingRow.classList.add('amaes-remaining-unverified-choice');
+                    remainingRow.style.outline = '1.5px dashed #f59e0b';
+                    remainingRow.style.backgroundColor = 'rgba(245, 158, 11, 0.08)';
+                    remainingRow.style.borderRadius = '6px';
+                    remainingRow.style.padding = '6px 12px';
+                    remainingRow.style.margin = '4px 0';
+                    remainingRow.style.display = 'flex';
+                    remainingRow.style.alignItems = 'center';
+                    remainingRow.style.flexWrap = 'wrap';
+                    remainingRow.style.gap = '8px';
+                    remainingRow.style.width = '100%';
+                    remainingRow.style.boxSizing = 'border-box';
 
-                    let badge = deducedRow.querySelector('.amaes-verified-badge');
+                    let badge = remainingRow.querySelector('.amaes-probability-hint, .amaes-unverified-badge');
                     if (!badge) {
                         badge = document.createElement('span');
-                        badge.className = 'amaes-verified-badge amaes-badge-db';
-                        badge.innerHTML = `${ICONS.lightbulb} <span>Deduced Answer</span>`;
+                        badge.className = 'amaes-probability-hint amaes-unverified-badge';
+                        badge.innerHTML = `${ICONS.lightbulb} <span>1 Remaining (Unverified)</span>`;
+                        badge.title = 'All other rendered choices were marked wrong in past attempts. Verify before selecting.';
                         badge.style.cssText = `
-                            background: linear-gradient(135deg, #10b981, #059669);
-                            color: #ffffff;
+                            background: rgba(245, 158, 11, 0.16);
+                            color: #b45309;
+                            border: 1px solid rgba(245, 158, 11, 0.45);
                             font-size: 10px;
                             font-weight: 700;
                             padding: 2px 7px;
@@ -12306,46 +12430,25 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                             display: inline-flex;
                             align-items: center;
                             gap: 4px;
-                            box-shadow: 0 1px 3px rgba(0,0,0,0.18);
                             white-space: nowrap;
                             flex-shrink: 0;
                         `;
-                        deducedRow.appendChild(badge);
+                        remainingRow.appendChild(badge);
                     }
 
-                    const canSelectAnswer = queManualSelect || (queAutoSelect && (autoPickQuiz || autoQuizMode));
-                    const anyDeducedRadioChecked = Boolean(que.querySelector('.answer input[type="radio"]:checked'));
-                    if (canSelectAnswer && deducedInput && !deducedInput.checked && !anyDeducedRadioChecked && !isManuallyEdited) {
-                        safelySelectInput(deducedInput);
-                    }
-
-                    // Auto-save the deduced answer into course cache for permanent verification!
-                    const deducedText = cleanDOMToAI(deducedLabel).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                    if (deducedText) {
+                    const remainingText = cleanDOMToAI(remainingLabel).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
+                    if (remainingText) {
                         answerCopyItems.push({
                             label: '',
-                            answer: deducedText,
-                            sourceLabel: 'Deduced Answer',
-                            sourceColor: '#10b981',
-                            sourceBg: 'rgba(16, 185, 129, 0.09)',
+                            answer: remainingText,
+                            sourceLabel: '1 Remaining (Unverified)',
+                            sourceColor: '#d97706',
+                            sourceBg: 'rgba(245, 158, 11, 0.09)',
                             sourceUrl: null,
-                            isVerified: true,
+                            isVerified: false,
                             isStudyGuide: false,
                             isAi: false
                         });
-                        const courseInfo = detectCourseInfo();
-                        const sCode = courseInfo.subjectCode || 'GENERAL';
-                        mergeAnswersIntoCache(sCode, [{
-                            qRaw: moodleQRaw,
-                            qNorm: moodleQNorm,
-                            ansRaw: deducedText,
-                            ansNorm: normalizeChoice(deducedText),
-                            choices: Array.from(choiceRows).map(r => cleanDOMToAI(r.querySelector('label') || r)),
-                            verified: true,
-                            deduced: true,
-                            source: 'Elimination Deduction',
-                            evidenceType: 'moodle_review_elimination'
-                        }], 'Elimination Deduction');
                     }
                 } else if (uneliminated.length > 1 && uneliminated.length < choiceRows.length) {
                     // Partial elimination: display remaining probability based on elimination count
@@ -12379,7 +12482,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             }
 
             // 4. Session AI Cache: Reapply previously AI-solved answer if returning to this question!
-            if (!foundMatchForQuestion && choiceRows.length >= 2 && typeof extractQuestionData === 'function') {
+            if (!isBrokenKeyState && !foundMatchForQuestion && choiceRows.length >= 2 && typeof extractQuestionData === 'function') {
                 const qData = extractQuestionData(que);
                 const cachedAi = typeof getCachedAiAnswer === 'function' ? getCachedAiAnswer(qData) : null;
                 if (cachedAi && cachedAi.choiceText && typeof matchAiAnswerToChoice === 'function') {
@@ -12611,9 +12714,9 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                     return { selectInput, row, subQuestion };
                 }).filter(item => item.subQuestion);
                 const hasMatchingRows = isMatchQuestionType || matchingRows.length > 0;
-                if (selectInputs.length > 0 && (validCandidates.length > 0 || hasMatchingRows) && !checkIsReviewPage()) {
+                if (selectInputs.length > 0 && (validCandidates.length > 0 || hasMatchingRows || allWrongList.length > 0) && !checkIsReviewPage()) {
                     const bestCand = validCandidates[0] || null;
-                    if (!bestCand && !hasMatchingRows) return;
+                    if (!bestCand && !hasMatchingRows && allWrongList.length === 0) return;
                     const bestAnswer = bestCand ? (bestCand.ansRaw || bestCand.answer || '') : '';
                     const studyGuide = bestCand && !isConfirmedCandidate(bestCand)
                         ? (getStudyGuideInfo(bestCand) || (bestCand && Boolean(bestCand.source || '').toLowerCase().includes('community') ? { label: 'Community', url: null } : null))
@@ -12707,79 +12810,120 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         }
 
                         const effectiveCandidate = rowCandidate || bestCand;
-                        if (!effectiveCandidate) {
+                        const options = Array.from(selectInput.options);
+                        const stripDotNorm = s => normalizeChoice(String(s || '').replace(/^[.\s]+/, ''));
+
+                        let targetAns = '';
+                        const verifiedRowNorms = new Set();
+                        if (effectiveCandidate) {
+                            if (rowCandidate) {
+                                targetAns = rowCandidate.ansRaw || rowCandidate.answer || '';
+                            }
+                            if (!targetAns && subQText && (bestAnswer.includes('→') || bestAnswer.includes('->'))) {
+                                const lines = typeof splitMultiBlankAnswersSafe === 'function'
+                                    ? splitMultiBlankAnswersSafe(bestAnswer)
+                                    : bestAnswer.split(/[\n,;]+/).map(l => l.trim());
+                                for (const line of lines) {
+                                    const arrowIndex = Math.max(line.indexOf('→'), line.indexOf('->'));
+                                    if (arrowIndex < 0) continue;
+                                    const prompt = line.slice(0, arrowIndex).trim();
+                                    if (!questionTextMatches(prompt, subQText)) continue;
+                                    targetAns = line.slice(arrowIndex + (line[arrowIndex] === '→' ? 1 : 2)).trim();
+                                    break;
+                                }
+                            }
+                            if (!targetAns && (!isMatchQuestionType || selectInputs.length === 1)) {
+                                targetAns = selectInputs.length === 1 ? (candAnswers[0] || bestAnswer || '') : (candAnswers[idx] || '');
+                            }
+                            if (isConfirmedCandidate(effectiveCandidate) && targetAns) {
+                                const nt = normalizeChoice(targetAns);
+                                verifiedRowNorms.add(nt);
+                                verifiedRowNorms.add(unscriptDigits(nt));
+                                const st = stripDotNorm(targetAns);
+                                if (st) {
+                                    verifiedRowNorms.add(st);
+                                    verifiedRowNorms.add(unscriptDigits(st));
+                                }
+                            }
+                            if (Array.isArray(rowEvidence.candidates)) {
+                                rowEvidence.candidates.filter(isConfirmedCandidate).forEach(vc => {
+                                    const ansVal = vc.ansRaw || vc.answer || vc.ansNorm || '';
+                                    const vn = normalizeChoice(ansVal);
+                                    const vs = stripDotNorm(ansVal);
+                                    if (vn) {
+                                        verifiedRowNorms.add(vn);
+                                        verifiedRowNorms.add(unscriptDigits(vn));
+                                    }
+                                    if (vs) {
+                                        verifiedRowNorms.add(vs);
+                                        verifiedRowNorms.add(unscriptDigits(vs));
+                                    }
+                                });
+                            }
+                        }
+
+                        const applicableWrongAnswers = ((rowCandidate || rowWrongAnswers.length > 0) ? rowWrongAnswers : allWrongList).filter(w => {
+                            const wn = normalizeChoice(w.norm || w.text || w);
+                            const ws = stripDotNorm(w.text || w.norm || w);
+                            return !verifiedRowNorms.has(wn) && !verifiedRowNorms.has(unscriptDigits(wn)) &&
+                                (!ws || (!verifiedRowNorms.has(ws) && !verifiedRowNorms.has(unscriptDigits(ws))));
+                        });
+
+                        const selectableOptions = options.filter(opt => {
+                            const resetClean = String(opt.text ?? opt.textContent ?? '').replace(/\s*\(Eliminated\)/g, '').trim();
+                            return Boolean(opt.value && opt.value !== '0' && !resetClean.toLowerCase().includes('choose'));
+                        });
+                        const uniqueSelectableNorms = Array.from(new Set(selectableOptions.map(opt =>
+                            normalizeChoice(String(opt.text ?? opt.textContent ?? '').replace(/\s*\(Eliminated\)/g, '').trim())
+                        ).filter(Boolean)));
+                        const matchedWrongOptionsCount = uniqueSelectableNorms.filter(optNorm =>
+                            applicableWrongAnswers.some(w => w.norm === optNorm || unscriptDigits(w.norm) === unscriptDigits(optNorm))
+                        ).length;
+                        const isSelectBrokenKey = Boolean(
+                            uniqueSelectableNorms.length >= 2 &&
+                            matchedWrongOptionsCount === uniqueSelectableNorms.length
+                        );
+
+                        if (isSelectBrokenKey) {
+                            options.forEach(opt => {
+                                const curOptText = String(opt.text ?? opt.textContent ?? '');
+                                const resetClean = curOptText.replace(/\s*\(Eliminated\)/g, '').trim();
+                                if (curOptText !== resetClean) {
+                                    if ('text' in opt) opt.text = resetClean;
+                                    else opt.textContent = resetClean;
+                                }
+                                opt.style.color = '';
+                                opt.style.backgroundColor = '';
+                            });
+                            que.querySelectorAll(`.amaes-select-elim-hint[data-select-idx="${idx}"]`).forEach(el => el.remove());
+                            isBrokenKeyState = true;
+                            if (que.dataset) que.dataset.amaesBrokenKey = 'true';
+                            renderBrokenKeyWarningBanner(que, uniqueSelectableNorms.length);
+                            reportBrokenKeyAnomalyOnce(applicableWrongAnswers, identifyQuestionType(que) || 'gapselect');
                             updateKnownWrongAnswerWarning(que);
                             return;
                         }
 
-                        const effectiveStudyGuide = !isConfirmedCandidate(effectiveCandidate)
+                        if (!effectiveCandidate && applicableWrongAnswers.length === 0) {
+                            updateKnownWrongAnswerWarning(que);
+                            return;
+                        }
+
+                        if (effectiveCandidate && !targetAns && applicableWrongAnswers.length === 0) return;
+
+                        const effectiveStudyGuide = effectiveCandidate && !isConfirmedCandidate(effectiveCandidate)
                             ? (getStudyGuideInfo(effectiveCandidate) || (Boolean(effectiveCandidate.source || '').toLowerCase().includes('community') ? { label: 'Community', url: null } : null))
                             : null;
                         const effectiveIsStudyGuide = Boolean(effectiveStudyGuide);
                         const effectiveSourceColor = effectiveIsStudyGuide ? '#0284c7' :
-                            (isConfirmedCandidate(effectiveCandidate) ? '#10b981' : '#3b82f6');
+                            (effectiveCandidate && isConfirmedCandidate(effectiveCandidate) ? '#10b981' : '#3b82f6');
                         const effectiveSourceBg = effectiveIsStudyGuide ? 'rgba(2, 132, 199, 0.1)' :
-                            (isConfirmedCandidate(effectiveCandidate) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
+                            (effectiveCandidate && isConfirmedCandidate(effectiveCandidate) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
                         const effectiveSourceTitle = effectiveStudyGuide
                             ? `<span style="color:${effectiveSourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${effectiveStudyGuide.label}">Suggested (${effectiveStudyGuide.label}, unconfirmed):</span>`
-                            : isConfirmedCandidate(effectiveCandidate) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
+                            : (effectiveCandidate && isConfirmedCandidate(effectiveCandidate)) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
-                        // Determine target answer for this dropdown:
-                        // 1. Direct per-row candidate match
-                        let targetAns = '';
-                        if (rowCandidate) {
-                            targetAns = rowCandidate.ansRaw || rowCandidate.answer || '';
-                        }
-                        // 2. Arrow-pair match inside parent candidate (e.g. "Term -> Definition")
-                        if (!targetAns && subQText && (bestAnswer.includes('→') || bestAnswer.includes('->'))) {
-                            const lines = typeof splitMultiBlankAnswersSafe === 'function'
-                                ? splitMultiBlankAnswersSafe(bestAnswer)
-                                : bestAnswer.split(/[\n,;]+/).map(l => l.trim());
-                            for (const line of lines) {
-                                const arrowIndex = Math.max(line.indexOf('→'), line.indexOf('->'));
-                                if (arrowIndex < 0) continue;
-                                const prompt = line.slice(0, arrowIndex).trim();
-                                if (!questionTextMatches(prompt, subQText)) continue;
-                                targetAns = line.slice(arrowIndex + (line[arrowIndex] === '→' ? 1 : 2)).trim();
-                                break;
-                            }
-                        }
-
-                        // 3. Positional answer lists for non-shuffled gapselect/cloze dropdowns or single-select cards
-                        if (!targetAns && (!isMatchQuestionType || selectInputs.length === 1)) {
-                            targetAns = selectInputs.length === 1 ? (candAnswers[0] || bestAnswer || '') : (candAnswers[idx] || '');
-                        }
-                        if (!targetAns) return;
-
-                        // Look for a matching option in the select
-                        const options = Array.from(selectInput.options);
                         const normTarget = normalizeChoice(targetAns);
-                        const stripDotNorm = s => normalizeChoice(String(s || '').replace(/^[.\s]+/, ''));
-                        const verifiedRowNorms = new Set();
-                        if (isConfirmedCandidate(effectiveCandidate)) {
-                            verifiedRowNorms.add(normTarget);
-                            verifiedRowNorms.add(unscriptDigits(normTarget));
-                            const strippedTarget = stripDotNorm(targetAns);
-                            if (strippedTarget) {
-                                verifiedRowNorms.add(strippedTarget);
-                                verifiedRowNorms.add(unscriptDigits(strippedTarget));
-                            }
-                        }
-                        if (Array.isArray(rowEvidence.candidates)) {
-                            rowEvidence.candidates.filter(isConfirmedCandidate).forEach(vc => {
-                                const ansVal = vc.ansRaw || vc.answer || vc.ansNorm || '';
-                                const vn = normalizeChoice(ansVal);
-                                const vs = stripDotNorm(ansVal);
-                                if (vn) {
-                                    verifiedRowNorms.add(vn);
-                                    verifiedRowNorms.add(unscriptDigits(vn));
-                                }
-                                if (vs) {
-                                    verifiedRowNorms.add(vs);
-                                    verifiedRowNorms.add(unscriptDigits(vs));
-                                }
-                            });
-                        }
                         const isOptionVerified = optClean => {
                             const optNorm = normalizeChoice(optClean);
                             const optStripped = stripDotNorm(optClean);
@@ -12787,18 +12931,16 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                                 verifiedRowNorms.has(unscriptDigits(optNorm)) ||
                                 (optStripped && (verifiedRowNorms.has(optStripped) || verifiedRowNorms.has(unscriptDigits(optStripped))));
                         };
-                        const applicableWrongAnswers = (rowCandidate ? rowWrongAnswers : allWrongList).filter(w => {
-                            const wn = normalizeChoice(w.norm || w.text || w);
-                            const ws = stripDotNorm(w.text || w.norm || w);
-                            return !verifiedRowNorms.has(wn) && !verifiedRowNorms.has(unscriptDigits(wn)) &&
-                                (!ws || (!verifiedRowNorms.has(ws) && !verifiedRowNorms.has(unscriptDigits(ws))));
-                        });
 
                         // 1. Reset prior labels/styles then mark eliminated options in dropdown
                         const eliminatedOptions = [];
                         options.forEach(opt => {
-                            const resetClean = opt.text.replace(/\s*\(Eliminated\)/g, '').trim();
-                            if (opt.text !== resetClean) opt.text = resetClean;
+                            const curOptText = String(opt.text ?? opt.textContent ?? '');
+                            const resetClean = curOptText.replace(/\s*\(Eliminated\)/g, '').trim();
+                            if (curOptText !== resetClean) {
+                                if ('text' in opt) opt.text = resetClean;
+                                else opt.textContent = resetClean;
+                            }
                             opt.style.color = '';
                             opt.style.backgroundColor = '';
                             if (!opt.value || opt.value === '0' || resetClean.toLowerCase().includes('choose')) return;
@@ -12806,7 +12948,8 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                             const optNorm = normalizeChoice(resetClean);
                             const isWrong = applicableWrongAnswers.some(w => w.norm === optNorm || unscriptDigits(w.norm) === unscriptDigits(optNorm));
                             if (isWrong) {
-                                opt.text = `${resetClean} (Eliminated)`;
+                                if ('text' in opt) opt.text = `${resetClean} (Eliminated)`;
+                                else opt.textContent = `${resetClean} (Eliminated)`;
                                 opt.style.color = '#ef4444';
                                 opt.style.backgroundColor = 'rgba(239, 68, 68, 0.1)';
                                 eliminatedOptions.push(resetClean);
@@ -12830,19 +12973,21 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         }
 
                         // 2. Find matching option excluding eliminated ones
-                        let matchedOption = options.find(opt => {
-                            if (!opt.value || opt.value === '0' || opt.text.toLowerCase().includes('choose')) return false;
-                            const optClean = opt.text.replace(/\s*\(Eliminated\)/g, '').trim();
+                        let matchedOption = targetAns ? options.find(opt => {
+                            const optTextRaw = String(opt.text ?? opt.textContent ?? '');
+                            if (!opt.value || opt.value === '0' || optTextRaw.toLowerCase().includes('choose')) return false;
+                            const optClean = optTextRaw.replace(/\s*\(Eliminated\)/g, '').trim();
                             const normOpt = normalizeChoice(optClean);
                             if (applicableWrongAnswers.some(w => w.norm === normOpt || unscriptDigits(w.norm) === unscriptDigits(normOpt))) return false;
                             return normOpt === normTarget || (normTarget.length > 2 && normOpt.includes(normTarget)) || (normOpt.length > 2 && targetAns.length > 2 && normTarget.includes(normOpt));
-                        });
+                        }) : null;
 
                         // Fallback: if no direct match, try matching any candidate answer (excluding eliminated)
-                        if (!matchedOption && !isMatchQuestionType && candAnswers.length > 0) {
+                        if (!matchedOption && !isMatchQuestionType && candAnswers.length > 0 && effectiveCandidate) {
                             matchedOption = options.find(opt => {
-                                if (!opt.value || opt.value === '0' || opt.text.toLowerCase().includes('choose')) return false;
-                                const optClean = opt.text.replace(/\s*\(Eliminated\)/g, '').trim();
+                                const optTextRaw = String(opt.text ?? opt.textContent ?? '');
+                                if (!opt.value || opt.value === '0' || optTextRaw.toLowerCase().includes('choose')) return false;
+                                const optClean = optTextRaw.replace(/\s*\(Eliminated\)/g, '').trim();
                                 const normOpt = normalizeChoice(optClean);
                                 if (applicableWrongAnswers.some(w => w.norm === normOpt || unscriptDigits(w.norm) === unscriptDigits(normOpt))) return false;
                                 return candAnswers.some(ca => {
@@ -12852,35 +12997,46 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                             });
                         }
 
-                        // 3. Deduction by elimination: if all options except 1 are eliminated, pick remaining
+                        // 3. Single Remaining Option Hint (Unverified): never auto-promote or auto-select when 1 option remains
                         const validOptions = options.filter(opt => {
-                            if (!opt.value || opt.value === '0' || opt.text.toLowerCase().includes('choose')) return false;
-                            const optClean = opt.text.replace(/\s*\(Eliminated\)/g, '').trim();
+                            const optTextRaw = String(opt.text ?? opt.textContent ?? '');
+                            if (!opt.value || opt.value === '0' || optTextRaw.toLowerCase().includes('choose')) return false;
+                            const optClean = optTextRaw.replace(/\s*\(Eliminated\)/g, '').trim();
                             const optNorm = normalizeChoice(optClean);
                             return !applicableWrongAnswers.some(w => w.norm === optNorm || unscriptDigits(w.norm) === unscriptDigits(optNorm));
                         });
 
-                        let isDeducedSelect = false;
-                        if (!matchedOption && validOptions.length === 1) {
-                            matchedOption = validOptions[0];
-                            isDeducedSelect = true;
+                        let isSingleRemainingHint = false;
+                        let singleRemainingOption = null;
+                        if (!matchedOption && validOptions.length === 1 && eliminatedOptions.length > 0) {
+                            singleRemainingOption = validOptions[0];
+                            isSingleRemainingHint = true;
+                        }
+
+                        if (!matchedOption && !targetAns && !isSingleRemainingHint) {
+                            updateKnownWrongAnswerWarning(que);
+                            return;
                         }
 
                         const cleanText = matchedOption
-                            ? matchedOption.text.replace(/\s*\(Eliminated\)/g, '').trim()
-                            : targetAns;
+                            ? String(matchedOption.text ?? matchedOption.textContent ?? '').replace(/\s*\(Eliminated\)/g, '').trim()
+                            : (singleRemainingOption
+                                ? String(singleRemainingOption.text ?? singleRemainingOption.textContent ?? '').replace(/\s*\(Eliminated\)/g, '').trim()
+                                : targetAns);
 
-                        matchedAnySelect = true;
+                        if (matchedOption || targetAns) {
+                            matchedAnySelect = true;
+                        }
                         answerCopyItems.push({
                             label: subQText || (selectInputs.length > 1 ? `Dropdown ${idx + 1}` : ''),
                             answer: cleanText,
-                            ...(isDeducedSelect
+                            ...(isSingleRemainingHint
                                 ? {
-                                    sourceLabel: 'Deduced Answer',
-                                    sourceColor: '#10b981',
-                                    sourceBg: 'rgba(16, 185, 129, 0.09)',
+                                    sourceLabel: '1 Remaining (Unverified)',
+                                    sourceColor: '#d97706',
+                                    sourceBg: 'rgba(245, 158, 11, 0.09)',
                                     sourceUrl: null,
-                                    isVerified: true,
+                                    isVerified: false,
                                     isStudyGuide: false,
                                     isAi: false
                                 }
@@ -12891,6 +13047,10 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                             selectInput.style.outline = `2px solid ${effectiveSourceColor}`;
                             selectInput.style.backgroundColor = effectiveSourceBg;
                             selectInput.style.borderRadius = '4px';
+                        } else if (isSingleRemainingHint) {
+                            selectInput.style.outline = '1.5px dashed #f59e0b';
+                            selectInput.style.backgroundColor = 'rgba(245, 158, 11, 0.08)';
+                            selectInput.style.borderRadius = '4px';
                         }
 
                         let hint = que.querySelector(`.amaes-select-hint[data-select-idx="${idx}"]`);
@@ -12898,16 +13058,19 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                             hint = document.createElement('div');
                             hint.className = 'amaes-select-hint';
                             hint.setAttribute('data-select-idx', String(idx));
-                            const displayTitle = isDeducedSelect ? 'Deduced Answer:' : effectiveSourceTitle;
-                            const activeColor = isDeducedSelect ? '#f59e0b' : effectiveSourceColor;
+                            const displayTitle = isSingleRemainingHint ? '1 Remaining (Unverified):' : effectiveSourceTitle;
+                            const activeColor = isSingleRemainingHint ? '#d97706' : effectiveSourceColor;
+                            const activeBg = isSingleRemainingHint ? 'rgba(245, 158, 11, 0.09)' : effectiveSourceBg;
                             hint.innerHTML = `
                                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                                     <span><span style="color:${activeColor}; font-weight:700;">${displayTitle}</span> <b>${escapeHtml(cleanText)}</b></span>
                                     <span class="amaes-hint-actions" style="display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;"></span>
                                 </div>
                             `;
-                            hint.style.cssText = `font-size: 11px; margin-top: 5px; margin-bottom: 3px; padding: 5px 9px; background: var(--amaes-embed-surface, ${effectiveSourceBg}); border: 1px solid var(--amaes-embed-border, ${effectiveSourceColor}33); border-left: 3px solid ${effectiveSourceColor}; border-radius: 4px;`;
-                            hint.title = `Answer: ${cleanText}`;
+                            hint.style.cssText = `font-size: 11px; margin-top: 5px; margin-bottom: 3px; padding: 5px 9px; background: var(--amaes-embed-surface, ${activeBg}); border: 1px solid var(--amaes-embed-border, ${activeColor}33); border-left: 3px solid ${activeColor}; border-radius: 4px;`;
+                            hint.title = isSingleRemainingHint
+                                ? 'All other rendered choices were marked wrong in past attempts. Verify before selecting.'
+                                : `Answer: ${cleanText}`;
 
                             const copyBtn = createAnswerCopyButton(cleanText, 'Copy', activeColor);
                             const actionsHost = hint.querySelector('.amaes-hint-actions');
@@ -12921,15 +13084,15 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                             }
                         }
 
-                        if (matchedOption) {
+                        if (matchedOption && !isSingleRemainingHint && effectiveCandidate) {
                             // Dropdowns are display-only by default (only True/False and radio/checkbox pick buttons auto-answer)
                             const allowDropdownAutoPick = typeof getRemoteRule === 'function'
                                 ? getRemoteRule('autoAnswerDropdownAndDrag', false) === true
                                 : false;
-                            const canAutoPick = isAutoSelectableCandidate(effectiveCandidate) && allowDropdownAutoPick && canAutoAnswerThisQue && ((queManualSelect && (isConfirmedCandidate(effectiveCandidate) || isDeducedSelect)) ||
+                            const canAutoPick = isAutoSelectableCandidate(effectiveCandidate) && allowDropdownAutoPick && canAutoAnswerThisQue && ((queManualSelect && isConfirmedCandidate(effectiveCandidate)) ||
                                 (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
                                 (isConfirmedCandidate(effectiveCandidate) ||
-                                    (effectiveIsStudyGuide && autoPickStudyGuideFallback)) && !isDeducedSelect));
+                                    (effectiveIsStudyGuide && autoPickStudyGuideFallback))));
                             if (canAutoPick && (!selectInput.value || selectInput.value === '0') && !(selectInput.dataset && selectInput.dataset.amaesUserEdited === 'true')) {
                                 selectInput.value = matchedOption.value;
                                 selectInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -12946,7 +13109,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             }
 
             // Handle Drag and Drop into text / onto image questions (ddwtos, ddimageortext, ddmarker)
-            if (!foundMatchForQuestion) {
+            if (!isBrokenKeyState && !foundMatchForQuestion) {
                 const dragHomes = Array.from(que.querySelectorAll('.draghome, .dragitems .draghome, .drags .drag, .drags span, span.draghome, .dragboxes .drag, .dragitem'));
                 const dropZones = Array.from(que.querySelectorAll('.drop, .dropzone, span.droptarget, .droppable'));
 
@@ -13078,7 +13241,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                 }
             }
 
-            if (answerCopyItems.length === 0 && validCandidates.length > 0 && !hasShortAnsTypeMismatch && !que.querySelector('.amaes-pool-changed-hint') && !checkIsReviewPage()) {
+            if (!isBrokenKeyState && !(que.dataset && que.dataset.amaesBrokenKey === 'true') && answerCopyItems.length === 0 && validCandidates.length > 0 && !hasShortAnsTypeMismatch && !que.querySelector('.amaes-pool-changed-hint') && !checkIsReviewPage()) {
                 const expectedCount = Math.max(
                     1,
                     que.querySelectorAll('select').length,
@@ -13096,7 +13259,7 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
             }
 
             if (!foundMatchForQuestion) {
-                if (!hasAnyVerifiedCandidate && validCandidates.length === 0 && !hasShortAnsTypeMismatch && canUseUncategorizedFallback(sCode)) {
+                if (!isBrokenKeyState && !hasAnyVerifiedCandidate && validCandidates.length === 0 && !hasShortAnsTypeMismatch && canUseUncategorizedFallback(sCode)) {
                     const blockedNorms = new Set();
                     allWrongList.forEach(w => {
                         const wn = normalizeChoice(w && (w.norm || w.text || w));
@@ -13121,13 +13284,13 @@ async function loadJennysonlineAnswersForCourse(subjectCode) {
                         triggerUncategorizedFallbackLookup(que, moodleQRaw, sCode, blockedNorms);
                     }
                 }
-                if (checkIsQuizAttemptPage() && !que.querySelector('.amaes-new-question-focus-banner') && !que.querySelector('.amaes-blockage-hud')) {
+                if (!isBrokenKeyState && (!que.dataset || que.dataset.amaesBrokenKey !== 'true') && checkIsQuizAttemptPage() && !que.querySelector('.amaes-new-question-focus-banner') && !que.querySelector('.amaes-blockage-hud')) {
                     que.classList.add('amaes-no-answer-que');
                     const numElem = que.querySelector('.info .no, .qno');
                     const qNum = numElem ? numElem.innerText.replace(/[^0-9]/g, '') : '';
                     renderNewQuestionFocusBanner(que, qNum);
                     updateNextButtonIndicator();
-                } else if (checkIsQuizAttemptPage()) {
+                } else if (!isBrokenKeyState && (!que.dataset || que.dataset.amaesBrokenKey !== 'true') && checkIsQuizAttemptPage()) {
                     que.classList.add('amaes-no-answer-que');
                 }
             } else {
@@ -16026,7 +16189,7 @@ function setupAccountTransferUI() {
         const clone = rootNode.cloneNode(true);
 
         // Strip non-content scripts, toolkit buttons, injected UI badges & Moodle feedback icons/accessibility text
-        clone.querySelectorAll('script, style, noscript, [class*="amaes-"], .specificfeedback, .generalfeedback, .numpartscorrect, .amaes-verified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-unsure-help-chip, .amaes-card-btn-container, .amaes-copy-ai-card-btn, .amaes-ask-ai-card-btn, .amaes-paste-ai-card-btn, .amaes-web-ai-container, .amaes-web-ai-split-btn, .amaes-web-ai-main-action, .amaes-web-ai-arrow-btn, .amaes-web-ai-btn, .amaes-web-ai-menu, .amaes-web-ai-item, .amaes-web-ai-row, .amaes-web-ai-pill, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-que-top-toolbar, .amaes-que-stop-btn, .amaes-ai-thinking-indicator, .amaes-ai-fallback-bar, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag, .amaes-study-guide-question-tag, .feedbackimage, .fa-check, .fa-remove, .fa-times, .fa-close, .accesshide, .sr-only').forEach(el => el.remove());
+        clone.querySelectorAll('script, style, noscript, [class*="amaes-"], .specificfeedback, .generalfeedback, .numpartscorrect, .amaes-verified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-unsure-help-chip, .amaes-broken-key-warning, .amaes-card-btn-container, .amaes-copy-ai-card-btn, .amaes-ask-ai-card-btn, .amaes-paste-ai-card-btn, .amaes-web-ai-container, .amaes-web-ai-split-btn, .amaes-web-ai-main-action, .amaes-web-ai-arrow-btn, .amaes-web-ai-btn, .amaes-web-ai-menu, .amaes-web-ai-item, .amaes-web-ai-row, .amaes-web-ai-pill, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-que-top-toolbar, .amaes-que-stop-btn, .amaes-ai-thinking-indicator, .amaes-ai-fallback-bar, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag, .amaes-study-guide-question-tag, .feedbackimage, .fa-check, .fa-remove, .fa-times, .fa-close, .accesshide, .sr-only').forEach(el => el.remove());
 
         // Convert Superscripts (e.g. 2^3 -> 2³, x^2 -> x², or ^{complex})
         clone.querySelectorAll('sup').forEach(sup => {
@@ -17413,40 +17576,28 @@ function setupAccountTransferUI() {
         const subCode = courseInfo.subjectCode || 'GENERAL';
         const cached = getCachedAnswers(subCode);
         const eliminatedWrong = [];
+        const isBrokenKeyQue = Boolean(que && que.dataset && que.dataset.amaesBrokenKey === 'true');
         let detectedAnswer = null;
 
         // 1. Inspect live DOM: grab any choices already marked as eliminated on the page
         // (Guard: NEVER treat a checkmarked correct choice as eliminated!)
-        que.querySelectorAll('.amaes-eliminated-choice, .amaes-eliminated-badge').forEach(el => {
-            const row = el.closest('div.r0, div.r1, tr, li') || el;
-            if (row.querySelector('.fa-check, .feedbackimage[alt="Correct"], img[src*="tick"], img[src*="correct"]') || row.classList.contains('correct')) {
-                return;
-            }
-            const label = row.querySelector('label') || row;
-            let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').replace(/(?:Wrong|Incorrect Choice)\s*\(?\d*x?\)?\s*(?:•?\s*0%\s*Prob)?/i, '').trim();
-            if (text && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(text))) {
-                eliminatedWrong.push(text);
-            }
-        });
-
-        // 1b. Inspect que dataset and live inputs for known wrong answers (crucial for shortanswer / fill-in-the-blank)
-        if (que.dataset && que.dataset.amaesKnownWrongAnswers) {
-            try {
-                const parsed = JSON.parse(que.dataset.amaesKnownWrongAnswers);
-                if (Array.isArray(parsed)) {
-                    parsed.forEach(item => {
-                        const val = typeof item === 'string' ? item : (item.text || item.norm);
-                        if (val && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(val))) {
-                            eliminatedWrong.push(val);
-                        }
-                    });
+        if (!isBrokenKeyQue) {
+            que.querySelectorAll('.amaes-eliminated-choice, .amaes-eliminated-badge').forEach(el => {
+                const row = el.closest('div.r0, div.r1, tr, li') || el;
+                if (row.querySelector('.fa-check, .feedbackimage[alt="Correct"], img[src*="tick"], img[src*="correct"]') || row.classList.contains('correct')) {
+                    return;
                 }
-            } catch (_) {}
-        }
-        que.querySelectorAll('.amaes-known-wrong-selection, [data-amaes-known-wrong-answers]').forEach(inp => {
-            if (inp.dataset && inp.dataset.amaesKnownWrongAnswers) {
+                const label = row.querySelector('label') || row;
+                let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').replace(/(?:Wrong|Incorrect Choice)\s*\(?\d*x?\)?\s*(?:•?\s*0%\s*Prob)?/i, '').trim();
+                if (text && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(text))) {
+                    eliminatedWrong.push(text);
+                }
+            });
+
+            // 1b. Inspect que dataset and live inputs for known wrong answers (crucial for shortanswer / fill-in-the-blank)
+            if (que.dataset && que.dataset.amaesKnownWrongAnswers) {
                 try {
-                    const parsed = JSON.parse(inp.dataset.amaesKnownWrongAnswers);
+                    const parsed = JSON.parse(que.dataset.amaesKnownWrongAnswers);
                     if (Array.isArray(parsed)) {
                         parsed.forEach(item => {
                             const val = typeof item === 'string' ? item : (item.text || item.norm);
@@ -17457,11 +17608,26 @@ function setupAccountTransferUI() {
                     }
                 } catch (_) {}
             }
-            const val = (inp.value || inp.getAttribute('value') || '').trim();
-            if (val && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(val))) {
-                eliminatedWrong.push(val);
-            }
-        });
+            que.querySelectorAll('.amaes-known-wrong-selection, [data-amaes-known-wrong-answers]').forEach(inp => {
+                if (inp.dataset && inp.dataset.amaesKnownWrongAnswers) {
+                    try {
+                        const parsed = JSON.parse(inp.dataset.amaesKnownWrongAnswers);
+                        if (Array.isArray(parsed)) {
+                            parsed.forEach(item => {
+                                const val = typeof item === 'string' ? item : (item.text || item.norm);
+                                if (val && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(val))) {
+                                    eliminatedWrong.push(val);
+                                }
+                            });
+                        }
+                    } catch (_) {}
+                }
+                const val = (inp.value || inp.getAttribute('value') || '').trim();
+                if (val && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(val))) {
+                    eliminatedWrong.push(val);
+                }
+            });
+        }
 
         // 2. Cross-reference with subject database across ALL matching candidate entries
         if (cached && cached.length > 0) {
@@ -17469,7 +17635,7 @@ function setupAccountTransferUI() {
             const cands = cached.filter(c => questionTextMatches(c.qNorm || c.qRaw || c.question, moodleQNorm));
             const verifiedNorms = new Set();
             cands.forEach(c => {
-                if (c.verified) {
+                if (c.verified && !c.deduced) {
                     if (c.ansNorm) verifiedNorms.add(c.ansNorm);
                     if (c.ansRaw) verifiedNorms.add(normalizeChoice(c.ansRaw));
                     if (Array.isArray(c.answers)) {
@@ -17478,18 +17644,21 @@ function setupAccountTransferUI() {
                 }
             });
 
-            cands.forEach(cand => {
-                if (Array.isArray(cand.wrongAnswers)) {
-                    cand.wrongAnswers.forEach(w => {
-                        const wText = typeof w === 'string' ? w : (w.text || w.norm);
-                        const wNorm = normalizeChoice(wText);
-                        // Ground-truth guard: NEVER eliminate any answer that is verified!
-                        if (wText && !verifiedNorms.has(wNorm) && !verifiedNorms.has(unscriptDigits(wNorm)) && !eliminatedWrong.some(e => normalizeChoice(e) === wNorm)) {
-                            eliminatedWrong.push(wText);
-                        }
-                    });
-                }
-            });
+            if (!isBrokenKeyQue) {
+                cands.forEach(cand => {
+                    if (cand && cand.brokenKey === true) return;
+                    if (Array.isArray(cand.wrongAnswers)) {
+                        cand.wrongAnswers.forEach(w => {
+                            const wText = typeof w === 'string' ? w : (w.text || w.norm);
+                            const wNorm = normalizeChoice(wText);
+                            // Ground-truth guard: NEVER eliminate any answer that is verified!
+                            if (wText && !verifiedNorms.has(wNorm) && !verifiedNorms.has(unscriptDigits(wNorm)) && !eliminatedWrong.some(e => normalizeChoice(e) === wNorm)) {
+                                eliminatedWrong.push(wText);
+                            }
+                        });
+                    }
+                });
+            }
 
             // 3. Find verified/consensus answer ONLY among candidates whose answer is NOT eliminated!
             const validCandidates = cands.filter(cand => {
@@ -17515,10 +17684,9 @@ function setupAccountTransferUI() {
 
             if (verifiedNonAiCandidates.length > 0) {
                 // Sort by verification & consensus
-                verifiedNonAiCandidates.sort((a, b) => ((b.verified ? 10 : 0) + (b.confirmations || 1)) - ((a.verified ? 10 : 0) + (a.confirmations || 1)));
+                verifiedNonAiCandidates.sort((a, b) => ((b.verified && !b.deduced ? 10 : 0) + (b.confirmations || 1)) - ((a.verified && !a.deduced ? 10 : 0) + (a.confirmations || 1)));
                 const bestCand = verifiedNonAiCandidates[0];
-                const isDeduced = Boolean(bestCand.deduced);
-                const isVerified = Boolean(bestCand.verified);
+                const isVerified = Boolean(bestCand.verified && !bestCand.deduced);
                 const bestSrcLower = (bestCand.source || '').toLowerCase();
                 const isStudyGuide = Boolean(
                     bestSrcLower.includes('study_guide') || bestSrcLower.includes('study-guide') || bestSrcLower.includes('amauoed') ||
@@ -17528,7 +17696,7 @@ function setupAccountTransferUI() {
                     }))
                 );
                 const prob = isVerified ? 100 : (isStudyGuide ? 95 : 90);
-                const label = isDeduced ? 'Deduced • 100% Probability' : (isVerified ? 'Verified • 100% Probability' : (isStudyGuide ? 'Study Guide • 95% Probability' : `${prob}% Probability`));
+                const label = isVerified ? 'Verified • 100% Probability' : (isStudyGuide ? 'Study Guide • 95% Probability' : `${prob}% Probability`);
                 detectedAnswer = {
                     text: bestCand.ansRaw || bestCand.answer,
                     label: label,
@@ -18465,11 +18633,14 @@ function setupAccountTransferUI() {
             if (!option) return;
 
             let wrongAnswers = [];
-            try {
-                wrongAnswers = JSON.parse(matchingRow.select.dataset.amaesKnownWrongAnswers || '[]');
-            } catch (error) {
-                console.warn('Could not read matching-row AI answer evidence:', error);
-                return;
+            const parentQue = typeof matchingRow.select.closest === 'function' ? matchingRow.select.closest('.que') : null;
+            if (!parentQue || !parentQue.dataset || parentQue.dataset.amaesBrokenKey !== 'true') {
+                try {
+                    wrongAnswers = JSON.parse(matchingRow.select.dataset.amaesKnownWrongAnswers || '[]');
+                } catch (error) {
+                    console.warn('Could not read matching-row AI answer evidence:', error);
+                    return;
+                }
             }
             const optionNorm = normalizeChoice(option.text);
             if (wrongAnswers.some(wrong =>
@@ -18659,14 +18830,16 @@ function setupAccountTransferUI() {
                     .map(option => option.text.trim());
                 lines.push(`Row ${index + 1}: ${matchingRow.prompt}`);
                 lines.push(`Options: ${options.join(' | ')}`);
-                try {
-                    const wrongAnswers = JSON.parse(matchingRow.select.dataset.amaesKnownWrongAnswers || '[]');
-                    const wrongTexts = wrongAnswers.filter(item => item && item.text).map(item => item.text);
-                    if (wrongTexts.length > 0) {
-                        lines.push(`Confirmed wrong for this row; do not use: ${wrongTexts.join(' | ')}`);
+                if (!que || !que.dataset || que.dataset.amaesBrokenKey !== 'true') {
+                    try {
+                        const wrongAnswers = JSON.parse(matchingRow.select.dataset.amaesKnownWrongAnswers || '[]');
+                        const wrongTexts = wrongAnswers.filter(item => item && item.text).map(item => item.text);
+                        if (wrongTexts.length > 0) {
+                            lines.push(`Confirmed wrong for this row; do not use: ${wrongTexts.join(' | ')}`);
+                        }
+                    } catch (error) {
+                        console.warn('Could not read matching-row AI prompt evidence:', error);
                     }
-                } catch (error) {
-                    console.warn('Could not read matching-row AI prompt evidence:', error);
                 }
             });
             lines.push('Reply with one line per row in exactly this format: Row 1: exact option text. Use each row number and an exact option from that row. Do not add explanations.');
@@ -18704,8 +18877,9 @@ function setupAccountTransferUI() {
         if (qData.isShortAnswer || (!qData.choices || qData.choices.length === 0)) {
             lines.push(`[Fill-in-the-Blank / Short Answer]`);
 
-            // Include confirmed wrong answers so AI won't re-suggest them
-            const shortEliminatedSet = getEliminatedChoicesForQuestion(que, qData, courseCode);
+            // Include confirmed wrong answers so AI won't re-suggest them (unless key is broken/updated)
+            const isBrokenKeyShort = Boolean(que && que.dataset && que.dataset.amaesBrokenKey === 'true');
+            const shortEliminatedSet = isBrokenKeyShort ? new Set() : getEliminatedChoicesForQuestion(que, qData, courseCode);
             if (shortEliminatedSet && shortEliminatedSet.size > 0) {
                 const wrongList = Array.from(shortEliminatedSet).join('", "');
                 lines.push(`[CONFIRMED WRONG - DO NOT USE THESE]: "${wrongList}"`);
@@ -18749,7 +18923,8 @@ function setupAccountTransferUI() {
 
         lines.push(`Choices:`);
 
-        const eliminatedSet = getEliminatedChoicesForQuestion(que, qData, courseCode);
+        const isBrokenKeyMulti = Boolean(que && que.dataset && que.dataset.amaesBrokenKey === 'true');
+        const eliminatedSet = isBrokenKeyMulti ? new Set() : getEliminatedChoicesForQuestion(que, qData, courseCode);
         const unreviewed = typeof getUnreviewedAttemptEntry === 'function' ? getUnreviewedAttemptEntry(qData.qText, courseCode) : null;
         if (unreviewed && unreviewed.selectedAnswer) {
             lines.push(`[PREVIOUS UNREVIEWED ATTEMPT]: In a prior attempt that scored only ${unreviewed.percentage}%, "${unreviewed.selectedAnswer}" was chosen. Because that attempt had errors and review was not permitted, that answer might be INCORRECT. Re-evaluate all options critically and choose the best alternative if "${unreviewed.selectedAnswer}" is questionable.`);
@@ -18759,12 +18934,14 @@ function setupAccountTransferUI() {
             qData.choices.forEach((c, idx) => {
                 const normC = normalizeChoice(c);
                 let isElim = false;
-                if (eliminatedSet.has(normC) || eliminatedSet.has(unscriptDigits(normC))) {
-                    isElim = true;
-                } else if (que) {
-                    const choiceRows = getChoiceRows(que);
-                    if (choiceRows.length > idx && isChoiceRowEliminated(choiceRows[idx])) {
+                if (!isBrokenKeyMulti) {
+                    if (eliminatedSet.has(normC) || eliminatedSet.has(unscriptDigits(normC))) {
                         isElim = true;
+                    } else if (que) {
+                        const choiceRows = getChoiceRows(que);
+                        if (choiceRows.length > idx && isChoiceRowEliminated(choiceRows[idx])) {
+                            isElim = true;
+                        }
                     }
                 }
                 if (isElim) {
@@ -20035,8 +20212,9 @@ function setupAccountTransferUI() {
             : false;
 
         // 0. Cache Check: If this question was already solved by AI in this session or on-screen, reuse it with 0 API requests!
+        const isBrokenKeyQue = Boolean(que && que.dataset && que.dataset.amaesBrokenKey === 'true');
         const existingAiChoice = bypassCache ? null : que.querySelector('.amaes-ai-suggested-choice');
-        if (existingAiChoice && !isChoiceRowEliminated(existingAiChoice)) {
+        if (existingAiChoice && (isBrokenKeyQue || !isChoiceRowEliminated(existingAiChoice))) {
             const lbl = existingAiChoice.querySelector('label') || existingAiChoice;
             const choiceText = cleanDOMToAI(lbl);
             const input = existingAiChoice.querySelector('input[type="radio"], input[type="checkbox"]');
@@ -20135,8 +20313,8 @@ function setupAccountTransferUI() {
             }
             const matched = matchAiAnswerToChoice(cachedAns.choiceText, que, qData);
             const cachedEntries = (matched && Array.isArray(matched.matches) && matched.matches.length > 0)
-                ? matched.matches.filter(m => m && m.row && !isChoiceRowEliminated(m.row))
-                : (matched && matched.row && !isChoiceRowEliminated(matched.row) ? [matched] : []);
+                ? matched.matches.filter(m => m && m.row && (isBrokenKeyQue || !isChoiceRowEliminated(m.row)))
+                : (matched && matched.row && (isBrokenKeyQue || !isChoiceRowEliminated(matched.row)) ? [matched] : []);
             if (cachedEntries.length > 0) {
                 cachedEntries.forEach(entry => applyAiChoiceHighlight(entry.row));
                 const combinedAnswer = cachedEntries
@@ -20560,7 +20738,7 @@ function setupAccountTransferUI() {
                                 ansNorm: normalizeChoice(cleaned),
                                 questionType: 'shortanswer',
                                 choices: [],
-                                wrongAnswers: Array.from(getEliminatedChoicesForQuestion(que, qData, sCode) || []),
+                                wrongAnswers: isBrokenKeyQue ? [] : Array.from(getEliminatedChoicesForQuestion(que, qData, sCode) || []),
                                 verified: false,
                                 isAiSuggestion: true,
                                 source: 'Google Gemini AI',
@@ -20754,61 +20932,25 @@ function setupAccountTransferUI() {
                 const matchedEntries = (Array.isArray(matched.matches) && matched.matches.length > 0)
                     ? matched.matches.filter(m => m && m.row)
                     : [matched];
-                const validEntries = matchedEntries.filter(m => !isChoiceRowEliminated(m.row));
+                const validEntries = isBrokenKeyQue
+                    ? matchedEntries
+                    : matchedEntries.filter(m => !isChoiceRowEliminated(m.row));
 
                 // Hard Safety Guard: Check if all matched choices are confirmed WRONG!
                 if (validEntries.length === 0) {
                     logDebug(`Gemini suggested eliminated choice "${matched.choiceText}". Guard rejecting.`);
-                    // Deduction: Check if only 1 uneliminated choice remains!
-                    const choiceRows = typeof getChoiceRows === 'function'
-                        ? getChoiceRows(que)
-                        : Array.from(que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr'));
-                    const validRows = choiceRows.filter(r => !isChoiceRowEliminated(r));
-                    if (validRows.length === 1) {
-                        const deducedRow = validRows[0];
-                        const deducedInput = deducedRow.querySelector('input[type="radio"], input[type="checkbox"]');
-                        const deducedText = cleanDOMToAI(deducedRow.querySelector('label') || deducedRow);
-                        const deducedMatched = {
-                            choiceIndex: choiceRows.indexOf(deducedRow),
-                            choiceText: deducedText,
-                            row: deducedRow,
-                            input: deducedInput
-                        };
-                        applyAiChoiceHighlight(deducedRow);
-                        saveAiAnswerToCache(qData, deducedMatched);
-                        if (typeof renderQuestionAnswerCopyCard === 'function') {
-                            renderQuestionAnswerCopyCard(que, [{
-                                label: '',
-                                answer: deducedText.replace(/^[a-zA-Z0-9][.)]\s*/, '').trim(),
-                                sourceLabel: 'AI Suggestion',
-                                sourceColor: '#8b5cf6',
-                                sourceBg: 'rgba(139, 92, 246, 0.09)',
-                                sourceUrl: null,
-                                isVerified: false,
-                                isStudyGuide: false,
-                                isAi: true
-                            }]);
-                        }
-                        setLog(`[AI Deduction] AI suggested confirmed wrong choice "${escapeHtml(matched.choiceText)}". Deduced remaining valid choice: <b>${escapeHtml(deducedText)}</b>`, "var(--accent-purple)");
-                        showToast('AI correction applied: one valid choice remained.', 3000);
-                        if (typeof onSuccess === 'function') {
-                            await onSuccess(deducedMatched);
-                        }
-                        return;
-                    } else {
-                        // More than 1 uneliminated choices remain; do NOT select the wrong answer!
-                        const wrongReason = `AI suggested "${matched.choiceText}", but it is confirmed INCORRECT by database.`;
-                        if (getAiAutoCopyOnFail()) {
-                            copyQuestionWithOptionalImage(que, promptText).catch(() => {});
-                        }
-                        showAiFallbackBar(que, qData, promptText, async () => {
-                            await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
-                        }, { reason: wrongReason, isAuthError: false });
-                        showToast(wrongReason, 4500);
-                        setLog(`[AI Wrong Answer Blocked] Question #${qData ? qData.qNum : ''}: ${wrongReason}`, "var(--accent-pink)");
-                        if (typeof onFallback === 'function') onFallback();
-                        return;
+                    // Never auto-promote a single remaining choice; reject the eliminated AI choice cleanly.
+                    const wrongReason = `AI suggested "${matched.choiceText}", but it is confirmed INCORRECT by database.`;
+                    if (getAiAutoCopyOnFail()) {
+                        copyQuestionWithOptionalImage(que, promptText).catch(() => {});
                     }
+                    showAiFallbackBar(que, qData, promptText, async () => {
+                        await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
+                    }, { reason: wrongReason, isAuthError: false });
+                    showToast(wrongReason, 4500);
+                    setLog(`[AI Wrong Answer Blocked] Question #${qData ? qData.qNum : ''}: ${wrongReason}`, "var(--accent-pink)");
+                    if (typeof onFallback === 'function') onFallback();
+                    return;
                 }
 
                 // Valid answer(s) that are NOT eliminated
@@ -20849,7 +20991,7 @@ function setupAccountTransferUI() {
                             ansNorm: normalizeChoice(rawAns),
                             questionType: qData.questionType || (typeof identifyQuestionType === 'function' ? identifyQuestionType(que) : (Array.isArray(qData.choices) && qData.choices.length > 0 ? 'multichoice' : 'shortanswer')),
                             choices: qData.choices || [],
-                            wrongAnswers: Array.from(getEliminatedChoicesForQuestion(que, qData, sCode) || []),
+                            wrongAnswers: isBrokenKeyQue ? [] : Array.from(getEliminatedChoicesForQuestion(que, qData, sCode) || []),
                             verified: false,
                             isAiSuggestion: true,
                             source: 'Google Gemini AI',
@@ -21778,6 +21920,13 @@ function setupAccountTransferUI() {
         let eliminatedCount = 0;
         const deltaQuestions = [];
 
+        const appendKeyHistory = (target, historyEntry) => {
+            if (!target || !historyEntry) return;
+            const list = Array.isArray(target.keyHistory) ? target.keyHistory.slice() : [];
+            list.push({ ...historyEntry, at: historyEntry.at || new Date().toISOString() });
+            target.keyHistory = list.slice(-5);
+        };
+
         newQuestions.forEach(newItem => {
             const rawQText = String(newItem.qRaw || newItem.question || '').trim();
             const qNorm = newItem.qNorm || normalizeText(rawQText) || rawQText.toLowerCase();
@@ -21807,14 +21956,19 @@ function setupAccountTransferUI() {
                 'google gemini ai'
             ]);
             const isLowerTrustSource = lowerTrustSources.has(sourceLabelLower) || lowerTrustSources.has(incomingSourceStr);
+            const isRecentMultiReviewRecovery = Boolean(
+                sourceLabelLower === 'cloud-recent' &&
+                newItem.verified === true &&
+                Boolean(ansRaw) &&
+                incomingEvType === 'moodle_review' &&
+                Number(newItem.distinctContributors) >= 2
+            );
             const isIncomingGroundTruth = !isLowerTrustSource && Boolean(
                 incomingEvType === 'moodle_review' ||
                 incomingEvType === 'moodle_100_percent' ||
                 incomingEvType === '100_percent' ||
-                incomingEvType === 'elimination_deduction' ||
                 sourceLabel === 'Review' ||
                 sourceLabel === 'moodle_100_percent' ||
-                sourceLabel === 'Elimination Deduction' ||
                 sourceLabel === 'Cloud-Verified' ||
                 incomingSourceStr === 'review_screen' ||
                 incomingSourceStr === 'grades-harvester' ||
@@ -21897,6 +22051,7 @@ function setupAccountTransferUI() {
 
             if (idx === -1) {
                 // Brand new question added to database
+                const entryVerified = Boolean(ansRaw) && Boolean(newItem.verified) && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted';
                 const entry = {
                     qRaw: newItem.qRaw || newItem.question,
                     qNorm: qNorm,
@@ -21904,7 +22059,7 @@ function setupAccountTransferUI() {
                     ansNorm: ansNorm,
                     answers: Array.isArray(newItem.answers) && newItem.answers.length > 0 ? newItem.answers : undefined,
                     choices: newItem.choices || [],
-                    verified: Boolean(newItem.verified),
+                    verified: entryVerified,
                     deduced: Boolean(newItem.deduced),
                     isAiSuggestion: Boolean(newItem.isAiSuggestion),
                     period: newItem.period || newItem.term || (typeof detectTermFromText === 'function' ? detectTermFromText(newItem.quizTitle || newItem.qRaw || '') : '') || 'General',
@@ -21915,21 +22070,13 @@ function setupAccountTransferUI() {
                     confirmations: ansRaw ? 1 : 0,
                     source: newItem.source || sourceLabel,
                     evidenceType: newItem.evidenceType || '',
-                    sources: [sourceLabel]
+                    sources: [sourceLabel],
+                    brokenKey: Boolean(newItem.brokenKey || incomingSourceStr === 'anomaly_demoted') && !entryVerified,
+                    ...(newItem.lastVerifiedAt ? { lastVerifiedAt: newItem.lastVerifiedAt } : (entryVerified ? { lastVerifiedAt: new Date().toISOString() } : {})),
+                    ...(newItem.lastEvidenceAt ? { lastEvidenceAt: newItem.lastEvidenceAt } : (incomingWrong.length > 0 ? { lastEvidenceAt: new Date().toISOString() } : {})),
+                    ...(Number.isFinite(Number(newItem.distinctContributors)) && Number(newItem.distinctContributors) > 0 ? { distinctContributors: Number(newItem.distinctContributors) } : {}),
+                    ...(Array.isArray(newItem.keyHistory) && newItem.keyHistory.length > 0 ? { keyHistory: newItem.keyHistory.slice(-5) } : {})
                 };
-
-                // Deduction check: if choices exist and all but 1 are eliminated
-                if (!entry.ansRaw && Array.isArray(entry.choices) && entry.choices.length > 1) {
-                    const wrongNorms = entry.wrongAnswers.map(w => w.norm);
-                    const remaining = entry.choices.filter(c => !wrongNorms.includes(normalizeChoice(c)));
-                    if (remaining.length === 1) {
-                        entry.ansRaw = remaining[0].replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                        entry.ansNorm = normalizeChoice(entry.ansRaw);
-                        entry.verified = true;
-                        entry.deduced = true;
-                        entry.sources.push('Elimination Deduction');
-                    }
-                }
 
                 existing.push(entry);
                 if (ansRaw) addedCount++;
@@ -21960,6 +22107,40 @@ function setupAccountTransferUI() {
                 if (newItem.wrongAnswerEvidence ||
                     newItem.evidenceType === 'moodle_review_elimination' || sourceLabel === 'Review') {
                     cur.wrongAnswerEvidence = true;
+                }
+                if (newItem.lastEvidenceAt) {
+                    const inEvMs = Date.parse(newItem.lastEvidenceAt);
+                    const curEvMs = Date.parse(cur.lastEvidenceAt || '');
+                    if (Number.isFinite(inEvMs) && (!Number.isFinite(curEvMs) || inEvMs > curEvMs)) {
+                        cur.lastEvidenceAt = newItem.lastEvidenceAt;
+                    }
+                } else if (isExplicitReviewFailure && incomingWrong.length > 0) {
+                    cur.lastEvidenceAt = new Date().toISOString();
+                }
+                if (Number.isFinite(Number(newItem.distinctContributors)) && Number(newItem.distinctContributors) > 0) {
+                    cur.distinctContributors = Math.max(Number(cur.distinctContributors) || 0, Number(newItem.distinctContributors));
+                }
+
+                // Reconcile Cloud-Community anomaly_demoted / brokenKey when local entry is unverified
+                const isIncomingAnomalyDemoted = incomingSourceStr === 'anomaly_demoted' || Boolean(newItem.brokenKey);
+                if (isIncomingAnomalyDemoted && !ansRaw && !cur.verified && (sourceLabelLower === 'cloud-community' || !isIncomingGroundTruth)) {
+                    if (cur.ansRaw || !cur.brokenKey || String(cur.source || '').toLowerCase() !== 'anomaly_demoted') {
+                        appendKeyHistory(cur, {
+                            event: 'demoted',
+                            previousAnswer: cur.ansRaw || '',
+                            previousSource: cur.source || '',
+                            source: newItem.source || sourceLabel
+                        });
+                        cur.ansRaw = '';
+                        cur.ansNorm = '';
+                        delete cur.answer;
+                        cur.verified = false;
+                        cur.isAiSuggestion = false;
+                        cur.confirmations = 0;
+                        if (incomingSourceStr === 'anomaly_demoted') cur.source = 'anomaly_demoted';
+                        cur.brokenKey = Boolean(newItem.brokenKey || incomingSourceStr === 'anomaly_demoted');
+                        curDeltaChanged = true;
+                    }
                 }
 
                 // Merge incoming wrong answers with weighting
@@ -22018,26 +22199,58 @@ function setupAccountTransferUI() {
                     const wrongNorm = typeof w === 'string' ? normalizeChoice(w) : (w.norm || normalizeChoice(w.text || ''));
                     return wrongNorm === ansNorm || unscriptDigits(wrongNorm) === unscriptDigits(ansNorm);
                 });
-                const canOverrideEliminated = Boolean(newItem.verified) && (!curHasEliminationEvidence || isIncomingGroundTruth);
+                const canOverrideEliminated = Boolean(ansRaw && newItem.verified && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted') &&
+                    (!curHasEliminationEvidence || isIncomingGroundTruth || isRecentMultiReviewRecovery);
+                const canClearBrokenOrDemoted = Boolean(isIncomingGroundTruth || isRecentMultiReviewRecovery);
+                const isCurBrokenOrDemoted = Boolean(cur.brokenKey || String(cur.source || '').toLowerCase() === 'anomaly_demoted');
+
                 if (ansRaw && (!answerIsPreviouslyEliminated || canOverrideEliminated)) {
                     if (!cur.ansRaw) {
-                        cur.ansRaw = ansRaw;
-                        cur.ansNorm = ansNorm;
-                        cur.verified = Boolean(newItem.verified);
-                        if (newItem.deduced) cur.deduced = true;
-                        cur.isAiSuggestion = Boolean(newItem.isAiSuggestion);
-                        cur.confirmations = 1;
-                        if (newItem.source) cur.source = newItem.source;
-                        addedCount++;
-                        curDeltaChanged = true;
+                        if (!isCurBrokenOrDemoted || canClearBrokenOrDemoted) {
+                            if (isCurBrokenOrDemoted) {
+                                appendKeyHistory(cur, {
+                                    event: 'recovered',
+                                    previousAnswer: '',
+                                    previousSource: cur.source || '',
+                                    answer: ansRaw,
+                                    source: newItem.source || sourceLabel
+                                });
+                            }
+                            cur.ansRaw = ansRaw;
+                            cur.ansNorm = ansNorm;
+                            cur.verified = Boolean(newItem.verified) && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted';
+                            if (newItem.deduced) cur.deduced = true;
+                            cur.isAiSuggestion = Boolean(newItem.isAiSuggestion);
+                            cur.confirmations = Math.max(1, Number(newItem.confirmations) || 1);
+                            if (newItem.source || isCurBrokenOrDemoted) cur.source = newItem.source || sourceLabel;
+                            if (cur.verified) {
+                                cur.brokenKey = false;
+                                cur.lastVerifiedAt = newItem.lastVerifiedAt || new Date().toISOString();
+                            }
+                            addedCount++;
+                            curDeltaChanged = true;
+                        }
                     } else {
                         const isSameAnswer = (cur.ansNorm === ansNorm || cur.ansRaw.toLowerCase() === ansRaw.toLowerCase());
                         if (isSameAnswer) {
                             cur.confirmations = (cur.confirmations || 1) + 1;
-                            if (newItem.verified) {
+                            if (newItem.verified && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted' && (!curHasEliminationEvidence || isIncomingGroundTruth || isRecentMultiReviewRecovery)) {
+                                if (isCurBrokenOrDemoted) {
+                                    appendKeyHistory(cur, {
+                                        event: 'recovered',
+                                        previousAnswer: cur.ansRaw || '',
+                                        previousSource: cur.source || '',
+                                        answer: ansRaw,
+                                        source: newItem.source || sourceLabel
+                                    });
+                                }
                                 cur.verified = true;
-                                if (newItem.deduced) cur.deduced = true;
                                 cur.isAiSuggestion = false;
+                                cur.brokenKey = false;
+                                if (String(cur.source || '').toLowerCase() === 'anomaly_demoted') {
+                                    cur.source = newItem.source || sourceLabel;
+                                }
+                                cur.lastVerifiedAt = newItem.lastVerifiedAt || cur.lastVerifiedAt || new Date().toISOString();
                             }
                             confirmedCount++;
                             curDeltaChanged = true;
@@ -22058,7 +22271,18 @@ function setupAccountTransferUI() {
                                 });
                             }
 
-                            if (newItem.verified && (!cur.verified || sourceLabel === 'Review' || isIncomingGroundTruth) && (!curHasEliminationEvidence || isIncomingGroundTruth)) {
+                            if (newItem.verified && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted' &&
+                                (!cur.verified || sourceLabel === 'Review' || isIncomingGroundTruth || isRecentMultiReviewRecovery) &&
+                                (!curHasEliminationEvidence || isIncomingGroundTruth || isRecentMultiReviewRecovery)) {
+                                if (isCurBrokenOrDemoted) {
+                                    appendKeyHistory(cur, {
+                                        event: 'recovered',
+                                        previousAnswer: cur.ansRaw || '',
+                                        previousSource: cur.source || '',
+                                        answer: ansRaw,
+                                        source: newItem.source || sourceLabel
+                                    });
+                                }
                                 cur.variations.push({
                                     ansRaw: cur.ansRaw,
                                     ansNorm: cur.ansNorm,
@@ -22071,7 +22295,9 @@ function setupAccountTransferUI() {
                                 cur.ansNorm = ansNorm;
                                 cur.verified = true;
                                 cur.isAiSuggestion = false;
+                                cur.brokenKey = false;
                                 cur.source = newItem.source || (sourceLabel === 'Review' ? 'Review' : sourceLabel);
+                                cur.lastVerifiedAt = newItem.lastVerifiedAt || new Date().toISOString();
                                 curDeltaChanged = true;
                             }
                             conflictCount++;
@@ -22080,26 +22306,11 @@ function setupAccountTransferUI() {
                 }
 
                 // Safety Guard: Purge confirmed answer from wrongAnswers ONLY when ground truth or non-eliminated!
-                if (cur.ansNorm && Array.isArray(cur.wrongAnswers) && (!curHasEliminationEvidence || isIncomingGroundTruth || cur.deduced)) {
+                if (cur.ansNorm && cur.verified && Array.isArray(cur.wrongAnswers) && (!curHasEliminationEvidence || isIncomingGroundTruth)) {
                     cur.wrongAnswers = cur.wrongAnswers.filter(w => {
                         const wNorm = typeof w === 'string' ? normalizeChoice(w) : (w.norm || normalizeChoice(w.text || ''));
                         return wNorm !== cur.ansNorm && unscriptDigits(wNorm) !== unscriptDigits(cur.ansNorm);
                     });
-                }
-
-                // Deduction check for existing item if still missing verified answer (or holds unverified AI guess)
-                if ((!cur.ansRaw || (!cur.verified && cur.isAiSuggestion)) && Array.isArray(cur.choices) && cur.choices.length > 1) {
-                    const wrongNorms = cur.wrongAnswers.map(w => w.norm);
-                    const remaining = cur.choices.filter(c => !wrongNorms.includes(normalizeChoice(c)));
-                    if (remaining.length === 1) {
-                        cur.ansRaw = remaining[0].replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                        cur.ansNorm = normalizeChoice(cur.ansRaw);
-                        cur.verified = true;
-                        cur.deduced = true;
-                        cur.isAiSuggestion = false;
-                        if (!cur.sources.includes('Elimination Deduction')) cur.sources.push('Elimination Deduction');
-                        curDeltaChanged = true;
-                    }
                 }
 
                 if (curDeltaChanged && (cur.ansRaw || (cur.wrongAnswerEvidence && Array.isArray(cur.wrongAnswers) && cur.wrongAnswers.length > 0))) {
@@ -22620,7 +22831,7 @@ function setupAccountTransferUI() {
             const parsedVer = parseIncomingAnswerPayload(verData, cleanSubCode).map(q => ({
                 ...q,
                 source: q.source || 'verified_db',
-                verified: true
+                verified: Boolean(q.ansRaw) && String(q.source || '').toLowerCase() !== 'anomaly_demoted' && !q.deduced
             }));
             mergeAnswersIntoCache(cleanSubCode, parsedVer, 'Cloud-Verified');
             verifiedCount = parsedVer.length;
@@ -22815,24 +23026,34 @@ function setupAccountTransferUI() {
         } else if (payload && Array.isArray(payload.questions)) {
             list = payload.questions;
         }
-        return list.map(q => ({
-            qRaw: q.question || q.qRaw,
-            qNorm: normalizeText(q.question || q.qRaw),
-            ansRaw: q.answer || q.ansRaw,
-            ansNorm: normalizeChoice(q.answer || q.ansRaw),
-            answers: Array.isArray(q.answers) && q.answers.length > 0 ? q.answers : undefined,
-            questionType: q.questionType || undefined,
-            wrongAnswers: Array.isArray(q.wrongAnswers) ? q.wrongAnswers : [],
-            wrongAnswerEvidence: Boolean(q.wrongAnswerEvidence || q.evidenceType === 'moodle_review_elimination'),
-            choices: q.choices || [],
-            verified: q.verified !== false,
-            deduced: Boolean(q.deduced),
-            isAiSuggestion: Boolean(q.isAiSuggestion || q.evidenceType === 'ai_inference'),
-            evidenceType: q.evidenceType || '',
-            originLabel: q.originLabel || '',
-            confirmations: Number(q.confirmations) || 1,
-            source: q.source || 'db'
-        }));
+        return list.map(q => {
+            const ansRaw = q.answer || q.ansRaw || '';
+            const sourceStr = q.source || 'db';
+            const isDeduced = Boolean(q.deduced);
+            return {
+                qRaw: q.question || q.qRaw,
+                qNorm: normalizeText(q.question || q.qRaw),
+                ansRaw,
+                ansNorm: normalizeChoice(ansRaw),
+                answers: Array.isArray(q.answers) && q.answers.length > 0 ? q.answers : undefined,
+                questionType: q.questionType || undefined,
+                wrongAnswers: Array.isArray(q.wrongAnswers) ? q.wrongAnswers : [],
+                wrongAnswerEvidence: Boolean(q.wrongAnswerEvidence || q.evidenceType === 'moodle_review_elimination'),
+                choices: q.choices || [],
+                verified: Boolean(ansRaw) && q.verified !== false && String(sourceStr).toLowerCase() !== 'anomaly_demoted' && !isDeduced,
+                deduced: isDeduced,
+                isAiSuggestion: Boolean(q.isAiSuggestion || q.evidenceType === 'ai_inference'),
+                evidenceType: q.evidenceType || '',
+                originLabel: q.originLabel || '',
+                confirmations: Number(q.confirmations) || 1,
+                source: sourceStr,
+                brokenKey: Boolean(q.brokenKey || String(sourceStr).toLowerCase() === 'anomaly_demoted'),
+                ...(q.lastVerifiedAt ? { lastVerifiedAt: q.lastVerifiedAt } : {}),
+                ...(q.lastEvidenceAt ? { lastEvidenceAt: q.lastEvidenceAt } : {}),
+                ...(Array.isArray(q.keyHistory) && q.keyHistory.length > 0 ? { keyHistory: q.keyHistory.slice(-5) } : {}),
+                ...(Number.isFinite(Number(q.distinctContributors)) && Number(q.distinctContributors) > 0 ? { distinctContributors: Number(q.distinctContributors) } : {})
+            };
+        });
     }
 
     // Parse Moodle question grade accurately for arbitrary numbers and decimals (e.g. 1.00 out of 1.00, 3.40 out of 5.00, 2.10 out of 3.00, 0.00 out of 2.00, or 1.00 / 1.00)
@@ -22879,7 +23100,7 @@ function setupAccountTransferUI() {
 
         // Clone and strip any toolkit-injected badges so toolkit's own check icons don't trigger false positives
         const clone = elem.cloneNode(true);
-        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
+        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-broken-key-warning, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
 
         if (clone.querySelector('.correct, .text-success, .fa-check, .fa-check-circle, .feedbackimage[alt="Correct" i], .feedbackimage[title="Correct" i], img[alt="Correct" i], img[title="Correct" i], img[src*="tick" i], img[src*="correct" i]:not([src*="incorrect" i]), img[src*="check" i], [title="Correct" i], [aria-label="Correct" i], svg[class*="check" i], svg[data-icon="check"], i[data-icon="check"]')) return true;
 
@@ -22895,7 +23116,7 @@ function setupAccountTransferUI() {
 
         // Clone and strip any toolkit-injected badges
         const clone = elem.cloneNode(true);
-        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
+        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-broken-key-warning, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
 
         if (clone.querySelector('.incorrect, .text-danger, .fa-remove, .fa-times, .fa-close, .fa-times-circle, .feedbackimage[alt*="Incorrect" i], .feedbackimage[title*="Incorrect" i], img[alt*="Incorrect" i], img[title*="Incorrect" i], img[src*="cross" i], img[src*="incorrect" i], [title="Incorrect" i], [aria-label="Incorrect" i], svg[class*="times" i], svg[class*="cross" i], svg[data-icon="times"], i[data-icon="times"]')) return true;
 
@@ -23139,82 +23360,12 @@ function setupAccountTransferUI() {
                         rowIsWrong,
                         wrongAnswers: rowIsWrong && selectedAnswer ? [selectedAnswer] : [],
                         ansRaw: rowIsCorrect ? selectedAnswer : '',
-                        verified: rowIsCorrect,
-                        deduced: false
+                        verified: rowIsCorrect
                     });
                 });
 
-                // Second pass: Smart Elimination & Deduction
-                // 1. Identify which choices are already verified as correct answers across the rows
-                const verifiedChoiceNorms = new Set(
-                    rowAnalyses.filter(r => r.verified && r.ansRaw).map(r => normalizeChoice(r.ansRaw))
-                );
-
-                // 2. Identify remaining unassigned choices from allMatchingOptions
-                let remainingChoices = Array.from(allMatchingOptions).filter(
-                    opt => !verifiedChoiceNorms.has(normalizeChoice(opt))
-                );
-
-                // 3. Iterative single-candidate deduction & 2-swap detection
-                let deductionMade = true;
-                while (deductionMade) {
-                    deductionMade = false;
-                    const unverifiedRows = rowAnalyses.filter(r => !r.verified);
-                    if (unverifiedRows.length === 0 || remainingChoices.length === 0) break;
-
-                    // Special case: 2-choice swap detection
-                    // If exactly 2 unverified rows remain, and remainingChoices has size 2,
-                    // and each row's wrong answer matches one of the remaining choices:
-                    if (unverifiedRows.length === 2 && remainingChoices.length === 2) {
-                        const r1 = unverifiedRows[0];
-                        const r2 = unverifiedRows[1];
-                        const r1WrongNorms = r1.wrongAnswers.map(w => normalizeChoice(w));
-                        const r2WrongNorms = r2.wrongAnswers.map(w => normalizeChoice(w));
-                        const c1 = remainingChoices[0];
-                        const c2 = remainingChoices[1];
-                        const c1Norm = normalizeChoice(c1);
-                        const c2Norm = normalizeChoice(c2);
-
-                        if (r1WrongNorms.includes(c1Norm) && r2WrongNorms.includes(c2Norm)) {
-                            r1.ansRaw = c2;
-                            r1.verified = true;
-                            r1.deduced = true;
-                            r2.ansRaw = c1;
-                            r2.verified = true;
-                            r2.deduced = true;
-                            remainingChoices = [];
-                            deductionMade = true;
-                            break;
-                        } else if (r1WrongNorms.includes(c2Norm) && r2WrongNorms.includes(c1Norm)) {
-                            r1.ansRaw = c1;
-                            r1.verified = true;
-                            r1.deduced = true;
-                            r2.ansRaw = c2;
-                            r2.verified = true;
-                            r2.deduced = true;
-                            remainingChoices = [];
-                            deductionMade = true;
-                            break;
-                        }
-                    }
-
-                    // General deduction: Any unverified row where exactly 1 choice from remainingChoices is not eliminated
-                    for (const uRow of unverifiedRows) {
-                        const uWrongNorms = new Set(uRow.wrongAnswers.map(w => normalizeChoice(w)));
-                        const possibleCandidates = remainingChoices.filter(c => !uWrongNorms.has(normalizeChoice(c)));
-                        if (possibleCandidates.length === 1) {
-                            const deducedChoice = possibleCandidates[0];
-                            uRow.ansRaw = deducedChoice;
-                            uRow.verified = true;
-                            uRow.deduced = true;
-                            remainingChoices = remainingChoices.filter(c => normalizeChoice(c) !== normalizeChoice(deducedChoice));
-                            deductionMade = true;
-                            break;
-                        }
-                    }
-                }
-
-                // Push processed rowAnalyses into matchingEvidence
+                // Emit matchingEvidence ONLY for rows explicitly confirmed by Moodle checkmark/full-mark or explicitly marked wrong.
+                // Multi-row permutation deduction stays visual-only on the review DOM and is never persisted as verified.
                 rowAnalyses.forEach(analysis => {
                     if (!analysis.verified && analysis.wrongAnswers.length === 0) return;
                     const isRowWrong = analysis.rowIsWrong && !analysis.verified;
@@ -23228,8 +23379,8 @@ function setupAccountTransferUI() {
                         wrongAnswers: normalizeWrongAnswers(analysis.wrongAnswers),
                         choices: Array.from(allMatchingOptions),
                         verified: analysis.verified,
-                        deduced: analysis.deduced,
-                        evidenceType: analysis.deduced ? 'elimination_deduction' : (analysis.rowIsWrong ? 'moodle_review_elimination' : 'moodle_review'), // evidenceType: rowIsWrong ? 'moodle_review_elimination' : 'moodle_review'
+                        deduced: false,
+                        evidenceType: isRowWrong ? 'moodle_review_elimination' : 'moodle_review',
                         wrongAnswerEvidence: analysis.wrongAnswers.length > 0,
                         period: (typeof detectTermFromText === 'function' ? detectTermFromText(quizTitle) : '') || 'General',
                         quizTitle,
@@ -23461,21 +23612,6 @@ function setupAccountTransferUI() {
                 }
             }
 
-            // 3. Real-time Deduction by Elimination on Review screen:
-            // If answer is not yet known, but choices are available (e.g. True/False where 1 is wrong, or 4-choice where 3 are wrong)
-            let isDeduced = false;
-            if (!rightAnswer && wrongAnswers.length > 0 && Array.isArray(qData.choices) && qData.choices.length > 1) {
-                const uneliminated = qData.choices.filter(c => {
-                    const normC = normalizeChoice(c);
-                    return !wrongAnswers.some(w => normalizeChoice(w) === normC);
-                });
-                if (uneliminated.length === 1) {
-                    rightAnswer = uneliminated[0];
-                    isVerified = true;
-                    isDeduced = true;
-                }
-            }
-
             if (!isMatchingQuestion && (rightAnswer || wrongAnswers.length > 0)) {
                 if (rightAnswer) correctCount++;
                 eliminatedTotal += wrongAnswers.length;
@@ -23495,7 +23631,7 @@ function setupAccountTransferUI() {
                     wrongAnswers: normalizeWrongAnswers(wrongAnswers),
                     choices: qData.choices,
                     verified: isVerified,
-                    deduced: isDeduced,
+                    deduced: false,
                     evidenceType: isVerified ? 'moodle_review' :
                         (wrongAnswers.length > 0 ? 'moodle_review_elimination' : 'community_report'),
                     wrongAnswerEvidence: wrongAnswers.length > 0,
@@ -24632,7 +24768,20 @@ function setupAccountTransferUI() {
                 let eliminatedRowCount = 0;
                 const totalMatchingRows = matchingRows.length;
 
-                matchingRows.forEach((row) => {
+                const allMatchingOptions = new Set();
+                matchingRows.forEach(row => {
+                    const select = row.querySelector('select');
+                    if (select) {
+                        Array.from(select.options || []).forEach(opt => {
+                            const optText = (opt.text || opt.innerText || '').trim();
+                            if (optText && opt.value && !optText.toLowerCase().includes('choose')) {
+                                allMatchingOptions.add(optText);
+                            }
+                        });
+                    }
+                });
+
+                const visualRows = matchingRows.map((row) => {
                     const promptCell = row.querySelector('td.text, td:first-child');
                     const prompt = promptCell ? cleanDOMToAI(promptCell).trim() : '';
                     const promptNorm = normalizeText(prompt);
@@ -24648,16 +24797,91 @@ function setupAccountTransferUI() {
                         : null;
                     const mCached = cachedDb.find(q => (q.qNorm || normalizeText(q.qRaw || q.question || '')) === promptNorm);
 
-                    const isRowDeduced = Boolean((mHarvested && mHarvested.deduced) || (mCached && mCached.deduced));
-                    const isRowVerified = Boolean(isRowDeduced || (mHarvested && mHarvested.verified) || (mCached && mCached.verified) || isFullMark || hasChoiceCheckmark(row));
+                    const isRowVerified = Boolean(!hasChoiceCross(row) && ((mHarvested && mHarvested.verified) || (mCached && mCached.verified) || isFullMark || hasChoiceCheckmark(row)));
                     const resolvedAnswer = (mHarvested && mHarvested.ansRaw) || (mCached && (mCached.ansRaw || mCached.answer)) || (isRowVerified ? selectedAnswer : '');
-                    const isRowWrong = Boolean(!isRowVerified && (hasChoiceCross(row) || (mHarvested && mHarvested.wrongAnswers && mHarvested.wrongAnswers.length > 0) || (mCached && mCached.wrongAnswers && mCached.wrongAnswers.length > 0)));
+                    const rowWrongList = [];
+                    if (!isRowVerified && hasChoiceCross(row) && selectedAnswer) rowWrongList.push(selectedAnswer);
+                    [mHarvested && mHarvested.wrongAnswers, mCached && mCached.wrongAnswers].forEach(list => {
+                        if (Array.isArray(list)) {
+                            list.forEach(w => {
+                                const wTxt = typeof w === 'string' ? w : (w && (w.text || w.norm) || '');
+                                if (wTxt && !rowWrongList.some(x => normalizeChoice(x) === normalizeChoice(wTxt))) {
+                                    rowWrongList.push(wTxt);
+                                }
+                            });
+                        }
+                    });
+                    const isRowWrong = Boolean(!isRowVerified && (hasChoiceCross(row) || rowWrongList.length > 0));
 
+                    return {
+                        row,
+                        selectedAnswer,
+                        isRowVerified,
+                        isRowWrong,
+                        resolvedAnswer,
+                        wrongAnswers: rowWrongList,
+                        visualDeduced: false,
+                        visualDeducedAnswer: ''
+                    };
+                });
+
+                // Visual-only permutation deduction on review DOM (never persisted to cache/database)
+                const verifiedVisualNorms = new Set(
+                    visualRows.filter(r => r.isRowVerified && r.resolvedAnswer).map(r => normalizeChoice(r.resolvedAnswer))
+                );
+                let remainingVisualChoices = Array.from(allMatchingOptions).filter(
+                    opt => !verifiedVisualNorms.has(normalizeChoice(opt))
+                );
+                let visualDeductionMade = true;
+                while (visualDeductionMade) {
+                    visualDeductionMade = false;
+                    const unverifiedVisual = visualRows.filter(r => !r.isRowVerified && !r.visualDeduced);
+                    if (unverifiedVisual.length === 0 || remainingVisualChoices.length === 0) break;
+
+                    if (unverifiedVisual.length === 2 && remainingVisualChoices.length === 2) {
+                        const r1 = unverifiedVisual[0];
+                        const r2 = unverifiedVisual[1];
+                        const r1WrongNorms = r1.wrongAnswers.map(w => normalizeChoice(w));
+                        const r2WrongNorms = r2.wrongAnswers.map(w => normalizeChoice(w));
+                        const c1 = remainingVisualChoices[0];
+                        const c2 = remainingVisualChoices[1];
+                        const c1Norm = normalizeChoice(c1);
+                        const c2Norm = normalizeChoice(c2);
+                        if (r1WrongNorms.includes(c1Norm) && r2WrongNorms.includes(c2Norm)) {
+                            r1.visualDeduced = true; r1.visualDeducedAnswer = c2;
+                            r2.visualDeduced = true; r2.visualDeducedAnswer = c1;
+                            remainingVisualChoices = [];
+                            visualDeductionMade = true;
+                            break;
+                        } else if (r1WrongNorms.includes(c2Norm) && r2WrongNorms.includes(c1Norm)) {
+                            r1.visualDeduced = true; r1.visualDeducedAnswer = c1;
+                            r2.visualDeduced = true; r2.visualDeducedAnswer = c2;
+                            remainingVisualChoices = [];
+                            visualDeductionMade = true;
+                            break;
+                        }
+                    }
+
+                    for (const uRow of unverifiedVisual) {
+                        const uWrongNorms = new Set(uRow.wrongAnswers.map(w => normalizeChoice(w)));
+                        const possible = remainingVisualChoices.filter(c => !uWrongNorms.has(normalizeChoice(c)));
+                        if (possible.length === 1) {
+                            uRow.visualDeduced = true;
+                            uRow.visualDeducedAnswer = possible[0];
+                            remainingVisualChoices = remainingVisualChoices.filter(c => normalizeChoice(c) !== normalizeChoice(possible[0]));
+                            visualDeductionMade = true;
+                            break;
+                        }
+                    }
+                }
+
+                visualRows.forEach((vRow) => {
+                    const { row, selectedAnswer, isRowVerified, isRowWrong, resolvedAnswer, visualDeduced, visualDeducedAnswer } = vRow;
                     if (isRowVerified && resolvedAnswer) {
                         verifiedRowCount++;
-                        if (isRowDeduced) deducedRowCount++;
-                    } else if (isRowWrong) {
-                        eliminatedRowCount++;
+                    } else {
+                        if (visualDeduced && visualDeducedAnswer) deducedRowCount++;
+                        if (isRowWrong) eliminatedRowCount++;
                     }
 
                     // Per-row visual badge injection
@@ -24667,17 +24891,17 @@ function setupAccountTransferUI() {
                         const rowBadge = document.createElement('div');
                         rowBadge.className = 'amaes-matching-row-badge';
                         rowBadge.style.cssText = 'display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;';
-                        if (isRowDeduced && resolvedAnswer) {
-                            rowBadge.style.background = 'rgba(6, 182, 212, 0.12)';
-                            rowBadge.style.border = '1px solid rgba(6, 182, 212, 0.35)';
-                            rowBadge.style.color = '#0e7490';
-                            rowBadge.innerHTML = `<span style="font-weight:700;">Deduced:</span> <span>${escapeHtml(resolvedAnswer)}</span> <span style="font-size:10px; opacity:0.85;">(Elimination)</span>`;
-                            controlCell.appendChild(rowBadge);
-                        } else if (isRowVerified && resolvedAnswer) {
+                        if (isRowVerified && resolvedAnswer) {
                             rowBadge.style.background = 'rgba(16, 185, 129, 0.12)';
                             rowBadge.style.border = '1px solid rgba(16, 185, 129, 0.35)';
                             rowBadge.style.color = '#059669';
                             rowBadge.innerHTML = `<span style="font-weight:700;">Verified:</span> <span>${escapeHtml(resolvedAnswer)}</span>`;
+                            controlCell.appendChild(rowBadge);
+                        } else if (visualDeduced && visualDeducedAnswer) {
+                            rowBadge.style.background = 'rgba(6, 182, 212, 0.12)';
+                            rowBadge.style.border = '1px solid rgba(6, 182, 212, 0.35)';
+                            rowBadge.style.color = '#0e7490';
+                            rowBadge.innerHTML = `<span style="font-weight:700;">Visual Hint:</span> <span>${escapeHtml(visualDeducedAnswer)}</span> <span style="font-size:10px; opacity:0.85;">(Unverified)</span>`;
                             controlCell.appendChild(rowBadge);
                         } else if (isRowWrong && selectedAnswer) {
                             rowBadge.style.background = 'rgba(239, 68, 68, 0.12)';
@@ -24709,17 +24933,15 @@ function setupAccountTransferUI() {
                         box-shadow: 0 1px 3px rgba(0,0,0,0.04);
                         cursor: default;
                     `;
-                    const labelText = deducedRowCount > 0
-                        ? `Saved (${totalMatchingRows - deducedRowCount} Verified, ${deducedRowCount} Deduced)`
-                        : 'Saved to Study Bank';
-                    pill.title = `All ${totalMatchingRows} matching items resolved (${totalMatchingRows - deducedRowCount} verified directly, ${deducedRowCount} deduced by elimination) and saved to study database.`;
+                    const labelText = 'Saved to Study Bank';
+                    pill.title = `All ${totalMatchingRows} matching items verified and saved to study database.`;
                     pill.innerHTML = `${isCloudSharingOn ? (ICONS.cloudUpload || ICONS.cloud) : ICONS.database} <span>${labelText}</span>`;
 
                     if (outcomeBox && !outcomeBox.querySelector('.amaes-review-outcome-banner')) {
                         const banner = document.createElement('div');
                         banner.className = 'amaes-review-outcome-banner';
                         banner.style.cssText = 'margin-top: 8px; padding: 7px 12px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); color: #065f46; display: flex; align-items: center; gap: 7px;';
-                        banner.innerHTML = `<span style="display:inline-flex;">${ICONS.check}</span> <span>All ${totalMatchingRows} matching items resolved (${totalMatchingRows - deducedRowCount} verified directly, ${deducedRowCount} deduced by elimination) and cataloged into study bank.</span>`;
+                        banner.innerHTML = `<span style="display:inline-flex;">${ICONS.check}</span> <span>All ${totalMatchingRows} matching items verified directly and cataloged into study bank.</span>`;
                         outcomeBox.appendChild(banner);
                     }
                 } else if (verifiedRowCount > 0) {
@@ -25000,40 +25222,8 @@ function setupAccountTransferUI() {
                 }
             }
 
-            // Real-time Deduction by Elimination on Review screen
-            let isDeduced = Boolean((harvestedItem && harvestedItem.deduced) || (dbEntry && dbEntry.deduced));
-            if (!ansText && wrongNorms.length > 0 && Array.isArray(qData.choices) && qData.choices.length > 1) {
-                const uneliminated = qData.choices.filter(c => {
-                    const normC = normalizeChoice(c);
-                    return !wrongNorms.some(w => w === normC || unscriptDigits(w) === unscriptDigits(normC));
-                });
-                if (uneliminated.length === 1) {
-                    ansText = uneliminated[0].replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                    isDeduced = true;
-                    isDebunked = false;
-                    if (dbEntry) {
-                        dbEntry.ansRaw = ansText;
-                        dbEntry.ansNorm = normalizeChoice(ansText);
-                        dbEntry.answer = ansText;
-                        dbEntry.verified = true;
-                        dbEntry.deduced = true;
-                        dbEntry.wrongAnswers = wrongList;
-                        if (cachedDb && cachedDb.length > 0) {
-                            setCachedAnswers(subCode, cachedDb);
-                        }
-                    }
-                    if (harvestedItem) {
-                        harvestedItem.ansRaw = ansText;
-                        harvestedItem.ansNorm = normalizeChoice(ansText);
-                        harvestedItem.verified = true;
-                        harvestedItem.deduced = true;
-                        harvestedItem.wrongAnswers = wrongList;
-                    }
-                }
-            }
-
-            const hasMoodleOrDeducedProof = isConfirmedByMoodle || isDeduced;
-            const isVerified = Boolean(!isDebunked && ansText && (hasMoodleOrDeducedProof || (!isZeroMark && ((harvestedItem && harvestedItem.verified) || (dbEntry && dbEntry.verified)))));
+            const hasMoodleProof = isConfirmedByMoodle;
+            const isVerified = Boolean(!isDebunked && ansText && (hasMoodleProof || (!isZeroMark && ((harvestedItem && harvestedItem.verified) || (dbEntry && dbEntry.verified)))));
 
             const infoCol = que.querySelector('.info');
             const contentCol = que.querySelector('.content');
@@ -25070,7 +25260,7 @@ function setupAccountTransferUI() {
                         cursor: default;
                     `;
                     pill.title = `Correct answer "${ansText}" saved to Study Bank for your next attempt and classmates!`;
-                    pill.innerHTML = `${ICONS.cloudUpload || ICONS.cloud} <span>${isDeduced ? 'Deduced & Saved' : 'Saved to Study Bank'}</span>`;
+                    pill.innerHTML = `${ICONS.cloudUpload || ICONS.cloud} <span>Saved to Study Bank</span>`;
                 } else {
                     pill.style.cssText = `
                         display: inline-flex;
@@ -25089,7 +25279,7 @@ function setupAccountTransferUI() {
                         cursor: default;
                     `;
                     pill.title = `Correct answer "${ansText}" saved locally (Community sharing toggle is OFF)`;
-                    pill.innerHTML = `${ICONS.database} <span>${isDeduced ? 'Deduced Locally' : 'Saved Locally'}</span>`;
+                    pill.innerHTML = `${ICONS.database} <span>Saved Locally</span>`;
                 }
 
                 // 2. In-Question Outcome Banner
@@ -25129,7 +25319,7 @@ function setupAccountTransferUI() {
                     banner.innerHTML = `
                         <div style="display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                             ${isCloudSharingOn ? (ICONS.cloudUpload || ICONS.cloud) : ICONS.database}
-                            <span><b>${isDeduced ? 'Deduced' : 'Verified'} Answer${checkmarkedTexts.length > 1 ? 's' : ''}:</b> &ldquo;${escapeHtml(ansText)}&rdquo;${(isPartialMark && gradeInfo.earned !== null && gradeInfo.max !== null) ? ` (Partial: ${gradeInfo.earned}/${gradeInfo.max})` : ''}</span>
+                            <span><b>Verified Answer${checkmarkedTexts.length > 1 ? 's' : ''}:</b> &ldquo;${escapeHtml(ansText)}&rdquo;${(isPartialMark && gradeInfo.earned !== null && gradeInfo.max !== null) ? ` (Partial: ${gradeInfo.earned}/${gradeInfo.max})` : ''}</span>
                         </div>
                         <span style="font-size: 10px; padding: 2px 7px; border-radius: 4px; font-weight: 700; white-space: nowrap; background: ${isCloudSharingOn ? 'rgba(16, 185, 129, 0.25)' : 'rgba(59, 130, 246, 0.25)'};">
                             ${isCloudSharingOn ? 'Saved to Study Bank' : 'Saved Locally'}
@@ -25645,8 +25835,11 @@ function setupAccountTransferUI() {
         `;
 
         function generatePayload(code, qList) {
-            // Only export questions that have a verified or deduced answer
-            const validQuestions = qList.filter(q => Boolean(q.ansRaw || q.answer || q.correctAnswer));
+            // Export questions that have a verified/candidate answer OR confirmed wrong-answer elimination evidence
+            const validQuestions = qList.filter(q => Boolean(
+                q.ansRaw || q.answer || q.correctAnswer ||
+                (Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0)
+            ));
             const cInfo = (typeof courseInfo !== 'undefined' && courseInfo) ? courseInfo :
                           (typeof detectedCourseInfo !== 'undefined' && detectedCourseInfo) ? detectedCourseInfo :
                           (typeof detectCourseInfo === 'function' ? detectCourseInfo() : null);
@@ -25659,16 +25852,24 @@ function setupAccountTransferUI() {
                 contributor: "community",
                 timestamp: new Date().toISOString(),
                 totalQuestions: validQuestions.length,
-                questions: validQuestions.map(q => ({
-                    question: q.qRaw || q.question || q.qText || "",
-                    answer: q.ansRaw || q.answer || q.correctAnswer || "",
-                    choices: q.choices || [],
-                    wrongAnswers: Array.isArray(q.wrongAnswers) ? q.wrongAnswers.map(w => typeof w === 'string' ? w : (w && w.text ? w.text : w)) : [],
-                    confidence: typeof q.confidence === 'number' ? q.confidence : 1.0,
-                    period: q.period || q.term || 'General',
-                    quizTitle: q.quizTitle || '',
-                    source: q.source || "community_contribute"
-                }))
+                questions: validQuestions.map(q => {
+                    const ans = q.ansRaw || q.answer || q.correctAnswer || "";
+                    const wrongList = Array.isArray(q.wrongAnswers) ? q.wrongAnswers.map(w => typeof w === 'string' ? w : (w && w.text ? w.text : w)) : [];
+                    return {
+                        question: q.qRaw || q.question || q.qText || "",
+                        answer: ans,
+                        choices: q.choices || [],
+                        wrongAnswers: wrongList,
+                        ...(wrongList.length > 0 && !ans ? {
+                            wrongAnswerEvidence: true,
+                            evidenceType: q.evidenceType || 'moodle_review_elimination'
+                        } : {}),
+                        confidence: typeof q.confidence === 'number' ? q.confidence : 1.0,
+                        period: q.period || q.term || 'General',
+                        quizTitle: q.quizTitle || '',
+                        source: q.source || "community_contribute"
+                    };
+                })
             };
         }
 

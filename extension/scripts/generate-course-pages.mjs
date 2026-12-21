@@ -80,19 +80,45 @@ export function getAnswerText(q) {
   return '';
 }
 
-export function dedupeChoices(rawChoices) {
+export function normalizeOptionComparisonKey(value) {
+  return String(value ?? '')
+    .trim()
+    .replace(/^[a-z]\s*[.)]\s+/i, '')
+    .replace(/[\u2010-\u2014\u2212]/g, '-')
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .replace(/[.:?!;,]+$/, '')
+    .trim();
+}
+
+export function dedupeChoices(rawChoices, maxItems = 6) {
   if (!Array.isArray(rawChoices) || rawChoices.length === 0) return [];
   const seen = new Set();
   const out = [];
   for (const raw of rawChoices) {
-    const clean = String(raw || '').replace(/^[a-e]\.\s+/i, '').trim();
-    const key = clean.toLowerCase();
-    if (clean && !seen.has(key)) {
+    const clean = String(raw || '').replace(/^[a-z]\s*[.)]\s+/i, '').trim();
+    const key = normalizeOptionComparisonKey(clean);
+    if (clean && key && !seen.has(key)) {
       seen.add(key);
       out.push(clean);
     }
   }
-  return out.slice(0, 6);
+  return out.slice(0, maxItems);
+}
+
+function dedupeWrongAnswers(rawWrong) {
+  if (!Array.isArray(rawWrong) || rawWrong.length === 0) return [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of rawWrong) {
+    const clean = String(raw ?? '').trim();
+    const key = normalizeOptionComparisonKey(clean);
+    if (clean && key && !seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out;
 }
 
 export function buildCourseSlug(code, title) {
@@ -230,9 +256,11 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
 
   const allCodes = Array.from(new Set([...rootMap.keys(), ...sgMap.keys()])).sort();
   const courses = [];
+  const unansweredCourseMeta = {};
   let totalVerified = 0;
   let totalQuestions = 0;
   let totalRaw = 0;
+  let totalUnansweredKnownWrong = 0;
 
   for (const code of allCodes) {
     const rootEntry = rootMap.get(code) || null;
@@ -275,6 +303,7 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
     const seenQ = new Set();
     const demotedKeys = new Set();
     const wrongAnswersByKey = new Map();
+    const unansweredByKey = new Map();
     const questions = [];
     let verifiedCount = 0;
 
@@ -287,20 +316,47 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
       if (String(q.source || '').trim().toLowerCase() === 'anomaly_demoted') {
         demotedKeys.add(dedupeKey);
       }
-      if (Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0) {
+      const wrongList = dedupeWrongAnswers(q.wrongAnswers);
+      if (wrongList.length > 0) {
         let wrongSet = wrongAnswersByKey.get(dedupeKey);
         if (!wrongSet) {
           wrongSet = new Set();
           wrongAnswersByKey.set(dedupeKey, wrongSet);
         }
-        for (const w of q.wrongAnswers) {
+        for (const w of wrongList) {
           const normW = String(w ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
           if (normW) wrongSet.add(normW);
+          const compW = normalizeOptionComparisonKey(w);
+          if (compW) wrongSet.add(compW);
         }
       }
 
       const ansText = getAnswerText(q);
-      if (!ansText) continue;
+      if (!ansText) {
+        if (wrongList.length > 0) {
+          const existingUnanswered = unansweredByKey.get(dedupeKey);
+          const qChoices = dedupeChoices(q.choices, 8);
+          if (existingUnanswered) {
+            existingUnanswered.wrongAnswers = dedupeWrongAnswers([...existingUnanswered.wrongAnswers, ...wrongList]);
+            existingUnanswered.choices = dedupeChoices([...existingUnanswered.choices, ...qChoices], 8);
+            existingUnanswered.brokenKey = Boolean(existingUnanswered.brokenKey || q.brokenKey);
+            if (!existingUnanswered.source && q.source) existingUnanswered.source = String(q.source);
+            if (q.lastEvidenceAt && (!existingUnanswered.lastEvidenceAt || String(q.lastEvidenceAt) > existingUnanswered.lastEvidenceAt)) {
+              existingUnanswered.lastEvidenceAt = String(q.lastEvidenceAt);
+            }
+          } else {
+            unansweredByKey.set(dedupeKey, {
+              question: qText,
+              wrongAnswers: wrongList,
+              choices: qChoices,
+              brokenKey: Boolean(q.brokenKey),
+              source: q.source ? String(q.source) : '',
+              lastEvidenceAt: q.lastEvidenceAt ? String(q.lastEvidenceAt) : ''
+            });
+          }
+        }
+        continue;
+      }
       if (seenQ.has(dedupeKey)) continue;
       seenQ.add(dedupeKey);
 
@@ -330,10 +386,15 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
       const wrongSet = wrongAnswersByKey.get(dedupeKey);
       if (wrongSet) {
         const normAns = ansText.toLowerCase().replace(/\s+/g, ' ');
-        if (wrongSet.has(normAns)) continue;
+        const compAns = normalizeOptionComparisonKey(ansText);
+        if (wrongSet.has(normAns) || (compAns && wrongSet.has(compAns))) continue;
         if (
           Array.isArray(q.answers) &&
-          q.answers.some((a) => wrongSet.has(String(a ?? '').trim().toLowerCase().replace(/\s+/g, ' ')))
+          q.answers.some((a) => {
+            const na = String(a ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const ca = normalizeOptionComparisonKey(a);
+            return wrongSet.has(na) || (ca && wrongSet.has(ca));
+          })
         ) {
           continue;
         }
@@ -352,7 +413,45 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
       questions.push(entry);
     }
 
-    if (questions.length === 0) continue;
+    const unansweredQuestions = [];
+    for (const [dedupeKey, item] of unansweredByKey.entries()) {
+      if (seenQ.has(dedupeKey)) continue;
+      const wrongKeySet = new Set(item.wrongAnswers.map((w) => normalizeOptionComparisonKey(w)).filter(Boolean));
+      const allChoicesWrong =
+        item.choices.length >= 2 &&
+        item.choices.every((ch) => wrongKeySet.has(normalizeOptionComparisonKey(ch)));
+      const isAnomalyDemotedBroken =
+        String(item.source || '').trim().toLowerCase() === 'anomaly_demoted' &&
+        item.wrongAnswers.length >= Math.max(2, item.choices.length);
+      const isBrokenKey = Boolean(item.brokenKey || allChoicesWrong || isAnomalyDemotedBroken);
+      const entry = {
+        question: item.question,
+        wrongAnswers: item.wrongAnswers,
+        choices: item.choices,
+        brokenKey: isBrokenKey,
+        source: item.source || 'moodle_review_elimination'
+      };
+      if (item.lastEvidenceAt) entry.lastEvidenceAt = item.lastEvidenceAt;
+      unansweredQuestions.push(entry);
+    }
+    unansweredQuestions.sort((a, b) => a.question.localeCompare(b.question));
+
+    if (questions.length === 0) {
+      if (unansweredQuestions.length > 0) {
+        unansweredCourseMeta[code] = {
+          code,
+          t: title,
+          p: '/search?q=' + encodeURIComponent(code),
+          d: dept.slug,
+          title,
+          dept,
+          unansweredKnownWrongCount: unansweredQuestions.length,
+          unansweredQuestions
+        };
+        totalUnansweredKnownWrong += unansweredQuestions.length;
+      }
+      continue;
+    }
 
     // Sort verified questions first, then alphabetical for deterministic output
     questions.sort((a, b) => {
@@ -372,17 +471,20 @@ export function loadCoursesFromDataDir(dataDir = DEFAULT_DATA_DIR) {
       rawPath,
       verifiedCount,
       studyGuideCount: questions.length - verifiedCount,
+      unansweredKnownWrongCount: unansweredQuestions.length,
       rawCount,
       questions,
+      unansweredQuestions,
       canonicalPath: `/courses/${dept.slug}/${slug}`,
       relativeFromCoursesIndex: `${dept.slug}/${slug}.html`
     });
     totalVerified += verifiedCount;
     totalQuestions += questions.length;
     totalRaw += rawCount;
+    totalUnansweredKnownWrong += unansweredQuestions.length;
   }
 
-  return { courses, totalVerified, totalQuestions, totalRaw };
+  return { courses, totalVerified, totalQuestions, totalRaw, totalUnansweredKnownWrong, unansweredCourseMeta };
 }
 
 function renderCoursePage(course, assets, latestVersion) {
@@ -451,7 +553,64 @@ function renderCoursePage(course, assets, latestVersion) {
     </article>`;
   }).join('\n');
 
+  const unansweredList = Array.isArray(course.unansweredQuestions) ? course.unansweredQuestions : [];
+  const unansweredCardsHtml = unansweredList.map((q, index) => {
+    const qText = escapeHtml(q.question);
+    const isBrokenKey = Boolean(q.brokenKey);
+    const secondaryBadge = isBrokenKey
+      ? '<span class="qa-badge is-broken-key">Broken / Updated Key Warning</span>'
+      : '<span class="qa-badge is-known-wrong">Known Wrong</span>';
+
+    const wrongList = Array.isArray(q.wrongAnswers) ? q.wrongAnswers : [];
+    const choiceList = Array.isArray(q.choices) ? q.choices : [];
+    const totalCount = choiceList.length >= 2 ? choiceList.length : wrongList.length;
+
+    const brokenCalloutHtml = isBrokenKey
+      ? `<div class="qa-broken-key-callout">All recorded choices (${totalCount} of ${totalCount}) were marked incorrect in past Moodle reviews. The instructor key may be broken or updated; do not rely on elimination alone.</div>`
+      : '';
+
+    const wrongPills = wrongList.map((w) => `<span class="qa-wrong-pill">${escapeHtml(w)}</span>`).join('');
+    const wrongRowHtml = wrongList.length > 0
+      ? `<div class="qa-wrong-row"><span class="qa-wrong-label">${isBrokenKey ? 'Recorded Wrong Choices' : 'Known Wrong Choices'}</span><div class="qa-wrong-pills">${wrongPills}</div></div>`
+      : '';
+
+    let remainingHtml = '';
+    if (!isBrokenKey && choiceList.length > 0) {
+      const wrongKeySet = new Set(wrongList.map((w) => normalizeOptionComparisonKey(w)).filter(Boolean));
+      const remaining = choiceList.filter((ch) => !wrongKeySet.has(normalizeOptionComparisonKey(ch)));
+      if (remaining.length > 0) {
+        const remPills = remaining.map((ch) => `<span class="qa-remaining-pill">${escapeHtml(ch)}</span>`).join('');
+        remainingHtml = `<div class="qa-remaining-row"><span class="qa-remaining-label">Remaining Choices (Unverified)</span><div class="qa-wrong-pills">${remPills}</div></div>`;
+      }
+    }
+
+    const noteHtml = !isBrokenKey
+      ? '<p class="qa-unanswered-note">No verified answer yet. Excluded options were marked incorrect in past Moodle reviews; check remaining choices carefully.</p>'
+      : '';
+
+    return `<article class="qa-unanswered-card${isBrokenKey ? ' is-broken-key' : ''}">
+      <div class="qa-card-top">
+        <span class="qa-num">#U${index + 1}</span>
+        <div class="qa-badges"><span class="qa-badge is-unanswered">Unanswered</span>${secondaryBadge}</div>
+      </div>
+      <div class="qa-question">${qText}</div>
+      ${brokenCalloutHtml}
+      ${wrongRowHtml}
+      ${remainingHtml}
+      ${noteHtml}
+    </article>`;
+  }).join('\n');
+
+  const unansweredSectionHtml = unansweredCardsHtml
+    ? `\n    <section class="qa-unanswered-list" id="qaUnansweredList" aria-label="${escapeHtml(course.code)} unanswered questions with known wrong choices">\n      <div class="qa-unanswered-header">\n        <h2>Unanswered Questions (Known Wrong Choices)</h2>\n        <p>${unansweredList.length.toLocaleString()} ${unansweredList.length === 1 ? 'entry has' : 'entries have'} no verified answer yet, but past Moodle reviews recorded choices that are confirmed wrong.</p>\n      </div>\n      ${unansweredCardsHtml}\n    </section>`
+    : '';
+
   const updatedText = course.updatedDate ? ` · Updated ${escapeHtml(course.updatedDate)}` : '';
+  const unansweredMetaText = unansweredList.length > 0 ? ` · ${unansweredList.length.toLocaleString()} unanswered (known wrong)` : '';
+  const totalCourseItems = course.questions.length + unansweredList.length;
+  const matchCountLabel = unansweredList.length > 0
+    ? `${totalCourseItems.toLocaleString()} entries`
+    : `${course.questions.length.toLocaleString()} questions`;
   const rawDbHref = course.rawPath
     ? `https://github.com/Study-Tool/database/blob/main/${course.rawPath
         .split('/')
@@ -504,7 +663,7 @@ ${jsonLd}
             <strong>${escapeHtml(course.code)}</strong>
           </nav>
           <h1>${escapeHtml(displayTitle)}</h1>
-          <p class="course-meta-line">${escapeHtml(verifiedLabel)}${updatedText} · AMAOEd / semestral.amaes.com</p>
+          <p class="course-meta-line">${escapeHtml(verifiedLabel)}${escapeHtml(unansweredMetaText)}${updatedText} · AMAOEd / semestral.amaes.com</p>
         </div>
         <div class="course-banner-actions">
           <a class="button outline compact-btn" href="/courses/" data-local-href="../index.html">All Courses</a>
@@ -534,13 +693,13 @@ ${jsonLd}
           <input id="courseQaSearch" type="search" placeholder="Search questions in ${escapeHtml(course.code)}..." autocomplete="off" aria-label="Search questions in ${escapeHtml(course.code)}">
           <button id="clearSearchBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
-        <span id="qaMatchCount" class="qa-match-count">${course.questions.length.toLocaleString()} questions</span>
+        <span id="qaMatchCount" class="qa-match-count">${matchCountLabel}</span>
       </div>
     </div>
 
     <section class="qa-list" id="qaList" aria-label="${escapeHtml(course.code)} questions and answers">
       ${qaCardsHtml}
-    </section>
+    </section>${unansweredSectionHtml}
 
     <div id="noMatchState" class="empty-state" hidden>No questions matched your search. Try fewer keywords.</div>
   </main>
@@ -675,7 +834,64 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
     return `<article class="qa-card"><div class="qa-card-top"><span class="qa-num">#${startIdx + index + 1}</span><div class="qa-badges">${badges}</div></div><div class="qa-question">${qText}</div><div class="qa-answer-row"><div class="qa-answer-text"><span class="qa-answer-label">Answer</span><strong>${ansText}</strong></div><button type="button" class="qa-copy-btn">Copy</button></div>${altHtml}</article>`;
   }).join('\n');
 
+  const unansweredList = Array.isArray(course.unansweredQuestions) ? course.unansweredQuestions : [];
+  const unansweredCardsHtml = unansweredList.map((q, index) => {
+    const qText = escapeHtml(q.question);
+    const isBrokenKey = Boolean(q.brokenKey);
+    const secondaryBadge = isBrokenKey
+      ? '<span class="qa-badge is-broken-key">Broken / Updated Key Warning</span>'
+      : '<span class="qa-badge is-known-wrong">Known Wrong</span>';
+
+    const wrongList = Array.isArray(q.wrongAnswers) ? q.wrongAnswers : [];
+    const choiceList = Array.isArray(q.choices) ? q.choices : [];
+    const totalCount = choiceList.length >= 2 ? choiceList.length : wrongList.length;
+
+    const brokenCalloutHtml = isBrokenKey
+      ? `<div class="qa-broken-key-callout">All recorded choices (${totalCount} of ${totalCount}) were marked incorrect in past Moodle reviews. The instructor key may be broken or updated; do not rely on elimination alone.</div>`
+      : '';
+
+    const wrongPills = wrongList.map((w) => `<span class="qa-wrong-pill">${escapeHtml(w)}</span>`).join('');
+    const wrongRowHtml = wrongList.length > 0
+      ? `<div class="qa-wrong-row"><span class="qa-wrong-label">${isBrokenKey ? 'Recorded Wrong Choices' : 'Known Wrong Choices'}</span><div class="qa-wrong-pills">${wrongPills}</div></div>`
+      : '';
+
+    let remainingHtml = '';
+    if (!isBrokenKey && choiceList.length > 0) {
+      const wrongKeySet = new Set(wrongList.map((w) => normalizeOptionComparisonKey(w)).filter(Boolean));
+      const remaining = choiceList.filter((ch) => !wrongKeySet.has(normalizeOptionComparisonKey(ch)));
+      if (remaining.length > 0) {
+        const remPills = remaining.map((ch) => `<span class="qa-remaining-pill">${escapeHtml(ch)}</span>`).join('');
+        remainingHtml = `<div class="qa-remaining-row"><span class="qa-remaining-label">Remaining Choices (Unverified)</span><div class="qa-wrong-pills">${remPills}</div></div>`;
+      }
+    }
+
+    const noteHtml = !isBrokenKey
+      ? '<p class="qa-unanswered-note">No verified answer yet. Excluded options were marked incorrect in past Moodle reviews; check remaining choices carefully.</p>'
+      : '';
+
+    return `<article class="qa-unanswered-card${isBrokenKey ? ' is-broken-key' : ''}">
+      <div class="qa-card-top">
+        <span class="qa-num">#U${index + 1}</span>
+        <div class="qa-badges"><span class="qa-badge is-unanswered">Unanswered</span>${secondaryBadge}</div>
+      </div>
+      <div class="qa-question">${qText}</div>
+      ${brokenCalloutHtml}
+      ${wrongRowHtml}
+      ${remainingHtml}
+      ${noteHtml}
+    </article>`;
+  }).join('\n');
+
+  const unansweredSectionHtml = unansweredCardsHtml
+    ? `\n    <section class="qa-unanswered-list" id="qaUnansweredList" aria-label="${escapeHtml(course.code)} unanswered questions with known wrong choices">\n      <div class="qa-unanswered-header">\n        <h2>Unanswered Questions (Known Wrong Choices)</h2>\n        <p>${unansweredList.length.toLocaleString()} ${unansweredList.length === 1 ? 'entry has' : 'entries have'} no verified answer yet, but past Moodle reviews recorded choices that are confirmed wrong.</p>\n      </div>\n      ${unansweredCardsHtml}\n    </section>`
+    : '';
+
   const updatedText = course.updatedDate ? ` · Updated ${escapeHtml(course.updatedDate)}` : '';
+  const unansweredMetaText = unansweredList.length > 0 ? ` · ${unansweredList.length.toLocaleString()} unanswered (known wrong)` : '';
+  const totalCourseItems = course.questions.length + unansweredList.length;
+  const matchCountLabel = unansweredList.length > 0
+    ? `${totalCourseItems.toLocaleString()} entries`
+    : `${course.questions.length.toLocaleString()} questions`;
   const rawDbHref = 'https://github.com/Study-Tool/database';
   const prevLinkTag = prevUrl ? `\n  <link rel="prev" href="${escapeHtml(prevUrl)}">` : '';
   const nextLinkTag = nextUrl ? `\n  <link rel="next" href="${escapeHtml(nextUrl)}">` : '';

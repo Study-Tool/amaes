@@ -234,6 +234,8 @@ interface SearchResultDoc {
   alsoInTiers?: string[];
   q: string;
   a: string;
+  wa?: string[];
+  ch?: string[];
   xr: string;
   xa: string | string[] | null;
   f: number;
@@ -243,6 +245,8 @@ interface PortalSearchApi {
   FLAG_CONFLICTED: number;
   FLAG_TRUNCATED: number;
   FLAG_EXCEL_DATE: number;
+  FLAG_UNANSWERED: number;
+  FLAG_BROKEN_KEY: number;
   normalizeText: (text: string) => string;
   splitQueryTerms: (normalizedQuery: string) => string[];
   tokenize: (text: string) => string[];
@@ -432,6 +436,7 @@ function createGlobalSearchHarness(options: {
     ['verified', 'Verified', false],
     ['study_guide', 'Study Guide', false],
     ['uncategorized', 'Uncategorized', false],
+    ['unanswered', 'Unanswered (Known Wrong)', false],
   ] as const) {
     const btn = new MiniElement('button');
     btn.className = active ? 'dept-tab active' : 'dept-tab';
@@ -454,6 +459,7 @@ function createGlobalSearchHarness(options: {
   const countVerifiedEl = new MiniElement('span', 'scopeCountVerified');
   const countStudyEl = new MiniElement('span', 'scopeCountStudyGuide');
   const countUncatEl = new MiniElement('span', 'scopeCountUncategorized');
+  const countUnansweredEl = new MiniElement('span', 'scopeCountUnanswered');
   const backToTopBtn = new MiniElement('button', 'backToTopBtn');
   backToTopBtn.hidden = true;
 
@@ -473,6 +479,7 @@ function createGlobalSearchHarness(options: {
     scopeCountVerified: countVerifiedEl,
     scopeCountStudyGuide: countStudyEl,
     scopeCountUncategorized: countUncatEl,
+    scopeCountUnanswered: countUnansweredEl,
     backToTopBtn: backToTopBtn,
   };
 
@@ -507,6 +514,7 @@ function createGlobalSearchHarness(options: {
       countVerifiedEl,
       countStudyEl,
       countUncatEl,
+      countUnansweredEl,
     },
     historyUrls,
     sandbox,
@@ -949,6 +957,167 @@ describe('portal global search engine (normalization, AND-scan, boundary scoring
     expect(details[0].textContent).toContain('Cross-Source Conflict: View alternate archive answer');
     expect(details[0].textContent).toContain(`Alternate archive reported a different answer: Archive conflict ${xssPayload}`);
   });
+
+  it('indexes unanswered shard items, deduplicates verified courses in scope="all", filters scope="unanswered", and renders Known Wrong vs Broken Key cards safely', () => {
+    const api = loadPortalSearchApi();
+    const engine = api.createSearchEngine();
+
+    engine.addShard({
+      schemaVersion: 1,
+      tier: 'verified',
+      courses: {
+        CS6205: { t: 'Automata Theory', p: '/courses/cs/automata-cs6205', d: 'cs' },
+      },
+      items: [
+        { c: 'CS6205', q: 'Which port secures HTTP traffic?', a: '443' },
+      ],
+    });
+
+    const addedUnans = engine.addShard({
+      schemaVersion: 1,
+      tier: 'unanswered',
+      courses: {
+        CS6205: { t: 'Automata Theory', p: '/courses/cs/automata-cs6205', d: 'cs' },
+        IT6205A: { t: 'Information Assurance', p: '/courses/it/ia-it6205a', d: 'it' },
+        UNANS999: { t: 'Unanswered Course', p: '/search?q=UNANS999', d: 'other' },
+      },
+      items: [
+        {
+          c: ['CS6205', 'IT6205A'],
+          q: 'Which port secures HTTP traffic?',
+          a: '',
+          wa: ['80', '21'],
+          ch: ['80', '21', '443'],
+          f: api.FLAG_UNANSWERED,
+        },
+        {
+          c: 'CS6205',
+          q: 'Which port secures HTTP traffic?',
+          a: '',
+          wa: ['80'],
+          ch: ['80', '443'],
+          f: api.FLAG_UNANSWERED,
+        },
+        {
+          c: 'UNANS999',
+          q: 'The team must score within ___ seconds?',
+          a: '',
+          wa: ['40', '20', '15', '24'],
+          ch: ['40', '20', '15', '24'],
+          f: api.FLAG_UNANSWERED | api.FLAG_BROKEN_KEY,
+        },
+      ],
+    });
+    expect(addedUnans).toBe(3);
+
+    // scope='all' keeps unanswered item only for uncovered course IT6205A (CS6205 covered by verified)
+    const allHttp = engine.search('port secures http', { scope: 'all' });
+    const verifiedHttp = allHttp.results.find((r) => r.tier === 'verified');
+    const unansHttp = allHttp.results.find((r) => r.tier === 'unanswered');
+    expect(verifiedHttp).toBeDefined();
+    expect(unansHttp).toBeDefined();
+    expect(unansHttp?.codes).toEqual(['IT6205A']);
+
+    // When verified covers all courses of a non-broken-key unanswered entry, scope='all' omits the redundant unanswered card
+    const onlyCoveredEngine = api.createSearchEngine();
+    onlyCoveredEngine.addShard({
+      schemaVersion: 1,
+      tier: 'verified',
+      courses: { CS6205: { t: 'Automata', p: '/courses/cs/automata-cs6205', d: 'cs' } },
+      items: [{ c: 'CS6205', q: 'Covered question?', a: '443' }],
+    });
+    onlyCoveredEngine.addShard({
+      schemaVersion: 1,
+      tier: 'unanswered',
+      courses: { CS6205: { t: 'Automata', p: '/courses/cs/automata-cs6205', d: 'cs' } },
+      items: [{ c: 'CS6205', q: 'Covered question?', a: '', wa: ['80'], ch: ['80', '443'], f: api.FLAG_UNANSWERED }],
+    });
+    const coveredAll = onlyCoveredEngine.search('covered question', { scope: 'all' });
+    expect(coveredAll.results.map((r) => r.tier)).toEqual(['verified']);
+
+    // Broken-key unanswered item remains visible in scope='all' and scope='unanswered'
+    const brokenAll = engine.search('team must score', { scope: 'all' });
+    expect(brokenAll.results).toHaveLength(1);
+    expect(brokenAll.results[0].tier).toBe('unanswered');
+    expect(brokenAll.results[0].f & api.FLAG_BROKEN_KEY).toBe(api.FLAG_BROKEN_KEY);
+
+    // scope='unanswered' filters exclusively to unanswered entries; agreeOnly excludes unanswered
+    const unansScope = engine.search('port secures http', { scope: 'unanswered' });
+    expect(unansScope.results.every((r) => r.tier === 'unanswered')).toBe(true);
+    expect(unansScope.results[0].codes).toEqual(['CS6205', 'IT6205A']);
+    const agreeUnans = engine.search('port secures http', { scope: 'unanswered', agreeOnly: true });
+    expect(agreeUnans.results).toHaveLength(0);
+
+    // Render Known Wrong vs Broken / Updated Key Warning cards with highlighting, zero Copy Answer, zero emojis, XSS safety
+    const xssPayload = '<img src=x onerror=alert(1)><script>window.pwned=2</script>';
+    const courseMap = {
+      IT6205A: { t: 'Information Assurance', p: '/courses/it/ia-it6205a', d: 'it' },
+      UNANS999: { t: `Unanswered ${xssPayload}`, p: '/search?q=UNANS999', d: 'other' },
+    };
+
+    const knownWrongCard = api.renderResultCard(
+      {
+        id: 1,
+        tier: 'unanswered',
+        codes: ['IT6205A'],
+        q: `Which port ${xssPayload} secures HTTP?`,
+        a: '',
+        wa: ['80', `21 ${xssPayload}`],
+        ch: ['80', `21 ${xssPayload}`, '443 HTTPS'],
+        xr: '',
+        xa: null,
+        f: api.FLAG_UNANSWERED,
+      },
+      courseMap,
+      0,
+      false,
+      { terms: ['80', '443'], phrase: '' }
+    );
+    expect(knownWrongCard.className).toContain('qa-unanswered-card');
+    expect(knownWrongCard.className).not.toContain('is-broken-key');
+    expect(knownWrongCard.findAll((el) => el.className.includes('qa-copy-btn'))).toHaveLength(0);
+    expect(knownWrongCard.findAll((el) => el.tagName === 'SCRIPT' || el.tagName === 'IMG')).toHaveLength(0);
+    expect(GENERIC_EMOJI_RE.test(knownWrongCard.textContent)).toBe(false);
+    const kwBadges = knownWrongCard.findAll((el) => el.classList.contains('qa-badge')).map((el) => el.textContent);
+    expect(kwBadges).toEqual(['Unanswered', 'Known Wrong']);
+    const wrongPills = knownWrongCard.findAll((el) => el.className === 'qa-wrong-pill');
+    const remPills = knownWrongCard.findAll((el) => el.className === 'qa-remaining-pill');
+    expect(wrongPills).toHaveLength(2);
+    expect(remPills).toHaveLength(1);
+    expect(wrongPills[0].findAll((el) => el.tagName === 'MARK' && el.className === 'search-hl')).toHaveLength(1);
+    expect(remPills[0].findAll((el) => el.tagName === 'MARK' && el.className === 'search-hl')).toHaveLength(1);
+
+    const brokenCard = api.renderResultCard(
+      {
+        id: 2,
+        tier: 'unanswered',
+        codes: ['UNANS999'],
+        q: 'The team must score within ___ seconds?',
+        a: '',
+        wa: ['40', '20', '15', '24'],
+        ch: ['40', '20', '15', '24'],
+        xr: '',
+        xa: null,
+        f: api.FLAG_UNANSWERED | api.FLAG_BROKEN_KEY,
+      },
+      courseMap,
+      1,
+      true,
+      { terms: ['24'], phrase: '' }
+    );
+    expect(brokenCard.className).toContain('qa-unanswered-card');
+    expect(brokenCard.className).toContain('is-broken-key');
+    expect(brokenCard.findAll((el) => el.className.includes('qa-copy-btn'))).toHaveLength(0);
+    expect(brokenCard.findAll((el) => el.className === 'qa-remaining-pill')).toHaveLength(0);
+    expect(GENERIC_EMOJI_RE.test(brokenCard.textContent)).toBe(false);
+    const bkBadges = brokenCard.findAll((el) => el.classList.contains('qa-badge')).map((el) => el.textContent);
+    expect(bkBadges).toEqual(['Unanswered', 'Broken / Updated Key Warning']);
+    expect(brokenCard.findAll((el) => el.className === 'qa-broken-key-callout')).toHaveLength(1);
+    const bkWrongPills = brokenCard.findAll((el) => el.className === 'qa-wrong-pill');
+    expect(bkWrongPills[3].findAll((el) => el.tagName === 'MARK' && el.className === 'search-hl')).toHaveLength(1);
+    const courseLink = brokenCard.findAll((el) => el.className.includes('search-course-link'))[0];
+    expect(courseLink.getAttribute('href')).toBe('search.html?q=UNANS999');
+  });
 });
 
 describe('portal /search controller integration (progressive shards, retry, Escape, IndexedDB cache, Worker fallback & minified bundle)', () => {
@@ -1032,6 +1201,12 @@ describe('portal /search controller integration (progressive shards, retry, Esca
     expect(harness.elements.clearBtn.hidden).toBe(true);
     expect(harness.elements.promptEl.hidden).toBe(false);
     expect(harness.elements.resultMeta.textContent).toBe('5 indexed');
+
+    // Legacy 3-shard manifest compatibility: searching for a non-matching term must finish as "0 matches" (not hang on stillLoading)
+    harness.elements.input.value = 'nonexistent_legacy_term';
+    harness.elements.input.dispatch('input');
+    await flushAsync(80);
+    expect(harness.elements.resultMeta.textContent).toBe('0 matches');
   });
 
   it('handles partial shard failure with is-warn + idempotent retry of failed shards only, and handles total failure with is-err', async () => {
@@ -1478,7 +1653,7 @@ describe('paginated UNCATEGORIZED course controller', () => {
 });
 
 describe('built portal search shards, manifest, real-corpus queries, paginated uncategorized page, and SEO wiring', () => {
-  it('validates search-manifest.json, all 3 hashed shards, real-corpus edge queries, and sitemap/redirects/headers', () => {
+  it('validates search-manifest.json, all 4 hashed shards, real-corpus edge queries, and sitemap/redirects/headers', () => {
     const manifestPath = path.join(PORTAL_DIR, 'data', 'search-manifest.json');
     expect(fs.existsSync(manifestPath)).toBe(true);
 
@@ -1486,6 +1661,8 @@ describe('built portal search shards, manifest, real-corpus queries, paginated u
     expect(searchManifest.schemaVersion).toBe(1);
     expect(searchManifest.totals.courses).toBe(134);
     expect(searchManifest.totals.uncategorizedEntries).toBe(7233);
+    expect(searchManifest.totals.unansweredEntries).toBeGreaterThan(300);
+    expect(searchManifest.totals.brokenKeyEntries).toBeGreaterThan(0);
 
     const api = loadPortalSearchApi();
     const engine = api.createSearchEngine();
@@ -1494,10 +1671,11 @@ describe('built portal search shards, manifest, real-corpus queries, paginated u
       ['verified', 'verified'],
       ['study_guide', 'study_guide'],
       ['uncategorized', 'uncategorized'],
+      ['unanswered', 'unanswered'],
     ] as const) {
       const meta = searchManifest.shards[key];
       expect(meta).toBeDefined();
-      expect(meta.path).toMatch(/^assets\/search-(?:verified|studyguide|uncategorized)\.[a-f0-9]{8}\.json$/);
+      expect(meta.path).toMatch(/^assets\/search-(?:verified|studyguide|uncategorized|unanswered)\.[a-f0-9]{8}\.json$/);
       const diskPath = path.join(PORTAL_DIR, meta.path);
       expect(fs.existsSync(diskPath)).toBe(true);
 
@@ -1508,6 +1686,12 @@ describe('built portal search shards, manifest, real-corpus queries, paginated u
       if (shard.items.length > 0) {
         expect('choices' in shard.items[0]).toBe(false);
         expect('wrongAnswers' in shard.items[0]).toBe(false);
+        if (expectedTier === 'unanswered') {
+          expect(shard.items[0].a).toBe('');
+          expect(Array.isArray(shard.items[0].wa)).toBe(true);
+          expect(shard.items[0].wa.length).toBeGreaterThan(0);
+          expect(Number(shard.items[0].f) & api.FLAG_UNANSWERED).toBe(api.FLAG_UNANSWERED);
+        }
       }
       engine.addShard(shard);
     }

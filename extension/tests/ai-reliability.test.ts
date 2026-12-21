@@ -1299,4 +1299,154 @@ describe('AI reliability & TypeSafe Jev removal acceptance suite', () => {
       expect((bStackQue.querySelector(`input[value="${expectedVal}"]`) as HTMLInputElement).checked, clipVal).toBe(true);
     }
   });
+
+  it('9. Elimination & broken-key guards: gemini.js never auto-deduces when validRows.length === 1, bypasses wrong-choice rejection on amaesBrokenKey, and prompts.js suppresses [CONFIRMED WRONG ...]', async () => {
+    const mergeCalls: Array<{ sub: string; items: Array<Record<string, unknown>>; src: string }> = [];
+    const harness = createGeminiHarness({
+      html: `
+        <div class="que multichoice" id="q-elim-one">
+          <div class="formulation">
+            <div class="qtext">Which port does HTTPS use?</div>
+            <div class="answer">
+              <div class="r0 amaes-eliminated-choice"><input type="radio" name="qeo" value="0"><label>a. 80<span class="amaes-eliminated-badge">Incorrect Choice</span></label></div>
+              <div class="r1 amaes-eliminated-choice"><input type="radio" name="qeo" value="1"><label>b. 21<span class="amaes-eliminated-badge">Incorrect Choice</span></label></div>
+              <div class="r0 amaes-eliminated-choice"><input type="radio" name="qeo" value="2"><label>c. 22<span class="amaes-eliminated-badge">Incorrect Choice</span></label></div>
+              <div class="r1"><input type="radio" name="qeo" value="3"><label>d. 443</label></div>
+            </div>
+          </div>
+        </div>
+        <div class="que multichoice" id="q-broken-key" data-amaes-broken-key="true" data-amaes-known-wrong-answers='[{"norm":"alpha","text":"Alpha"},{"norm":"beta","text":"Beta"}]'>
+          <div class="formulation">
+            <div class="qtext">Broken key question?</div>
+            <div class="answer">
+              <div class="r0 amaes-eliminated-choice"><input type="radio" name="qbk" value="0"><label>a. Alpha</label></div>
+              <div class="r1"><input type="radio" name="qbk" value="1"><label>b. Beta</label></div>
+            </div>
+          </div>
+        </div>
+      `,
+      toolkitInit: {
+        amaes_gemini_api_key: 'AIzaTestKey',
+        amaes_ai_auto_select: 'true',
+      },
+      overrides: {
+        aiAutoSelect: true,
+        getCachedAnswers: () => [
+          {
+            qRaw: 'Broken key question?',
+            qNorm: 'broken key question',
+            ansRaw: '',
+            verified: false,
+            brokenKey: true,
+            wrongAnswers: [{ text: 'Alpha', norm: 'alpha' }, { text: 'Beta', norm: 'beta' }],
+          },
+        ],
+        mergeAnswersIntoCache: (sub: string, items: Array<Record<string, unknown>>, src: string) => {
+          mergeCalls.push({ sub, items, src });
+        },
+      },
+    });
+
+    let aiReply = 'a. 80';
+    vm.runInContext(
+      `callActiveAiProvider = async () => ({ success: true, text: __getAiReply(), endpoint: null });`,
+      Object.assign(harness.sandbox, { __getAiReply: () => aiReply }),
+    );
+
+    // 9a. 3-of-4 eliminated (validRows.length === 1) + AI picks eliminated "a. 80":
+    // must reject via fallback bar without auto-deducing, auto-selecting, or saving verified: true
+    const qElim = harness.document.querySelector('#q-elim-one')!;
+    const onSuccess1 = vi.fn();
+    const onFallback1 = vi.fn();
+    await (harness.sandbox.handleGeminiQuestionInference as (o: Record<string, unknown>) => Promise<void>)({
+      que: qElim,
+      qData: { qNum: '1', qText: 'Which port does HTTPS use?', choices: ['a. 80', 'b. 21', 'c. 22', 'd. 443'] },
+      promptText: 'prompt',
+      isManual: true,
+      onSuccess: onSuccess1,
+      onFallback: onFallback1,
+    });
+
+    expect(onSuccess1).not.toHaveBeenCalled();
+    expect(onFallback1).toHaveBeenCalledTimes(1);
+    expect(qElim.querySelector('.amaes-ai-fallback-bar')).not.toBeNull();
+    expect(Boolean((qElim.querySelector('input[value="3"]') as HTMLInputElement).checked)).toBe(false);
+    expect(qElim.querySelector('.r1:last-child')?.classList.contains('amaes-ai-suggested-choice')).toBe(false);
+    expect(mergeCalls.some((c) => c.items.some((it) => it.verified === true))).toBe(false);
+
+    // 9b. Broken key question (que.dataset.amaesBrokenKey === 'true'):
+    // bypasses wrong-choice rejection even if row carries .amaes-eliminated-choice and clears wrongAnswers
+    aiReply = 'a. Alpha';
+    const qBroken = harness.document.querySelector('#q-broken-key')!;
+    const onSuccess2 = vi.fn();
+    const onFallback2 = vi.fn();
+    await (harness.sandbox.handleGeminiQuestionInference as (o: Record<string, unknown>) => Promise<void>)({
+      que: qBroken,
+      qData: { qNum: '2', qText: 'Broken key question?', choices: ['a. Alpha', 'b. Beta'] },
+      promptText: 'prompt',
+      isManual: true,
+      onSuccess: onSuccess2,
+      onFallback: onFallback2,
+    });
+
+    expect(onFallback2).not.toHaveBeenCalled();
+    expect(onSuccess2).toHaveBeenCalledTimes(1);
+    expect(qBroken.querySelector('.r0')?.classList.contains('amaes-ai-suggested-choice')).toBe(true);
+    const brokenMerge = mergeCalls.find((c) => c.items.some((it) => it.qRaw === 'Broken key question?'));
+    expect(brokenMerge?.items[0]?.wrongAnswers).toEqual([]);
+
+    // 9c. prompts.js formatQuestionForAI suppresses [CONFIRMED WRONG ...] when amaesBrokenKey === 'true'
+    const promptsSrc = readExtFile('toolkit-src/ai/prompts.js');
+    const fmtStart = promptsSrc.indexOf('    function getQuizSessionKey(');
+    const fmtEnd = promptsSrc.indexOf('    // Format all questions on current quiz page for AI', fmtStart);
+    const promptsSlice = promptsSrc.slice(fmtStart, fmtEnd);
+
+    const pSandbox: Record<string, unknown> = {
+      window: harness.window,
+      document: harness.document,
+      sessionStorage: makeMemoryStorage(),
+      URLSearchParams,
+      copyIncludeConfidence: true,
+      checkIsQuizPage: () => true,
+      detectCourseInfo: () => ({ subjectCode: 'CS6301', subjectName: 'Architecture', currentActivityTitle: 'Quiz 1' }),
+      getCachedAnswers: () => [
+        {
+          qRaw: 'Broken key question?',
+          qNorm: 'broken key question',
+          ansRaw: '',
+          verified: false,
+          brokenKey: true,
+          wrongAnswers: [{ text: 'Alpha', norm: 'alpha' }, { text: 'Beta', norm: 'beta' }],
+        },
+        {
+          qRaw: 'Which port does HTTPS use?',
+          qNorm: 'which port does https use',
+          ansRaw: '',
+          verified: false,
+          wrongAnswers: [{ text: '80', norm: '80' }],
+        },
+      ],
+      extractQuestionData: (que: Element) => ({
+        qNum: que.id === 'q-broken-key' ? '2' : '1',
+        qText: (que.querySelector('.qtext')?.textContent || '').trim(),
+        choices: Array.from(que.querySelectorAll('.answer label')).map((l) => (l.textContent || '').trim()),
+        questionType: 'multichoice',
+      }),
+      cleanDOMToAI: (el: Element) => (el?.textContent || '').trim(),
+      normalizeChoice: harness.sandbox.normalizeChoice,
+      normalizeText: harness.sandbox.normalizeText,
+      questionTextMatches: harness.sandbox.questionTextMatches,
+      unscriptDigits: harness.sandbox.unscriptDigits,
+    };
+    vm.createContext(pSandbox);
+    vm.runInContext(promptsSlice, pSandbox);
+
+    const formatQ = pSandbox.formatQuestionForAI as (q: Element, h?: boolean, f?: boolean | null) => string;
+    const normalPrompt = formatQ(qElim, true, false);
+    expect(normalPrompt).toContain('[CONFIRMED WRONG');
+
+    const brokenPrompt = formatQ(qBroken, true, false);
+    expect(brokenPrompt).not.toContain('CONFIRMED WRONG');
+    expect(brokenPrompt).not.toContain('DO NOT SELECT');
+  });
 });

@@ -8,6 +8,7 @@ import {
   generateCoursePages,
   loadCoursesFromDataDir,
   loadUncategorizedFromDataDir,
+  normalizeOptionComparisonKey,
   slugify
 } from './generate-course-pages.mjs';
 
@@ -50,6 +51,8 @@ const SCRAP_RE = new RegExp(
 const FLAG_CONFLICTED = 1;
 const FLAG_TRUNCATED = 2;
 const FLAG_EXCEL_DATE = 4;
+const FLAG_UNANSWERED = 8;
+const FLAG_BROKEN_KEY = 16;
 
 async function loadEsbuild() {
   const localPath = path.join(ROOT_DIR, 'extension', 'node_modules', 'esbuild', 'lib', 'main.js');
@@ -163,11 +166,86 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
   for (const c of loadedData.courses) {
     courseMetaByCode.set(c.code, { t: c.title, p: c.canonicalPath, d: c.dept.slug });
   }
+  const unansweredOnlyMap = loadedData.unansweredCourseMeta && typeof loadedData.unansweredCourseMeta === 'object'
+    ? loadedData.unansweredCourseMeta
+    : {};
+  for (const [code, meta] of Object.entries(unansweredOnlyMap)) {
+    if (!courseMetaByCode.has(code) && meta) {
+      courseMetaByCode.set(code, {
+        t: meta.t || meta.title || code,
+        p: meta.p || ('/search?q=' + encodeURIComponent(code)),
+        d: meta.d || (meta.dept && meta.dept.slug) || 'other'
+      });
+    }
+  }
 
   const verifiedMap = new Map();
   const studyGuideMap = new Map();
+  const unansweredMap = new Map();
   let rawVerifiedCount = 0;
   let rawStudyGuideCount = 0;
+  let rawUnansweredCount = 0;
+  let rawBrokenKeyCount = 0;
+
+  function collectUnansweredForCourse(code, unansweredList) {
+    if (!Array.isArray(unansweredList) || unansweredList.length === 0) return;
+    for (const q of unansweredList) {
+      if (!q || !q.question) continue;
+      const waList = Array.isArray(q.wrongAnswers)
+        ? q.wrongAnswers.map((v) => String(v || '').trim()).filter(Boolean)
+        : [];
+      if (waList.length === 0) continue;
+
+      const chList = Array.isArray(q.choices)
+        ? q.choices.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 8)
+        : [];
+      const wrongKeySet = new Set(waList.map((w) => normalizeOptionComparisonKey(w)).filter(Boolean));
+      const allChoicesWrong =
+        chList.length >= 2 &&
+        chList.every((ch) => wrongKeySet.has(normalizeOptionComparisonKey(ch)));
+      const isAnomalyBroken =
+        String(q.source || '').trim().toLowerCase() === 'anomaly_demoted' &&
+        waList.length >= Math.max(2, chList.length);
+      const isBrokenKey = Boolean(q.brokenKey || allChoicesWrong || isAnomalyBroken);
+
+      rawUnansweredCount += 1;
+      if (isBrokenKey) rawBrokenKeyCount += 1;
+
+      const qKey = normLookupKey(q.question);
+      const dedupeKey = `${qKey}\0${isBrokenKey ? '1' : '0'}`;
+      const existing = unansweredMap.get(dedupeKey);
+      if (existing) {
+        if (!existing.codes.includes(code)) existing.codes.push(code);
+        const seenWa = new Set(existing.wa.map((w) => normalizeOptionComparisonKey(w)).filter(Boolean));
+        for (const w of waList) {
+          const wk = normalizeOptionComparisonKey(w);
+          if (wk && !seenWa.has(wk)) {
+            seenWa.add(wk);
+            existing.wa.push(w);
+          }
+        }
+        const seenCh = new Set(existing.ch.map((ch) => normalizeOptionComparisonKey(ch)).filter(Boolean));
+        for (const ch of chList) {
+          if (existing.ch.length >= 8) break;
+          const ck = normalizeOptionComparisonKey(ch);
+          if (ck && !seenCh.has(ck)) {
+            seenCh.add(ck);
+            existing.ch.push(ch);
+          }
+        }
+        if (q.conflicted) existing.conflicted = true;
+      } else {
+        unansweredMap.set(dedupeKey, {
+          codes: [code],
+          q: q.question,
+          wa: waList.slice(),
+          ch: chList.slice(0, 8),
+          brokenKey: isBrokenKey,
+          conflicted: Boolean(q.conflicted)
+        });
+      }
+    }
+  }
 
   for (const c of loadedData.courses) {
     for (const q of c.questions) {
@@ -191,6 +269,11 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
         });
       }
     }
+    collectUnansweredForCourse(c.code, c.unansweredQuestions);
+  }
+
+  for (const [code, meta] of Object.entries(unansweredOnlyMap)) {
+    if (meta) collectUnansweredForCourse(code, meta.unansweredQuestions);
   }
 
   function finalizeTierShard(tier, bucketMap) {
@@ -300,9 +383,42 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
     items: uncatItems
   };
 
+  const unansweredCourses = {};
+  const unansweredItems = [];
+  for (const rec of unansweredMap.values()) {
+    for (const code of rec.codes) {
+      if (!unansweredCourses[code] && courseMetaByCode.has(code)) {
+        unansweredCourses[code] = courseMetaByCode.get(code);
+      }
+    }
+    const item = {
+      c: rec.codes.length === 1 ? rec.codes[0] : rec.codes,
+      q: rec.q,
+      a: '',
+      wa: rec.wa
+    };
+    if (rec.ch.length >= 2) {
+      item.ch = rec.ch.slice(0, 8);
+    }
+    let flags = FLAG_UNANSWERED;
+    if (rec.brokenKey) flags |= FLAG_BROKEN_KEY;
+    if (rec.conflicted) flags |= FLAG_CONFLICTED;
+    item.f = flags;
+    unansweredItems.push(item);
+  }
+
+  const unansweredPayload = {
+    schemaVersion: 1,
+    tier: 'unanswered',
+    generatedAt,
+    courses: unansweredCourses,
+    items: unansweredItems
+  };
+
   const verifiedShard = emitHashedJsonShard('search-verified', verifiedPayload);
   const studyGuideShard = emitHashedJsonShard('search-studyguide', studyGuidePayload);
   const uncatShard = emitHashedJsonShard('search-uncategorized', uncatPayload);
+  const unansweredShard = emitHashedJsonShard('search-unanswered', unansweredPayload);
 
   const searchManifest = {
     schemaVersion: 1,
@@ -312,8 +428,10 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
       verifiedEntries: rawVerifiedCount,
       studyGuideEntries: rawStudyGuideCount,
       uncategorizedEntries: uncatItems.length,
+      unansweredEntries: rawUnansweredCount,
+      brokenKeyEntries: rawBrokenKeyCount,
       totalEntries: rawVerifiedCount + rawStudyGuideCount + uncatItems.length,
-      indexedItems: verifiedShard.count + studyGuideShard.count + uncatShard.count
+      indexedItems: verifiedShard.count + studyGuideShard.count + uncatShard.count + unansweredShard.count
     },
     crossref: crossref
       ? {
@@ -353,6 +471,13 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
         rawEntries: uncatItems.length,
         bytes: uncatShard.bytes,
         gzipBytes: uncatShard.gzipBytes
+      },
+      unanswered: {
+        path: unansweredShard.relPath,
+        count: unansweredShard.count,
+        rawEntries: rawUnansweredCount,
+        bytes: unansweredShard.bytes,
+        gzipBytes: unansweredShard.gzipBytes
       }
     }
   };
@@ -369,13 +494,17 @@ function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt })
     shards: {
       verified: verifiedShard,
       studyGuide: studyGuideShard,
-      uncategorized: uncatShard
+      uncategorized: uncatShard,
+      unanswered: unansweredShard
     }
   };
 }
 
 function buildManifestObject(loadedData, sourceManifestPath, uncategorized = null) {
   const { courses, totalVerified, totalQuestions, totalRaw } = loadedData;
+  const totalUnansweredKnownWrong = Number.isFinite(loadedData.totalUnansweredKnownWrong)
+    ? loadedData.totalUnansweredKnownWrong
+    : courses.reduce((sum, c) => sum + (c.unansweredKnownWrongCount || (c.unansweredQuestions ? c.unansweredQuestions.length : 0)), 0);
   const uncatEntries = uncategorized ? uncategorized.questions.length : 0;
   let existingGeneratedAt = null;
   if (fs.existsSync(sourceManifestPath)) {
@@ -389,6 +518,8 @@ function buildManifestObject(loadedData, sourceManifestPath, uncategorized = nul
         existing.totals.totalEntries === totalQuestions &&
         existing.totals.studyGuideEntries === totalQuestions - totalVerified &&
         existing.totals.rawEntries === totalRaw &&
+        (existing.totals.unansweredKnownWrongEntries === undefined ||
+          existing.totals.unansweredKnownWrongEntries === totalUnansweredKnownWrong) &&
         existing.generatedAt
       ) {
         existingGeneratedAt = existing.generatedAt;
@@ -409,7 +540,8 @@ function buildManifestObject(loadedData, sourceManifestPath, uncategorized = nul
     verifiedAnswers: totalVerified,
     totalEntries: totalQuestions,
     studyGuideEntries: totalQuestions - totalVerified,
-    rawEntries: totalRaw
+    rawEntries: totalRaw,
+    unansweredKnownWrongEntries: totalUnansweredKnownWrong
   };
   if (uncategorized) {
     totals.uncategorizedEntries = uncatEntries;
@@ -432,6 +564,7 @@ function buildManifestObject(loadedData, sourceManifestPath, uncategorized = nul
       verifiedCount: c.verifiedCount,
       totalEntries: c.questions.length,
       studyGuideCount: c.studyGuideCount,
+      unansweredKnownWrongCount: c.unansweredKnownWrongCount || (c.unansweredQuestions ? c.unansweredQuestions.length : 0),
       rawCount: c.rawCount,
       updatedAt: c.updatedAt,
       updatedDate: c.updatedDate,
@@ -474,6 +607,7 @@ function emitPortalData(manifest, loadedData, latestVersion, uncategorized = nul
   );
 
   for (const c of loadedData.courses) {
+    const unansweredList = Array.isArray(c.unansweredQuestions) ? c.unansweredQuestions : [];
     const slim = {
       subjectCode: c.code,
       subjectName: c.title,
@@ -483,7 +617,9 @@ function emitPortalData(manifest, loadedData, latestVersion, uncategorized = nul
       updatedAt: c.updatedAt,
       verifiedCount: c.verifiedCount,
       totalEntries: c.questions.length,
-      questions: c.questions
+      unansweredKnownWrongCount: unansweredList.length,
+      questions: c.questions,
+      unansweredQuestions: unansweredList
     };
     fs.writeFileSync(
       path.join(PORTAL_COURSES_DATA_DIR, `${c.code}.json`),
@@ -526,6 +662,7 @@ function emitPortalData(manifest, loadedData, latestVersion, uncategorized = nul
       verifiedAnswers: manifest.totals.verifiedAnswers,
       totalEntries: manifest.totals.totalEntries,
       studyGuideEntries: manifest.totals.studyGuideEntries,
+      unansweredKnownWrongEntries: manifest.totals.unansweredKnownWrongEntries || 0,
       ...(uncategorized
         ? {
             uncategorizedEntries: manifest.totals.uncategorizedEntries,
@@ -555,6 +692,10 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
     : totals.totalEntries + uncatCount;
   const uncatStr = uncatCount.toLocaleString();
   const globalTotalStr = globalTotal.toLocaleString();
+  const unansweredCount = Number.isFinite(totals.unansweredKnownWrongEntries)
+    ? totals.unansweredKnownWrongEntries
+    : 0;
+  const unansweredStr = unansweredCount.toLocaleString();
 
   // Rewrite CSS / JS bundle links
   html = html.replace(
@@ -608,6 +749,10 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
   html = html.replace(
     /(<[^>]+data-live-global-total[^>]*>)[^<]*(<\/[^>]+>)/g,
     `$1${globalTotalStr}$2`
+  );
+  html = html.replace(
+    /(<[^>]+data-live-unanswered[^>]*>)[^<]*(<\/[^>]+>)/g,
+    `$1${unansweredStr}$2`
   );
 
   // Idempotently stamp both JSON-LD count blocks (featureList and FAQPage on index.html)
@@ -1085,7 +1230,8 @@ function verifyPortal() {
       const expectedTiers = [
         ['verified', 'verified'],
         ['study_guide', 'study_guide'],
-        ['uncategorized', 'uncategorized']
+        ['uncategorized', 'uncategorized'],
+        ['unanswered', 'unanswered']
       ];
       for (const [key, expectedTier] of expectedTiers) {
         const meta = sm?.shards?.[key];
@@ -1109,6 +1255,16 @@ function verifyPortal() {
             const sample = parsed.items[0];
             if ('choices' in sample || 'wrongAnswers' in sample) {
               errors.push(`${meta.path}: shard item must omit choices/wrongAnswers`);
+            }
+            if (expectedTier === 'unanswered') {
+              if (
+                sample.a !== '' ||
+                !Array.isArray(sample.wa) ||
+                sample.wa.length === 0 ||
+                (Number(sample.f) & FLAG_UNANSWERED) === 0
+              ) {
+                errors.push(`${meta.path}: unanswered shard item missing empty a, wa[], or FLAG_UNANSWERED`);
+              }
             }
           }
         } catch (err) {
@@ -1325,11 +1481,19 @@ function verifyPortal() {
       }
       try {
         const parsed = JSON.parse(raw);
-        const { questions: _omit, ...metaOnly } = parsed;
+        const { questions: _omit, unansweredQuestions: _omitUnanswered, ...metaOnly } = parsed;
         const metaStr = JSON.stringify(metaOnly);
         const metaMatch = metaStr.match(SCRAP_RE);
         if (metaMatch) {
           errors.push(`data/courses/${fileName}: metadata contains banned term "${metaMatch[0]}"`);
+        }
+        if (Array.isArray(parsed.unansweredQuestions)) {
+          for (let idx = 0; idx < parsed.unansweredQuestions.length; idx += 1) {
+            const uq = parsed.unansweredQuestions[idx];
+            if (uq && typeof uq.source === 'string' && SCRAP_RE.test(uq.source)) {
+              errors.push(`data/courses/${fileName}: unansweredQuestions[${idx}].source contains banned term`);
+            }
+          }
         }
       } catch (err) {
         errors.push(`data/courses/${fileName}: invalid JSON (${err.message})`);
@@ -1352,7 +1516,9 @@ function verifyPortal() {
           if (brandMatch) {
             errors.push(`${rel}: contains banned source/URL term "${brandMatch[0]}"`);
           }
-          const chromeOnly = html.replace(/<article\b[^>]*\bclass="qa-card"[^>]*>[\s\S]*?<\/article>/gi, '');
+          const chromeOnly = html
+            .replace(/<article\b[^>]*\bclass="qa-card"[^>]*>[\s\S]*?<\/article>/gi, '')
+            .replace(/<article\b[^>]*\bclass="qa-unanswered-card(?:\s[^"]*)?"[^>]*>[\s\S]*?<\/article>/gi, '');
           const chromeMatch = chromeOnly.match(SCRAP_RE);
           if (chromeMatch) {
             errors.push(`${rel}: non-card chrome contains banned term "${chromeMatch[0]}"`);
@@ -1443,7 +1609,8 @@ async function main() {
   const searchSummary =
     ` | shards: verified ${searchBuild.shards.verified.fileName} (${(searchBuild.shards.verified.gzipBytes / 1024).toFixed(1)} KiB gz), ` +
     `studyguide ${searchBuild.shards.studyGuide.fileName} (${(searchBuild.shards.studyGuide.gzipBytes / 1024).toFixed(1)} KiB gz), ` +
-    `uncategorized ${searchBuild.shards.uncategorized.fileName} (${(searchBuild.shards.uncategorized.gzipBytes / 1024).toFixed(1)} KiB gz)`;
+    `uncategorized ${searchBuild.shards.uncategorized.fileName} (${(searchBuild.shards.uncategorized.gzipBytes / 1024).toFixed(1)} KiB gz), ` +
+    `unanswered ${searchBuild.shards.unanswered.fileName} (${(searchBuild.shards.unanswered.gzipBytes / 1024).toFixed(1)} KiB gz)`;
 
   console.log(
     `Built portal (${buildMeta.portalBuildId}): ${manifest.totals.courses} courses, ${manifest.totals.verifiedAnswers.toLocaleString()} verified answers` +

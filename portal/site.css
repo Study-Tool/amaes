@@ -2282,6 +2282,169 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   padding: 0 4px;
 }
 
+/* Unanswered (Known Wrong) & Broken / Updated Key Warning States */
+.qa-unanswered-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.qa-unanswered-header {
+  background: var(--panel);
+  border: 1px dashed var(--line-strong);
+  border-radius: 11px;
+  padding: 14px 18px;
+}
+
+.qa-unanswered-header h2 {
+  font-size: 16px;
+  letter-spacing: -.02em;
+  margin: 0 0 4px;
+}
+
+.qa-unanswered-header p {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.qa-unanswered-card {
+  background: var(--panel);
+  border: 1px dashed var(--line-strong);
+  border-radius: 11px;
+  contain-intrinsic-size: auto 160px;
+  content-visibility: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 18px;
+}
+
+.qa-unanswered-card.is-broken-key {
+  border-color: #991b1b;
+  border-style: solid;
+}
+
+:root[data-theme="light"] .qa-unanswered-card.is-broken-key {
+  border-color: #dc2626;
+}
+
+.qa-badge.is-unanswered {
+  background: var(--pill-bg);
+  border-color: var(--line-strong);
+  color: var(--text-secondary);
+}
+
+.qa-badge.is-known-wrong {
+  background: rgba(239, 68, 68, .14);
+  border-color: rgba(239, 68, 68, .45);
+  color: #fca5a5;
+}
+
+:root[data-theme="light"] .qa-badge.is-known-wrong {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.qa-badge.is-broken-key {
+  background: rgba(220, 38, 38, .22);
+  border-color: #ef4444;
+  color: #fecaca;
+  font-weight: 700;
+}
+
+:root[data-theme="light"] .qa-badge.is-broken-key {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #7f1d1d;
+}
+
+.qa-broken-key-callout {
+  background: rgba(220, 38, 38, .12);
+  border: 1px solid rgba(239, 68, 68, .45);
+  border-radius: 8px;
+  color: #fecaca;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  padding: 10px 13px;
+}
+
+:root[data-theme="light"] .qa-broken-key-callout {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #7f1d1d;
+}
+
+.qa-wrong-row,
+.qa-remaining-row {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 13px;
+}
+
+.qa-wrong-label,
+.qa-remaining-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.qa-wrong-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qa-wrong-pill {
+  background: rgba(239, 68, 68, .12);
+  border: 1px solid rgba(239, 68, 68, .38);
+  border-radius: 6px;
+  color: #fca5a5;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  padding: 4px 10px;
+  text-decoration: line-through;
+}
+
+:root[data-theme="light"] .qa-wrong-pill {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.qa-remaining-pill {
+  background: rgba(14, 165, 233, .12);
+  border: 1px dashed rgba(56, 189, 248, .45);
+  border-radius: 6px;
+  color: #bae6fd;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  padding: 4px 10px;
+}
+
+:root[data-theme="light"] .qa-remaining-pill {
+  background: #f0f9ff;
+  border-color: #7dd3fc;
+  color: #075985;
+}
+
+.qa-unanswered-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+
 @media (max-width: 720px) {
   .dir-search-all-cta {
     width: 100%;

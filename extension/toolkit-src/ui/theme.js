@@ -909,6 +909,9 @@
 
     function getEliminatedChoicesForQuestion(que, qData, courseCode = '') {
         const eliminatedTexts = new Set();
+        if (que && que.dataset && que.dataset.amaesBrokenKey === 'true') {
+            return eliminatedTexts;
+        }
         if (que) {
             const choiceRows = que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr, .answer label');
             choiceRows.forEach(r => {
@@ -960,6 +963,7 @@
                     const qNorm = normalizeText(qData.qText);
                     const candidates = cached.filter(item => questionTextMatches(item.qNorm || item.qRaw || item.question, qNorm));
                     candidates.forEach(cand => {
+                        if (cand && cand.brokenKey === true) return;
                         if (Array.isArray(cand.wrongAnswers)) {
                             cand.wrongAnswers.forEach(w => {
                                 const wNorm = typeof w === 'string' ? normalizeChoice(w) : (w.norm || normalizeChoice(w.text || ''));

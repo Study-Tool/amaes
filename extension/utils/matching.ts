@@ -3,6 +3,11 @@ export interface CandidateLike {
   source?: string;
   evidenceType?: string;
   isAiSuggestion?: boolean;
+  uncategorized?: boolean;
+  deduced?: boolean;
+  ansRaw?: string;
+  answer?: string;
+  answers?: string[];
 }
 
 const SUPERSCRIPT_SUBSCRIPT_MAP: Record<string, string> = {
@@ -244,13 +249,31 @@ export function splitMultiBlankAnswersSafe(rawAnswer: string | string[] | null |
 
 export function isConfirmedCandidate(item: CandidateLike | null | undefined): boolean {
   if (!item || item.verified !== true) return false;
+  if (item.deduced === true) return false;
   const src = String(item.source || '').toLowerCase();
   const evType = String(item.evidenceType || '').toLowerCase();
+  if (src === 'elimination deduction' || src === 'anomaly_demoted') {
+    return false;
+  }
+  if (
+    ('answer' in item || 'ansRaw' in item) &&
+    !String(item.ansRaw || item.answer || '').trim() &&
+    !(Array.isArray(item.answers) && item.answers.some((a) => String(a || '').trim()))
+  ) {
+    return false;
+  }
+  if (
+    src === 'uncategorized_archive' ||
+    src === 'jennysonline_global' ||
+    evType === 'uncategorized_fallback' ||
+    item.uncategorized === true
+  ) {
+    return false;
+  }
   const trustedEvidence = [
     'moodle_review',
     '100_percent',
     'moodle_100_percent',
-    'moodle_review_elimination',
   ].includes(evType);
   const isAiOnlySource =
     item.isAiSuggestion === true ||

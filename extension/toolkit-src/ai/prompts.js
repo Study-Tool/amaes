@@ -71,40 +71,28 @@
         const subCode = courseInfo.subjectCode || 'GENERAL';
         const cached = getCachedAnswers(subCode);
         const eliminatedWrong = [];
+        const isBrokenKeyQue = Boolean(que && que.dataset && que.dataset.amaesBrokenKey === 'true');
         let detectedAnswer = null;
 
         // 1. Inspect live DOM: grab any choices already marked as eliminated on the page
         // (Guard: NEVER treat a checkmarked correct choice as eliminated!)
-        que.querySelectorAll('.amaes-eliminated-choice, .amaes-eliminated-badge').forEach(el => {
-            const row = el.closest('div.r0, div.r1, tr, li') || el;
-            if (row.querySelector('.fa-check, .feedbackimage[alt="Correct"], img[src*="tick"], img[src*="correct"]') || row.classList.contains('correct')) {
-                return;
-            }
-            const label = row.querySelector('label') || row;
-            let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').replace(/(?:Wrong|Incorrect Choice)\s*\(?\d*x?\)?\s*(?:•?\s*0%\s*Prob)?/i, '').trim();
-            if (text && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(text))) {
-                eliminatedWrong.push(text);
-            }
-        });
-
-        // 1b. Inspect que dataset and live inputs for known wrong answers (crucial for shortanswer / fill-in-the-blank)
-        if (que.dataset && que.dataset.amaesKnownWrongAnswers) {
-            try {
-                const parsed = JSON.parse(que.dataset.amaesKnownWrongAnswers);
-                if (Array.isArray(parsed)) {
-                    parsed.forEach(item => {
-                        const val = typeof item === 'string' ? item : (item.text || item.norm);
-                        if (val && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(val))) {
-                            eliminatedWrong.push(val);
-                        }
-                    });
+        if (!isBrokenKeyQue) {
+            que.querySelectorAll('.amaes-eliminated-choice, .amaes-eliminated-badge').forEach(el => {
+                const row = el.closest('div.r0, div.r1, tr, li') || el;
+                if (row.querySelector('.fa-check, .feedbackimage[alt="Correct"], img[src*="tick"], img[src*="correct"]') || row.classList.contains('correct')) {
+                    return;
                 }
-            } catch (_) {}
-        }
-        que.querySelectorAll('.amaes-known-wrong-selection, [data-amaes-known-wrong-answers]').forEach(inp => {
-            if (inp.dataset && inp.dataset.amaesKnownWrongAnswers) {
+                const label = row.querySelector('label') || row;
+                let text = cleanDOMToAI(label).replace(/^[a-zA-Z0-9][.)]\s*/, '').replace(/(?:Wrong|Incorrect Choice)\s*\(?\d*x?\)?\s*(?:•?\s*0%\s*Prob)?/i, '').trim();
+                if (text && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(text))) {
+                    eliminatedWrong.push(text);
+                }
+            });
+
+            // 1b. Inspect que dataset and live inputs for known wrong answers (crucial for shortanswer / fill-in-the-blank)
+            if (que.dataset && que.dataset.amaesKnownWrongAnswers) {
                 try {
-                    const parsed = JSON.parse(inp.dataset.amaesKnownWrongAnswers);
+                    const parsed = JSON.parse(que.dataset.amaesKnownWrongAnswers);
                     if (Array.isArray(parsed)) {
                         parsed.forEach(item => {
                             const val = typeof item === 'string' ? item : (item.text || item.norm);
@@ -115,11 +103,26 @@
                     }
                 } catch (_) {}
             }
-            const val = (inp.value || inp.getAttribute('value') || '').trim();
-            if (val && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(val))) {
-                eliminatedWrong.push(val);
-            }
-        });
+            que.querySelectorAll('.amaes-known-wrong-selection, [data-amaes-known-wrong-answers]').forEach(inp => {
+                if (inp.dataset && inp.dataset.amaesKnownWrongAnswers) {
+                    try {
+                        const parsed = JSON.parse(inp.dataset.amaesKnownWrongAnswers);
+                        if (Array.isArray(parsed)) {
+                            parsed.forEach(item => {
+                                const val = typeof item === 'string' ? item : (item.text || item.norm);
+                                if (val && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(val))) {
+                                    eliminatedWrong.push(val);
+                                }
+                            });
+                        }
+                    } catch (_) {}
+                }
+                const val = (inp.value || inp.getAttribute('value') || '').trim();
+                if (val && !eliminatedWrong.some(w => normalizeChoice(w) === normalizeChoice(val))) {
+                    eliminatedWrong.push(val);
+                }
+            });
+        }
 
         // 2. Cross-reference with subject database across ALL matching candidate entries
         if (cached && cached.length > 0) {
@@ -127,7 +130,7 @@
             const cands = cached.filter(c => questionTextMatches(c.qNorm || c.qRaw || c.question, moodleQNorm));
             const verifiedNorms = new Set();
             cands.forEach(c => {
-                if (c.verified) {
+                if (c.verified && !c.deduced) {
                     if (c.ansNorm) verifiedNorms.add(c.ansNorm);
                     if (c.ansRaw) verifiedNorms.add(normalizeChoice(c.ansRaw));
                     if (Array.isArray(c.answers)) {
@@ -136,18 +139,21 @@
                 }
             });
 
-            cands.forEach(cand => {
-                if (Array.isArray(cand.wrongAnswers)) {
-                    cand.wrongAnswers.forEach(w => {
-                        const wText = typeof w === 'string' ? w : (w.text || w.norm);
-                        const wNorm = normalizeChoice(wText);
-                        // Ground-truth guard: NEVER eliminate any answer that is verified!
-                        if (wText && !verifiedNorms.has(wNorm) && !verifiedNorms.has(unscriptDigits(wNorm)) && !eliminatedWrong.some(e => normalizeChoice(e) === wNorm)) {
-                            eliminatedWrong.push(wText);
-                        }
-                    });
-                }
-            });
+            if (!isBrokenKeyQue) {
+                cands.forEach(cand => {
+                    if (cand && cand.brokenKey === true) return;
+                    if (Array.isArray(cand.wrongAnswers)) {
+                        cand.wrongAnswers.forEach(w => {
+                            const wText = typeof w === 'string' ? w : (w.text || w.norm);
+                            const wNorm = normalizeChoice(wText);
+                            // Ground-truth guard: NEVER eliminate any answer that is verified!
+                            if (wText && !verifiedNorms.has(wNorm) && !verifiedNorms.has(unscriptDigits(wNorm)) && !eliminatedWrong.some(e => normalizeChoice(e) === wNorm)) {
+                                eliminatedWrong.push(wText);
+                            }
+                        });
+                    }
+                });
+            }
 
             // 3. Find verified/consensus answer ONLY among candidates whose answer is NOT eliminated!
             const validCandidates = cands.filter(cand => {
@@ -173,10 +179,9 @@
 
             if (verifiedNonAiCandidates.length > 0) {
                 // Sort by verification & consensus
-                verifiedNonAiCandidates.sort((a, b) => ((b.verified ? 10 : 0) + (b.confirmations || 1)) - ((a.verified ? 10 : 0) + (a.confirmations || 1)));
+                verifiedNonAiCandidates.sort((a, b) => ((b.verified && !b.deduced ? 10 : 0) + (b.confirmations || 1)) - ((a.verified && !a.deduced ? 10 : 0) + (a.confirmations || 1)));
                 const bestCand = verifiedNonAiCandidates[0];
-                const isDeduced = Boolean(bestCand.deduced);
-                const isVerified = Boolean(bestCand.verified);
+                const isVerified = Boolean(bestCand.verified && !bestCand.deduced);
                 const bestSrcLower = (bestCand.source || '').toLowerCase();
                 const isStudyGuide = Boolean(
                     bestSrcLower.includes('study_guide') || bestSrcLower.includes('study-guide') || bestSrcLower.includes('amauoed') ||
@@ -186,7 +191,7 @@
                     }))
                 );
                 const prob = isVerified ? 100 : (isStudyGuide ? 95 : 90);
-                const label = isDeduced ? 'Deduced • 100% Probability' : (isVerified ? 'Verified • 100% Probability' : (isStudyGuide ? 'Study Guide • 95% Probability' : `${prob}% Probability`));
+                const label = isVerified ? 'Verified • 100% Probability' : (isStudyGuide ? 'Study Guide • 95% Probability' : `${prob}% Probability`);
                 detectedAnswer = {
                     text: bestCand.ansRaw || bestCand.answer,
                     label: label,

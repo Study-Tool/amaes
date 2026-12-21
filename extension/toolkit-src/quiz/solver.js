@@ -307,7 +307,7 @@
         qClone.querySelectorAll(
             'script, style, noscript, .accesshide, .sr-only, .feedbackimage, .fa-check, .fa-remove, .fa-times, .fa-close, ' +
             '.amaes-shortans-hint, .amaes-select-hint, .amaes-select-elim-hint, .amaes-drag-hint, .amaes-unanswered-hint, .amaes-answer-copy-card, ' +
-            '.amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-unsure-help-chip, .amaes-known-wrong-answer-warning, ' +
+            '.amaes-blockage-hud, .amaes-new-question-focus-banner, .amaes-unsure-help-chip, .amaes-known-wrong-answer-warning, .amaes-broken-key-warning, ' +
             '.amaes-ambiguous-question-match-note, .amaes-pool-changed-hint, .amaes-matching-row-conflict-note, .amaes-study-guide-conflict-note, ' +
             '.amaes-verified-badge, .amaes-unverified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-review-status-pill, ' +
             '.amaes-review-outcome-banner, .amaes-que-top-toolbar, .amaes-que-stop-btn, .amaes-web-ai-row, .amaes-card-btn-container, ' +
@@ -486,12 +486,23 @@
 
     function isConfirmedCandidate(item) {
         if (!item || item.verified !== true) return false;
+        if (item.deduced === true) return false;
         const src = String(item.source || '').toLowerCase();
         const evType = String(item.evidenceType || '').toLowerCase();
+        if (src === 'elimination deduction' || src === 'anomaly_demoted') {
+            return false;
+        }
+        if (
+            ('answer' in item || 'ansRaw' in item) &&
+            !String(item.ansRaw || item.answer || '').trim() &&
+            !(Array.isArray(item.answers) && item.answers.some(a => String(a || '').trim()))
+        ) {
+            return false;
+        }
         if (src === 'uncategorized_archive' || src === 'jennysonline_global' || evType === 'uncategorized_fallback' || item.uncategorized === true) {
             return false;
         }
-        const trustedEvidence = ['moodle_review', '100_percent', 'moodle_100_percent', 'moodle_review_elimination'].includes(evType);
+        const trustedEvidence = ['moodle_review', '100_percent', 'moodle_100_percent'].includes(evType);
         const isAiOnlySource = item.isAiSuggestion === true ||
             evType === 'ai_inference' ||
             /(?:gemini|(^|[^a-z])ai([^a-z]|$))/.test(src);
@@ -791,9 +802,67 @@
         document.getElementById('amaes-next-btn-beacon')?.remove();
     }
 
+    function renderBrokenKeyWarningBanner(que, totalChoicesCount) {
+        if (!que) return null;
+        que.querySelectorAll('.amaes-broken-key-warning').forEach(el => el.remove());
+        const formulation = que.querySelector('.formulation, .content') || que;
+        const banner = document.createElement('div');
+        banner.className = 'amaes-broken-key-warning';
+        banner.setAttribute('role', 'alert');
+        banner.setAttribute('aria-live', 'polite');
+        banner.style.cssText = [
+            'margin: 6px 0 10px 0',
+            'padding: 9px 12px',
+            'background: rgba(245, 158, 11, 0.12)',
+            'border: 1.5px solid #f59e0b',
+            'border-left: 4px solid #d97706',
+            'border-radius: 6px',
+            'font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            'font-size: 11.5px',
+            'line-height: 1.45',
+            'color: var(--amaes-embed-text, #78350f)',
+            'box-sizing: border-box'
+        ].join('; ');
+
+        const header = document.createElement('div');
+        header.style.cssText = 'display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;';
+
+        const pill = document.createElement('span');
+        pill.className = 'amaes-broken-key-pill';
+        pill.textContent = 'BROKEN OR UPDATED KEY';
+        pill.style.cssText = [
+            'background: #d97706',
+            'color: #ffffff',
+            'padding: 2px 7px',
+            'border-radius: 4px',
+            'font-weight: 800',
+            'font-size: 9.5px',
+            'letter-spacing: 0.4px'
+        ].join('; ');
+        header.appendChild(pill);
+
+        const body = document.createElement('div');
+        body.className = 'amaes-broken-key-body';
+        const n = Number(totalChoicesCount) || 0;
+        body.textContent = n >= 2
+            ? `All ${n} of ${n} choices for this question were marked wrong in previous attempts. The Moodle answer key may be broken or recently updated — choice elimination and auto-pick are paused. Review all options carefully.`
+            : 'All recorded choices for this question were marked wrong in previous attempts. The Moodle answer key may be broken or recently updated — choice elimination and auto-pick are paused. Review all options carefully.';
+
+        banner.appendChild(header);
+        banner.appendChild(body);
+
+        const qtextElem = que.querySelector('.qtext, .formulation .qtext');
+        if (qtextElem && qtextElem.parentNode === formulation) {
+            formulation.insertBefore(banner, qtextElem);
+        } else {
+            formulation.insertBefore(banner, formulation.firstChild);
+        }
+        return banner;
+    }
+
     // High-visibility focused banner for unanswered questions: clear, non-technical guidance and 1-click actions
     function renderNewQuestionFocusBanner(que, qNum) {
-        if (!que || checkIsReviewPage()) return;
+        if (!que || checkIsReviewPage() || (que.dataset && que.dataset.amaesBrokenKey === 'true')) return;
         // Clean up any stale hints/chips on this question to guarantee a single banner
         que.querySelectorAll('.amaes-unanswered-hint, .amaes-unsure-help-chip, .amaes-ai-fallback-bar, .amaes-new-question-focus-banner, .amaes-blockage-hud').forEach(el => el.remove());
         const formulation = que.querySelector('.formulation, .content') || que;
@@ -5894,6 +5963,13 @@
 
     function updateKnownWrongAnswerWarning(que) {
         if (!que) return;
+        if (que.dataset && que.dataset.amaesBrokenKey === 'true') {
+            que.querySelectorAll('.amaes-known-wrong-selection').forEach(el => {
+                el.classList.remove('amaes-known-wrong-selection');
+            });
+            que.querySelectorAll('.amaes-known-wrong-answer-warning').forEach(el => el.remove());
+            return;
+        }
         let knownWrongAnswers = [];
         try {
             knownWrongAnswers = JSON.parse(que.dataset.amaesKnownWrongAnswers || '[]');
@@ -6128,7 +6204,7 @@
                 ? ` - ${candidate.originLabel}`
                 : '';
             return {
-                sourceLabel: candidate.deduced ? `Deduced Answer${originSuffix}` : `Verified Answer${originSuffix}`,
+                sourceLabel: `Verified Answer${originSuffix}`,
                 sourceColor: '#10b981',
                 sourceBg: 'rgba(16, 185, 129, 0.09)',
                 sourceUrl: null,
@@ -6503,6 +6579,7 @@
             'amaes-study-guide-question-tag',
             'amaes-ai-question-tag',
             'amaes-known-wrong-answer-warning',
+            'amaes-broken-key-warning',
             'amaes-study-guide-conflict-note',
             'amaes-pool-changed-hint',
             'amaes-uncategorized-hint',
@@ -6664,7 +6741,8 @@
             const hasAnyVerifiedCandidate = candidates.some(item => isConfirmedCandidate(item));
 
             // Clean up any prior hints
-            que.querySelectorAll('.amaes-unanswered-hint, .amaes-known-wrong-answer-warning, .amaes-ambiguous-question-match-note, .amaes-study-guide-question-tag, .amaes-answer-copy-card').forEach(b => b.remove());
+            if (que.dataset) delete que.dataset.amaesBrokenKey;
+            que.querySelectorAll('.amaes-unanswered-hint, .amaes-known-wrong-answer-warning, .amaes-broken-key-warning, .amaes-ambiguous-question-match-note, .amaes-study-guide-question-tag, .amaes-answer-copy-card').forEach(b => b.remove());
             if (!canUseUncategorizedFallback(sCode) || hasAnyVerifiedCandidate) {
                 que.querySelectorAll('.amaes-uncategorized-hint').forEach(b => b.remove());
             }
@@ -6751,7 +6829,14 @@
             const isReviewSourceCandidate = (item) => {
                 if (!item) return false;
                 const src = String(item.source || '').toLowerCase();
-                return src === 'review' || src === 'review_screen' || src === 'moodle_review' || src.includes('review') || src.includes('verified database');
+                const ev = String(item.evidenceType || '').toLowerCase();
+                if (src === 'review' || src === 'review_screen' || src === 'moodle_review' || src === 'verified_db' || src === 'moodle_100_percent' || src.includes('review') || src.includes('verified database')) {
+                    return true;
+                }
+                if ((ev === 'moodle_review' || ev === 'moodle_100_percent' || ev === 'official_review') && Number(item.distinctContributors) >= 2) {
+                    return true;
+                }
+                return false;
             };
             const collectCandAnswerNorms = (cand) => {
                 const norms = new Set();
@@ -6790,7 +6875,17 @@
                         if (!matchesTarget) return;
 
                         const isDifferentAnswerCand = targetCand !== elimCand && elimOwnNorm !== wNorm && unscriptDigits(elimOwnNorm) !== unscriptDigits(wNorm);
-                        const isLowerTrustTarget = !isReviewSourceCandidate(targetCand);
+                        const isTargetReview = isReviewSourceCandidate(targetCand);
+                        const isLowerTrustTarget = !isTargetReview;
+                        if (isTargetReview) {
+                            const verifiedMs = Date.parse(targetCand.lastVerifiedAt || '');
+                            const evidenceMs = Date.parse(elimCand.lastEvidenceAt || '');
+                            const hasNewerEvidence = Number.isFinite(evidenceMs) && (!Number.isFinite(verifiedMs) || evidenceMs > verifiedMs);
+                            if (!hasNewerEvidence) return;
+                            overriddenVerifiedNorms.add(wNorm);
+                            overriddenVerifiedNorms.add(unscriptDigits(wNorm));
+                            return;
+                        }
                         if (isDifferentAnswerCand || (isExplicitReviewWrong && isLowerTrustTarget)) {
                             overriddenVerifiedNorms.add(wNorm);
                             overriddenVerifiedNorms.add(unscriptDigits(wNorm));
@@ -6849,10 +6944,11 @@
             });
 
             // Clean up any prior highlighting or elimination badges on this question
-            que.querySelectorAll('.amaes-highlighted-choice, .amaes-eliminated-choice, .amaes-ai-suggested-choice').forEach(el => {
+            que.querySelectorAll('.amaes-highlighted-choice, .amaes-eliminated-choice, .amaes-ai-suggested-choice, .amaes-remaining-unverified-choice').forEach(el => {
                 el.classList.remove('amaes-highlighted-choice');
                 el.classList.remove('amaes-eliminated-choice');
                 el.classList.remove('amaes-ai-suggested-choice');
+                el.classList.remove('amaes-remaining-unverified-choice');
                 el.style.outline = '';
                 el.style.backgroundColor = '';
                 el.style.borderRadius = '';
@@ -6880,7 +6976,7 @@
                 el.style.backgroundColor = '';
                 el.style.borderRadius = '';
             });
-            que.querySelectorAll('.amaes-verified-badge, .amaes-unverified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-select-elim-hint, .amaes-matching-row-conflict-note, .amaes-drag-hint, .amaes-unanswered-hint, .amaes-ai-matching-suggestion, .amaes-ai-suggested-badge, .amaes-ai-question-tag, .amaes-study-guide-question-tag, .amaes-pool-changed-hint, .amaes-answer-copy-card').forEach(b => b.remove());
+            que.querySelectorAll('.amaes-verified-badge, .amaes-unverified-badge, .amaes-eliminated-badge, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-select-elim-hint, .amaes-matching-row-conflict-note, .amaes-drag-hint, .amaes-unanswered-hint, .amaes-broken-key-warning, .amaes-ai-matching-suggestion, .amaes-ai-suggested-badge, .amaes-ai-question-tag, .amaes-study-guide-question-tag, .amaes-pool-changed-hint, .amaes-answer-copy-card').forEach(b => b.remove());
 
             const answerCopyItems = [];
             let hasShortAnsTypeMismatch = false;
@@ -7052,9 +7148,38 @@
                 que.querySelector('.amaes-study-guide-conflict-note')?.remove();
             }
 
-            // Contradiction Guard: A multiple-choice question cannot have 100% of choices wrong!
-            // If all choices are marked wrong, keep only those with higher failure counts, preserving at least 1 candidate.
-            if (choiceRows.length >= 2 && allWrongList.length >= choiceRows.length) {
+            const liveChoices = Array.from(choiceRows).map(r => {
+                const lbl = r.querySelector('label') || r;
+                return normalizeChoice(cleanDOMToAI(lbl));
+            }).filter(Boolean);
+            const uniqueLiveChoices = Array.from(new Set(liveChoices));
+            const hasOverridingVerifiedMatch = candidates.some(cand => {
+                if (!isConfirmedCandidate(cand)) return false;
+                const ansNorm = cand.ansNorm || normalizeChoice(cand.ansRaw || cand.answer || '');
+                if (!ansNorm || isOverriddenNorm(ansNorm)) return false;
+                return uniqueLiveChoices.some(cNorm => cNorm === ansNorm || unscriptDigits(cNorm) === unscriptDigits(ansNorm));
+            });
+            const matchedWrongChoiceCount = uniqueLiveChoices.filter(cNorm =>
+                allWrongList.some(w => w.norm === cNorm || unscriptDigits(w.norm) === unscriptDigits(cNorm))
+            ).length;
+            const hasBrokenKeyFlag = !hasOverridingVerifiedMatch && candidates.some(cand =>
+                cand && (
+                    cand.brokenKey === true ||
+                    (String(cand.source || '').toLowerCase() === 'anomaly_demoted' && allWrongList.length >= uniqueLiveChoices.length)
+                )
+            );
+            let isBrokenKeyState = Boolean(
+                (liveChoices.length === choiceRows.length && uniqueLiveChoices.length >= 2 && matchedWrongChoiceCount === uniqueLiveChoices.length) ||
+                (uniqueLiveChoices.length >= 2 && hasBrokenKeyFlag)
+            );
+
+            const reportBrokenKeyAnomalyOnce = (attemptWrongList, domTypeName) => {
+                const hash = Array.from(moodleQNorm || moodleQRaw || '').reduce((acc, ch) => ((acc << 5) - acc) + ch.charCodeAt(0), 0) >>> 0;
+                const dedupKey = `amaes_broken_key_telemetry_${sCode}_${hash}`;
+                try {
+                    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(dedupKey)) return;
+                    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(dedupKey, '1');
+                } catch (_) {}
                 if (typeof detectAndReportQuestionAnomaly === 'function') {
                     detectAndReportQuestionAnomaly({
                         anomalyType: 'ALL_CHOICES_ELIMINATED',
@@ -7062,16 +7187,20 @@
                         activityTitle: document.title || '',
                         questionRaw: moodleQRaw,
                         questionNorm: moodleQNorm,
-                        domType: identifyQuestionType(que) || 'multichoice',
+                        domType: domTypeName || identifyQuestionType(que) || 'multichoice',
                         submittedAnswer: '',
                         markScored: 0,
                         maxMark: 1,
-                        attemptHistory: allWrongList.map(w => w.text || w.norm),
+                        attemptHistory: attemptWrongList.map(w => w.text || w.norm),
                         dbCandidate: candidates[0] || null
                     });
                 }
-                allWrongList.sort((a, b) => (b.count || 1) - (a.count || 1));
-                allWrongList.splice(choiceRows.length - 1);
+            };
+
+            if (isBrokenKeyState) {
+                if (que.dataset) que.dataset.amaesBrokenKey = 'true';
+                renderBrokenKeyWarningBanner(que, uniqueLiveChoices.length);
+                reportBrokenKeyAnomalyOnce(allWrongList, identifyQuestionType(que) || 'multichoice');
             }
             que.dataset.amaesKnownWrongAnswers = JSON.stringify(allWrongList
                 .filter(item => item.norm && item.text)
@@ -7185,7 +7314,7 @@
                 Array.from(choiceRows).some(row => hasChoiceCross(row) || hasChoiceCross(row.querySelector('label')));
 
             // Probe ONLY rotates on questions lacking a confirmed answer (never touches confirmed review/100% answers!)
-            if (!hasAnyVerifiedCandidate && isQuestionSuspect && hasQuestionLevelFailureEvidence &&
+            if (!isBrokenKeyState && !hasAnyVerifiedCandidate && isQuestionSuspect && hasQuestionLevelFailureEvidence &&
                 isAdaptiveProbeActive && choiceRows.length >= 2 && !foundMatchForQuestion) {
                 // If student took a prior attempt manually, Moodle's attemptonlast=1 may have pre-checked their prior choice
                 const preCheckedRadio = que.querySelector('.answer input[type="radio"]:checked');
@@ -7321,7 +7450,8 @@
                 return subList.some(sc => liveChoiceNormsSet.has(sc) || liveChoiceNormsSet.has(unscriptDigits(sc)));
             });
 
-            choiceRows.forEach(row => {
+            if (!isBrokenKeyState) {
+                choiceRows.forEach(row => {
                 if (row.querySelector('select')) return;
                 const rowInput = row.querySelector('input[type="radio"], input[type="checkbox"]');
                 const rowRadioGroup = rowInput && rowInput.type === 'radio'
@@ -7618,38 +7748,39 @@
                         }
                     }
                 }
-            });
+                });
+            }
 
-            // 3. Real-Time Deduction by Elimination: If all choices except 1 are eliminated, deduce the remaining 1 as correct!
-            if (!foundMatchForQuestion && choiceRows.length >= 2) {
+            // 3. Single Remaining Choice Hint (Unverified): never auto-promote or auto-select when only 1 choice remains
+            if (!isBrokenKeyState && !foundMatchForQuestion && choiceRows.length >= 2) {
                 const uneliminated = Array.from(choiceRows).filter(r => !r.classList.contains('amaes-eliminated-choice'));
                 if (uneliminated.length === 1) {
-                    const deducedRow = uneliminated[0];
-                    const deducedLabel = deducedRow.querySelector('label') || deducedRow;
-                    const deducedInput = deducedRow.querySelector('input[type="radio"], input[type="checkbox"]');
-                    foundMatchForQuestion = true;
+                    const remainingRow = uneliminated[0];
+                    const remainingLabel = remainingRow.querySelector('label') || remainingRow;
 
-                    deducedRow.classList.add('amaes-highlighted-choice');
-                    deducedRow.style.outline = '2px solid #10b981';
-                    deducedRow.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
-                    deducedRow.style.borderRadius = '6px';
-                    deducedRow.style.padding = '6px 12px';
-                    deducedRow.style.margin = '4px 0';
-                    deducedRow.style.display = 'flex';
-                    deducedRow.style.alignItems = 'center';
-                    deducedRow.style.flexWrap = 'wrap';
-                    deducedRow.style.gap = '8px';
-                    deducedRow.style.width = '100%';
-                    deducedRow.style.boxSizing = 'border-box';
+                    remainingRow.classList.add('amaes-remaining-unverified-choice');
+                    remainingRow.style.outline = '1.5px dashed #f59e0b';
+                    remainingRow.style.backgroundColor = 'rgba(245, 158, 11, 0.08)';
+                    remainingRow.style.borderRadius = '6px';
+                    remainingRow.style.padding = '6px 12px';
+                    remainingRow.style.margin = '4px 0';
+                    remainingRow.style.display = 'flex';
+                    remainingRow.style.alignItems = 'center';
+                    remainingRow.style.flexWrap = 'wrap';
+                    remainingRow.style.gap = '8px';
+                    remainingRow.style.width = '100%';
+                    remainingRow.style.boxSizing = 'border-box';
 
-                    let badge = deducedRow.querySelector('.amaes-verified-badge');
+                    let badge = remainingRow.querySelector('.amaes-probability-hint, .amaes-unverified-badge');
                     if (!badge) {
                         badge = document.createElement('span');
-                        badge.className = 'amaes-verified-badge amaes-badge-db';
-                        badge.innerHTML = `${ICONS.lightbulb} <span>Deduced Answer</span>`;
+                        badge.className = 'amaes-probability-hint amaes-unverified-badge';
+                        badge.innerHTML = `${ICONS.lightbulb} <span>1 Remaining (Unverified)</span>`;
+                        badge.title = 'All other rendered choices were marked wrong in past attempts. Verify before selecting.';
                         badge.style.cssText = `
-                            background: linear-gradient(135deg, #10b981, #059669);
-                            color: #ffffff;
+                            background: rgba(245, 158, 11, 0.16);
+                            color: #b45309;
+                            border: 1px solid rgba(245, 158, 11, 0.45);
                             font-size: 10px;
                             font-weight: 700;
                             padding: 2px 7px;
@@ -7658,46 +7789,25 @@
                             display: inline-flex;
                             align-items: center;
                             gap: 4px;
-                            box-shadow: 0 1px 3px rgba(0,0,0,0.18);
                             white-space: nowrap;
                             flex-shrink: 0;
                         `;
-                        deducedRow.appendChild(badge);
+                        remainingRow.appendChild(badge);
                     }
 
-                    const canSelectAnswer = queManualSelect || (queAutoSelect && (autoPickQuiz || autoQuizMode));
-                    const anyDeducedRadioChecked = Boolean(que.querySelector('.answer input[type="radio"]:checked'));
-                    if (canSelectAnswer && deducedInput && !deducedInput.checked && !anyDeducedRadioChecked && !isManuallyEdited) {
-                        safelySelectInput(deducedInput);
-                    }
-
-                    // Auto-save the deduced answer into course cache for permanent verification!
-                    const deducedText = cleanDOMToAI(deducedLabel).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                    if (deducedText) {
+                    const remainingText = cleanDOMToAI(remainingLabel).replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
+                    if (remainingText) {
                         answerCopyItems.push({
                             label: '',
-                            answer: deducedText,
-                            sourceLabel: 'Deduced Answer',
-                            sourceColor: '#10b981',
-                            sourceBg: 'rgba(16, 185, 129, 0.09)',
+                            answer: remainingText,
+                            sourceLabel: '1 Remaining (Unverified)',
+                            sourceColor: '#d97706',
+                            sourceBg: 'rgba(245, 158, 11, 0.09)',
                             sourceUrl: null,
-                            isVerified: true,
+                            isVerified: false,
                             isStudyGuide: false,
                             isAi: false
                         });
-                        const courseInfo = detectCourseInfo();
-                        const sCode = courseInfo.subjectCode || 'GENERAL';
-                        mergeAnswersIntoCache(sCode, [{
-                            qRaw: moodleQRaw,
-                            qNorm: moodleQNorm,
-                            ansRaw: deducedText,
-                            ansNorm: normalizeChoice(deducedText),
-                            choices: Array.from(choiceRows).map(r => cleanDOMToAI(r.querySelector('label') || r)),
-                            verified: true,
-                            deduced: true,
-                            source: 'Elimination Deduction',
-                            evidenceType: 'moodle_review_elimination'
-                        }], 'Elimination Deduction');
                     }
                 } else if (uneliminated.length > 1 && uneliminated.length < choiceRows.length) {
                     // Partial elimination: display remaining probability based on elimination count
@@ -7731,7 +7841,7 @@
             }
 
             // 4. Session AI Cache: Reapply previously AI-solved answer if returning to this question!
-            if (!foundMatchForQuestion && choiceRows.length >= 2 && typeof extractQuestionData === 'function') {
+            if (!isBrokenKeyState && !foundMatchForQuestion && choiceRows.length >= 2 && typeof extractQuestionData === 'function') {
                 const qData = extractQuestionData(que);
                 const cachedAi = typeof getCachedAiAnswer === 'function' ? getCachedAiAnswer(qData) : null;
                 if (cachedAi && cachedAi.choiceText && typeof matchAiAnswerToChoice === 'function') {
@@ -7963,9 +8073,9 @@
                     return { selectInput, row, subQuestion };
                 }).filter(item => item.subQuestion);
                 const hasMatchingRows = isMatchQuestionType || matchingRows.length > 0;
-                if (selectInputs.length > 0 && (validCandidates.length > 0 || hasMatchingRows) && !checkIsReviewPage()) {
+                if (selectInputs.length > 0 && (validCandidates.length > 0 || hasMatchingRows || allWrongList.length > 0) && !checkIsReviewPage()) {
                     const bestCand = validCandidates[0] || null;
-                    if (!bestCand && !hasMatchingRows) return;
+                    if (!bestCand && !hasMatchingRows && allWrongList.length === 0) return;
                     const bestAnswer = bestCand ? (bestCand.ansRaw || bestCand.answer || '') : '';
                     const studyGuide = bestCand && !isConfirmedCandidate(bestCand)
                         ? (getStudyGuideInfo(bestCand) || (bestCand && Boolean(bestCand.source || '').toLowerCase().includes('community') ? { label: 'Community', url: null } : null))
@@ -8059,79 +8169,120 @@
                         }
 
                         const effectiveCandidate = rowCandidate || bestCand;
-                        if (!effectiveCandidate) {
+                        const options = Array.from(selectInput.options);
+                        const stripDotNorm = s => normalizeChoice(String(s || '').replace(/^[.\s]+/, ''));
+
+                        let targetAns = '';
+                        const verifiedRowNorms = new Set();
+                        if (effectiveCandidate) {
+                            if (rowCandidate) {
+                                targetAns = rowCandidate.ansRaw || rowCandidate.answer || '';
+                            }
+                            if (!targetAns && subQText && (bestAnswer.includes('→') || bestAnswer.includes('->'))) {
+                                const lines = typeof splitMultiBlankAnswersSafe === 'function'
+                                    ? splitMultiBlankAnswersSafe(bestAnswer)
+                                    : bestAnswer.split(/[\n,;]+/).map(l => l.trim());
+                                for (const line of lines) {
+                                    const arrowIndex = Math.max(line.indexOf('→'), line.indexOf('->'));
+                                    if (arrowIndex < 0) continue;
+                                    const prompt = line.slice(0, arrowIndex).trim();
+                                    if (!questionTextMatches(prompt, subQText)) continue;
+                                    targetAns = line.slice(arrowIndex + (line[arrowIndex] === '→' ? 1 : 2)).trim();
+                                    break;
+                                }
+                            }
+                            if (!targetAns && (!isMatchQuestionType || selectInputs.length === 1)) {
+                                targetAns = selectInputs.length === 1 ? (candAnswers[0] || bestAnswer || '') : (candAnswers[idx] || '');
+                            }
+                            if (isConfirmedCandidate(effectiveCandidate) && targetAns) {
+                                const nt = normalizeChoice(targetAns);
+                                verifiedRowNorms.add(nt);
+                                verifiedRowNorms.add(unscriptDigits(nt));
+                                const st = stripDotNorm(targetAns);
+                                if (st) {
+                                    verifiedRowNorms.add(st);
+                                    verifiedRowNorms.add(unscriptDigits(st));
+                                }
+                            }
+                            if (Array.isArray(rowEvidence.candidates)) {
+                                rowEvidence.candidates.filter(isConfirmedCandidate).forEach(vc => {
+                                    const ansVal = vc.ansRaw || vc.answer || vc.ansNorm || '';
+                                    const vn = normalizeChoice(ansVal);
+                                    const vs = stripDotNorm(ansVal);
+                                    if (vn) {
+                                        verifiedRowNorms.add(vn);
+                                        verifiedRowNorms.add(unscriptDigits(vn));
+                                    }
+                                    if (vs) {
+                                        verifiedRowNorms.add(vs);
+                                        verifiedRowNorms.add(unscriptDigits(vs));
+                                    }
+                                });
+                            }
+                        }
+
+                        const applicableWrongAnswers = ((rowCandidate || rowWrongAnswers.length > 0) ? rowWrongAnswers : allWrongList).filter(w => {
+                            const wn = normalizeChoice(w.norm || w.text || w);
+                            const ws = stripDotNorm(w.text || w.norm || w);
+                            return !verifiedRowNorms.has(wn) && !verifiedRowNorms.has(unscriptDigits(wn)) &&
+                                (!ws || (!verifiedRowNorms.has(ws) && !verifiedRowNorms.has(unscriptDigits(ws))));
+                        });
+
+                        const selectableOptions = options.filter(opt => {
+                            const resetClean = String(opt.text ?? opt.textContent ?? '').replace(/\s*\(Eliminated\)/g, '').trim();
+                            return Boolean(opt.value && opt.value !== '0' && !resetClean.toLowerCase().includes('choose'));
+                        });
+                        const uniqueSelectableNorms = Array.from(new Set(selectableOptions.map(opt =>
+                            normalizeChoice(String(opt.text ?? opt.textContent ?? '').replace(/\s*\(Eliminated\)/g, '').trim())
+                        ).filter(Boolean)));
+                        const matchedWrongOptionsCount = uniqueSelectableNorms.filter(optNorm =>
+                            applicableWrongAnswers.some(w => w.norm === optNorm || unscriptDigits(w.norm) === unscriptDigits(optNorm))
+                        ).length;
+                        const isSelectBrokenKey = Boolean(
+                            uniqueSelectableNorms.length >= 2 &&
+                            matchedWrongOptionsCount === uniqueSelectableNorms.length
+                        );
+
+                        if (isSelectBrokenKey) {
+                            options.forEach(opt => {
+                                const curOptText = String(opt.text ?? opt.textContent ?? '');
+                                const resetClean = curOptText.replace(/\s*\(Eliminated\)/g, '').trim();
+                                if (curOptText !== resetClean) {
+                                    if ('text' in opt) opt.text = resetClean;
+                                    else opt.textContent = resetClean;
+                                }
+                                opt.style.color = '';
+                                opt.style.backgroundColor = '';
+                            });
+                            que.querySelectorAll(`.amaes-select-elim-hint[data-select-idx="${idx}"]`).forEach(el => el.remove());
+                            isBrokenKeyState = true;
+                            if (que.dataset) que.dataset.amaesBrokenKey = 'true';
+                            renderBrokenKeyWarningBanner(que, uniqueSelectableNorms.length);
+                            reportBrokenKeyAnomalyOnce(applicableWrongAnswers, identifyQuestionType(que) || 'gapselect');
                             updateKnownWrongAnswerWarning(que);
                             return;
                         }
 
-                        const effectiveStudyGuide = !isConfirmedCandidate(effectiveCandidate)
+                        if (!effectiveCandidate && applicableWrongAnswers.length === 0) {
+                            updateKnownWrongAnswerWarning(que);
+                            return;
+                        }
+
+                        if (effectiveCandidate && !targetAns && applicableWrongAnswers.length === 0) return;
+
+                        const effectiveStudyGuide = effectiveCandidate && !isConfirmedCandidate(effectiveCandidate)
                             ? (getStudyGuideInfo(effectiveCandidate) || (Boolean(effectiveCandidate.source || '').toLowerCase().includes('community') ? { label: 'Community', url: null } : null))
                             : null;
                         const effectiveIsStudyGuide = Boolean(effectiveStudyGuide);
                         const effectiveSourceColor = effectiveIsStudyGuide ? '#0284c7' :
-                            (isConfirmedCandidate(effectiveCandidate) ? '#10b981' : '#3b82f6');
+                            (effectiveCandidate && isConfirmedCandidate(effectiveCandidate) ? '#10b981' : '#3b82f6');
                         const effectiveSourceBg = effectiveIsStudyGuide ? 'rgba(2, 132, 199, 0.1)' :
-                            (isConfirmedCandidate(effectiveCandidate) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
+                            (effectiveCandidate && isConfirmedCandidate(effectiveCandidate) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)');
                         const effectiveSourceTitle = effectiveStudyGuide
                             ? `<span style="color:${effectiveSourceColor}; font-weight:700;" title="Unconfirmed study-guide suggestion: ${effectiveStudyGuide.label}">Suggested (${effectiveStudyGuide.label}, unconfirmed):</span>`
-                            : isConfirmedCandidate(effectiveCandidate) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
+                            : (effectiveCandidate && isConfirmedCandidate(effectiveCandidate)) ? 'Verified Answer:' : 'Unconfirmed Candidate:';
 
-                        // Determine target answer for this dropdown:
-                        // 1. Direct per-row candidate match
-                        let targetAns = '';
-                        if (rowCandidate) {
-                            targetAns = rowCandidate.ansRaw || rowCandidate.answer || '';
-                        }
-                        // 2. Arrow-pair match inside parent candidate (e.g. "Term -> Definition")
-                        if (!targetAns && subQText && (bestAnswer.includes('→') || bestAnswer.includes('->'))) {
-                            const lines = typeof splitMultiBlankAnswersSafe === 'function'
-                                ? splitMultiBlankAnswersSafe(bestAnswer)
-                                : bestAnswer.split(/[\n,;]+/).map(l => l.trim());
-                            for (const line of lines) {
-                                const arrowIndex = Math.max(line.indexOf('→'), line.indexOf('->'));
-                                if (arrowIndex < 0) continue;
-                                const prompt = line.slice(0, arrowIndex).trim();
-                                if (!questionTextMatches(prompt, subQText)) continue;
-                                targetAns = line.slice(arrowIndex + (line[arrowIndex] === '→' ? 1 : 2)).trim();
-                                break;
-                            }
-                        }
-
-                        // 3. Positional answer lists for non-shuffled gapselect/cloze dropdowns or single-select cards
-                        if (!targetAns && (!isMatchQuestionType || selectInputs.length === 1)) {
-                            targetAns = selectInputs.length === 1 ? (candAnswers[0] || bestAnswer || '') : (candAnswers[idx] || '');
-                        }
-                        if (!targetAns) return;
-
-                        // Look for a matching option in the select
-                        const options = Array.from(selectInput.options);
                         const normTarget = normalizeChoice(targetAns);
-                        const stripDotNorm = s => normalizeChoice(String(s || '').replace(/^[.\s]+/, ''));
-                        const verifiedRowNorms = new Set();
-                        if (isConfirmedCandidate(effectiveCandidate)) {
-                            verifiedRowNorms.add(normTarget);
-                            verifiedRowNorms.add(unscriptDigits(normTarget));
-                            const strippedTarget = stripDotNorm(targetAns);
-                            if (strippedTarget) {
-                                verifiedRowNorms.add(strippedTarget);
-                                verifiedRowNorms.add(unscriptDigits(strippedTarget));
-                            }
-                        }
-                        if (Array.isArray(rowEvidence.candidates)) {
-                            rowEvidence.candidates.filter(isConfirmedCandidate).forEach(vc => {
-                                const ansVal = vc.ansRaw || vc.answer || vc.ansNorm || '';
-                                const vn = normalizeChoice(ansVal);
-                                const vs = stripDotNorm(ansVal);
-                                if (vn) {
-                                    verifiedRowNorms.add(vn);
-                                    verifiedRowNorms.add(unscriptDigits(vn));
-                                }
-                                if (vs) {
-                                    verifiedRowNorms.add(vs);
-                                    verifiedRowNorms.add(unscriptDigits(vs));
-                                }
-                            });
-                        }
                         const isOptionVerified = optClean => {
                             const optNorm = normalizeChoice(optClean);
                             const optStripped = stripDotNorm(optClean);
@@ -8139,18 +8290,16 @@
                                 verifiedRowNorms.has(unscriptDigits(optNorm)) ||
                                 (optStripped && (verifiedRowNorms.has(optStripped) || verifiedRowNorms.has(unscriptDigits(optStripped))));
                         };
-                        const applicableWrongAnswers = (rowCandidate ? rowWrongAnswers : allWrongList).filter(w => {
-                            const wn = normalizeChoice(w.norm || w.text || w);
-                            const ws = stripDotNorm(w.text || w.norm || w);
-                            return !verifiedRowNorms.has(wn) && !verifiedRowNorms.has(unscriptDigits(wn)) &&
-                                (!ws || (!verifiedRowNorms.has(ws) && !verifiedRowNorms.has(unscriptDigits(ws))));
-                        });
 
                         // 1. Reset prior labels/styles then mark eliminated options in dropdown
                         const eliminatedOptions = [];
                         options.forEach(opt => {
-                            const resetClean = opt.text.replace(/\s*\(Eliminated\)/g, '').trim();
-                            if (opt.text !== resetClean) opt.text = resetClean;
+                            const curOptText = String(opt.text ?? opt.textContent ?? '');
+                            const resetClean = curOptText.replace(/\s*\(Eliminated\)/g, '').trim();
+                            if (curOptText !== resetClean) {
+                                if ('text' in opt) opt.text = resetClean;
+                                else opt.textContent = resetClean;
+                            }
                             opt.style.color = '';
                             opt.style.backgroundColor = '';
                             if (!opt.value || opt.value === '0' || resetClean.toLowerCase().includes('choose')) return;
@@ -8158,7 +8307,8 @@
                             const optNorm = normalizeChoice(resetClean);
                             const isWrong = applicableWrongAnswers.some(w => w.norm === optNorm || unscriptDigits(w.norm) === unscriptDigits(optNorm));
                             if (isWrong) {
-                                opt.text = `${resetClean} (Eliminated)`;
+                                if ('text' in opt) opt.text = `${resetClean} (Eliminated)`;
+                                else opt.textContent = `${resetClean} (Eliminated)`;
                                 opt.style.color = '#ef4444';
                                 opt.style.backgroundColor = 'rgba(239, 68, 68, 0.1)';
                                 eliminatedOptions.push(resetClean);
@@ -8182,19 +8332,21 @@
                         }
 
                         // 2. Find matching option excluding eliminated ones
-                        let matchedOption = options.find(opt => {
-                            if (!opt.value || opt.value === '0' || opt.text.toLowerCase().includes('choose')) return false;
-                            const optClean = opt.text.replace(/\s*\(Eliminated\)/g, '').trim();
+                        let matchedOption = targetAns ? options.find(opt => {
+                            const optTextRaw = String(opt.text ?? opt.textContent ?? '');
+                            if (!opt.value || opt.value === '0' || optTextRaw.toLowerCase().includes('choose')) return false;
+                            const optClean = optTextRaw.replace(/\s*\(Eliminated\)/g, '').trim();
                             const normOpt = normalizeChoice(optClean);
                             if (applicableWrongAnswers.some(w => w.norm === normOpt || unscriptDigits(w.norm) === unscriptDigits(normOpt))) return false;
                             return normOpt === normTarget || (normTarget.length > 2 && normOpt.includes(normTarget)) || (normOpt.length > 2 && targetAns.length > 2 && normTarget.includes(normOpt));
-                        });
+                        }) : null;
 
                         // Fallback: if no direct match, try matching any candidate answer (excluding eliminated)
-                        if (!matchedOption && !isMatchQuestionType && candAnswers.length > 0) {
+                        if (!matchedOption && !isMatchQuestionType && candAnswers.length > 0 && effectiveCandidate) {
                             matchedOption = options.find(opt => {
-                                if (!opt.value || opt.value === '0' || opt.text.toLowerCase().includes('choose')) return false;
-                                const optClean = opt.text.replace(/\s*\(Eliminated\)/g, '').trim();
+                                const optTextRaw = String(opt.text ?? opt.textContent ?? '');
+                                if (!opt.value || opt.value === '0' || optTextRaw.toLowerCase().includes('choose')) return false;
+                                const optClean = optTextRaw.replace(/\s*\(Eliminated\)/g, '').trim();
                                 const normOpt = normalizeChoice(optClean);
                                 if (applicableWrongAnswers.some(w => w.norm === normOpt || unscriptDigits(w.norm) === unscriptDigits(normOpt))) return false;
                                 return candAnswers.some(ca => {
@@ -8204,35 +8356,46 @@
                             });
                         }
 
-                        // 3. Deduction by elimination: if all options except 1 are eliminated, pick remaining
+                        // 3. Single Remaining Option Hint (Unverified): never auto-promote or auto-select when 1 option remains
                         const validOptions = options.filter(opt => {
-                            if (!opt.value || opt.value === '0' || opt.text.toLowerCase().includes('choose')) return false;
-                            const optClean = opt.text.replace(/\s*\(Eliminated\)/g, '').trim();
+                            const optTextRaw = String(opt.text ?? opt.textContent ?? '');
+                            if (!opt.value || opt.value === '0' || optTextRaw.toLowerCase().includes('choose')) return false;
+                            const optClean = optTextRaw.replace(/\s*\(Eliminated\)/g, '').trim();
                             const optNorm = normalizeChoice(optClean);
                             return !applicableWrongAnswers.some(w => w.norm === optNorm || unscriptDigits(w.norm) === unscriptDigits(optNorm));
                         });
 
-                        let isDeducedSelect = false;
-                        if (!matchedOption && validOptions.length === 1) {
-                            matchedOption = validOptions[0];
-                            isDeducedSelect = true;
+                        let isSingleRemainingHint = false;
+                        let singleRemainingOption = null;
+                        if (!matchedOption && validOptions.length === 1 && eliminatedOptions.length > 0) {
+                            singleRemainingOption = validOptions[0];
+                            isSingleRemainingHint = true;
+                        }
+
+                        if (!matchedOption && !targetAns && !isSingleRemainingHint) {
+                            updateKnownWrongAnswerWarning(que);
+                            return;
                         }
 
                         const cleanText = matchedOption
-                            ? matchedOption.text.replace(/\s*\(Eliminated\)/g, '').trim()
-                            : targetAns;
+                            ? String(matchedOption.text ?? matchedOption.textContent ?? '').replace(/\s*\(Eliminated\)/g, '').trim()
+                            : (singleRemainingOption
+                                ? String(singleRemainingOption.text ?? singleRemainingOption.textContent ?? '').replace(/\s*\(Eliminated\)/g, '').trim()
+                                : targetAns);
 
-                        matchedAnySelect = true;
+                        if (matchedOption || targetAns) {
+                            matchedAnySelect = true;
+                        }
                         answerCopyItems.push({
                             label: subQText || (selectInputs.length > 1 ? `Dropdown ${idx + 1}` : ''),
                             answer: cleanText,
-                            ...(isDeducedSelect
+                            ...(isSingleRemainingHint
                                 ? {
-                                    sourceLabel: 'Deduced Answer',
-                                    sourceColor: '#10b981',
-                                    sourceBg: 'rgba(16, 185, 129, 0.09)',
+                                    sourceLabel: '1 Remaining (Unverified)',
+                                    sourceColor: '#d97706',
+                                    sourceBg: 'rgba(245, 158, 11, 0.09)',
                                     sourceUrl: null,
-                                    isVerified: true,
+                                    isVerified: false,
                                     isStudyGuide: false,
                                     isAi: false
                                 }
@@ -8243,6 +8406,10 @@
                             selectInput.style.outline = `2px solid ${effectiveSourceColor}`;
                             selectInput.style.backgroundColor = effectiveSourceBg;
                             selectInput.style.borderRadius = '4px';
+                        } else if (isSingleRemainingHint) {
+                            selectInput.style.outline = '1.5px dashed #f59e0b';
+                            selectInput.style.backgroundColor = 'rgba(245, 158, 11, 0.08)';
+                            selectInput.style.borderRadius = '4px';
                         }
 
                         let hint = que.querySelector(`.amaes-select-hint[data-select-idx="${idx}"]`);
@@ -8250,16 +8417,19 @@
                             hint = document.createElement('div');
                             hint.className = 'amaes-select-hint';
                             hint.setAttribute('data-select-idx', String(idx));
-                            const displayTitle = isDeducedSelect ? 'Deduced Answer:' : effectiveSourceTitle;
-                            const activeColor = isDeducedSelect ? '#f59e0b' : effectiveSourceColor;
+                            const displayTitle = isSingleRemainingHint ? '1 Remaining (Unverified):' : effectiveSourceTitle;
+                            const activeColor = isSingleRemainingHint ? '#d97706' : effectiveSourceColor;
+                            const activeBg = isSingleRemainingHint ? 'rgba(245, 158, 11, 0.09)' : effectiveSourceBg;
                             hint.innerHTML = `
                                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                                     <span><span style="color:${activeColor}; font-weight:700;">${displayTitle}</span> <b>${escapeHtml(cleanText)}</b></span>
                                     <span class="amaes-hint-actions" style="display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;"></span>
                                 </div>
                             `;
-                            hint.style.cssText = `font-size: 11px; margin-top: 5px; margin-bottom: 3px; padding: 5px 9px; background: var(--amaes-embed-surface, ${effectiveSourceBg}); border: 1px solid var(--amaes-embed-border, ${effectiveSourceColor}33); border-left: 3px solid ${effectiveSourceColor}; border-radius: 4px;`;
-                            hint.title = `Answer: ${cleanText}`;
+                            hint.style.cssText = `font-size: 11px; margin-top: 5px; margin-bottom: 3px; padding: 5px 9px; background: var(--amaes-embed-surface, ${activeBg}); border: 1px solid var(--amaes-embed-border, ${activeColor}33); border-left: 3px solid ${activeColor}; border-radius: 4px;`;
+                            hint.title = isSingleRemainingHint
+                                ? 'All other rendered choices were marked wrong in past attempts. Verify before selecting.'
+                                : `Answer: ${cleanText}`;
 
                             const copyBtn = createAnswerCopyButton(cleanText, 'Copy', activeColor);
                             const actionsHost = hint.querySelector('.amaes-hint-actions');
@@ -8273,15 +8443,15 @@
                             }
                         }
 
-                        if (matchedOption) {
+                        if (matchedOption && !isSingleRemainingHint && effectiveCandidate) {
                             // Dropdowns are display-only by default (only True/False and radio/checkbox pick buttons auto-answer)
                             const allowDropdownAutoPick = typeof getRemoteRule === 'function'
                                 ? getRemoteRule('autoAnswerDropdownAndDrag', false) === true
                                 : false;
-                            const canAutoPick = isAutoSelectableCandidate(effectiveCandidate) && allowDropdownAutoPick && canAutoAnswerThisQue && ((queManualSelect && (isConfirmedCandidate(effectiveCandidate) || isDeducedSelect)) ||
+                            const canAutoPick = isAutoSelectableCandidate(effectiveCandidate) && allowDropdownAutoPick && canAutoAnswerThisQue && ((queManualSelect && isConfirmedCandidate(effectiveCandidate)) ||
                                 (queAutoSelect && (autoPickQuiz || autoQuizMode) &&
                                 (isConfirmedCandidate(effectiveCandidate) ||
-                                    (effectiveIsStudyGuide && autoPickStudyGuideFallback)) && !isDeducedSelect));
+                                    (effectiveIsStudyGuide && autoPickStudyGuideFallback))));
                             if (canAutoPick && (!selectInput.value || selectInput.value === '0') && !(selectInput.dataset && selectInput.dataset.amaesUserEdited === 'true')) {
                                 selectInput.value = matchedOption.value;
                                 selectInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -8298,7 +8468,7 @@
             }
 
             // Handle Drag and Drop into text / onto image questions (ddwtos, ddimageortext, ddmarker)
-            if (!foundMatchForQuestion) {
+            if (!isBrokenKeyState && !foundMatchForQuestion) {
                 const dragHomes = Array.from(que.querySelectorAll('.draghome, .dragitems .draghome, .drags .drag, .drags span, span.draghome, .dragboxes .drag, .dragitem'));
                 const dropZones = Array.from(que.querySelectorAll('.drop, .dropzone, span.droptarget, .droppable'));
 
@@ -8430,7 +8600,7 @@
                 }
             }
 
-            if (answerCopyItems.length === 0 && validCandidates.length > 0 && !hasShortAnsTypeMismatch && !que.querySelector('.amaes-pool-changed-hint') && !checkIsReviewPage()) {
+            if (!isBrokenKeyState && !(que.dataset && que.dataset.amaesBrokenKey === 'true') && answerCopyItems.length === 0 && validCandidates.length > 0 && !hasShortAnsTypeMismatch && !que.querySelector('.amaes-pool-changed-hint') && !checkIsReviewPage()) {
                 const expectedCount = Math.max(
                     1,
                     que.querySelectorAll('select').length,
@@ -8448,7 +8618,7 @@
             }
 
             if (!foundMatchForQuestion) {
-                if (!hasAnyVerifiedCandidate && validCandidates.length === 0 && !hasShortAnsTypeMismatch && canUseUncategorizedFallback(sCode)) {
+                if (!isBrokenKeyState && !hasAnyVerifiedCandidate && validCandidates.length === 0 && !hasShortAnsTypeMismatch && canUseUncategorizedFallback(sCode)) {
                     const blockedNorms = new Set();
                     allWrongList.forEach(w => {
                         const wn = normalizeChoice(w && (w.norm || w.text || w));
@@ -8473,13 +8643,13 @@
                         triggerUncategorizedFallbackLookup(que, moodleQRaw, sCode, blockedNorms);
                     }
                 }
-                if (checkIsQuizAttemptPage() && !que.querySelector('.amaes-new-question-focus-banner') && !que.querySelector('.amaes-blockage-hud')) {
+                if (!isBrokenKeyState && (!que.dataset || que.dataset.amaesBrokenKey !== 'true') && checkIsQuizAttemptPage() && !que.querySelector('.amaes-new-question-focus-banner') && !que.querySelector('.amaes-blockage-hud')) {
                     que.classList.add('amaes-no-answer-que');
                     const numElem = que.querySelector('.info .no, .qno');
                     const qNum = numElem ? numElem.innerText.replace(/[^0-9]/g, '') : '';
                     renderNewQuestionFocusBanner(que, qNum);
                     updateNextButtonIndicator();
-                } else if (checkIsQuizAttemptPage()) {
+                } else if (!isBrokenKeyState && (!que.dataset || que.dataset.amaesBrokenKey !== 'true') && checkIsQuizAttemptPage()) {
                     que.classList.add('amaes-no-answer-que');
                 }
             } else {

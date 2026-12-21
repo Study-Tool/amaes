@@ -23,6 +23,13 @@
         let eliminatedCount = 0;
         const deltaQuestions = [];
 
+        const appendKeyHistory = (target, historyEntry) => {
+            if (!target || !historyEntry) return;
+            const list = Array.isArray(target.keyHistory) ? target.keyHistory.slice() : [];
+            list.push({ ...historyEntry, at: historyEntry.at || new Date().toISOString() });
+            target.keyHistory = list.slice(-5);
+        };
+
         newQuestions.forEach(newItem => {
             const rawQText = String(newItem.qRaw || newItem.question || '').trim();
             const qNorm = newItem.qNorm || normalizeText(rawQText) || rawQText.toLowerCase();
@@ -52,14 +59,19 @@
                 'google gemini ai'
             ]);
             const isLowerTrustSource = lowerTrustSources.has(sourceLabelLower) || lowerTrustSources.has(incomingSourceStr);
+            const isRecentMultiReviewRecovery = Boolean(
+                sourceLabelLower === 'cloud-recent' &&
+                newItem.verified === true &&
+                Boolean(ansRaw) &&
+                incomingEvType === 'moodle_review' &&
+                Number(newItem.distinctContributors) >= 2
+            );
             const isIncomingGroundTruth = !isLowerTrustSource && Boolean(
                 incomingEvType === 'moodle_review' ||
                 incomingEvType === 'moodle_100_percent' ||
                 incomingEvType === '100_percent' ||
-                incomingEvType === 'elimination_deduction' ||
                 sourceLabel === 'Review' ||
                 sourceLabel === 'moodle_100_percent' ||
-                sourceLabel === 'Elimination Deduction' ||
                 sourceLabel === 'Cloud-Verified' ||
                 incomingSourceStr === 'review_screen' ||
                 incomingSourceStr === 'grades-harvester' ||
@@ -142,6 +154,7 @@
 
             if (idx === -1) {
                 // Brand new question added to database
+                const entryVerified = Boolean(ansRaw) && Boolean(newItem.verified) && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted';
                 const entry = {
                     qRaw: newItem.qRaw || newItem.question,
                     qNorm: qNorm,
@@ -149,7 +162,7 @@
                     ansNorm: ansNorm,
                     answers: Array.isArray(newItem.answers) && newItem.answers.length > 0 ? newItem.answers : undefined,
                     choices: newItem.choices || [],
-                    verified: Boolean(newItem.verified),
+                    verified: entryVerified,
                     deduced: Boolean(newItem.deduced),
                     isAiSuggestion: Boolean(newItem.isAiSuggestion),
                     period: newItem.period || newItem.term || (typeof detectTermFromText === 'function' ? detectTermFromText(newItem.quizTitle || newItem.qRaw || '') : '') || 'General',
@@ -160,21 +173,13 @@
                     confirmations: ansRaw ? 1 : 0,
                     source: newItem.source || sourceLabel,
                     evidenceType: newItem.evidenceType || '',
-                    sources: [sourceLabel]
+                    sources: [sourceLabel],
+                    brokenKey: Boolean(newItem.brokenKey || incomingSourceStr === 'anomaly_demoted') && !entryVerified,
+                    ...(newItem.lastVerifiedAt ? { lastVerifiedAt: newItem.lastVerifiedAt } : (entryVerified ? { lastVerifiedAt: new Date().toISOString() } : {})),
+                    ...(newItem.lastEvidenceAt ? { lastEvidenceAt: newItem.lastEvidenceAt } : (incomingWrong.length > 0 ? { lastEvidenceAt: new Date().toISOString() } : {})),
+                    ...(Number.isFinite(Number(newItem.distinctContributors)) && Number(newItem.distinctContributors) > 0 ? { distinctContributors: Number(newItem.distinctContributors) } : {}),
+                    ...(Array.isArray(newItem.keyHistory) && newItem.keyHistory.length > 0 ? { keyHistory: newItem.keyHistory.slice(-5) } : {})
                 };
-
-                // Deduction check: if choices exist and all but 1 are eliminated
-                if (!entry.ansRaw && Array.isArray(entry.choices) && entry.choices.length > 1) {
-                    const wrongNorms = entry.wrongAnswers.map(w => w.norm);
-                    const remaining = entry.choices.filter(c => !wrongNorms.includes(normalizeChoice(c)));
-                    if (remaining.length === 1) {
-                        entry.ansRaw = remaining[0].replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                        entry.ansNorm = normalizeChoice(entry.ansRaw);
-                        entry.verified = true;
-                        entry.deduced = true;
-                        entry.sources.push('Elimination Deduction');
-                    }
-                }
 
                 existing.push(entry);
                 if (ansRaw) addedCount++;
@@ -205,6 +210,40 @@
                 if (newItem.wrongAnswerEvidence ||
                     newItem.evidenceType === 'moodle_review_elimination' || sourceLabel === 'Review') {
                     cur.wrongAnswerEvidence = true;
+                }
+                if (newItem.lastEvidenceAt) {
+                    const inEvMs = Date.parse(newItem.lastEvidenceAt);
+                    const curEvMs = Date.parse(cur.lastEvidenceAt || '');
+                    if (Number.isFinite(inEvMs) && (!Number.isFinite(curEvMs) || inEvMs > curEvMs)) {
+                        cur.lastEvidenceAt = newItem.lastEvidenceAt;
+                    }
+                } else if (isExplicitReviewFailure && incomingWrong.length > 0) {
+                    cur.lastEvidenceAt = new Date().toISOString();
+                }
+                if (Number.isFinite(Number(newItem.distinctContributors)) && Number(newItem.distinctContributors) > 0) {
+                    cur.distinctContributors = Math.max(Number(cur.distinctContributors) || 0, Number(newItem.distinctContributors));
+                }
+
+                // Reconcile Cloud-Community anomaly_demoted / brokenKey when local entry is unverified
+                const isIncomingAnomalyDemoted = incomingSourceStr === 'anomaly_demoted' || Boolean(newItem.brokenKey);
+                if (isIncomingAnomalyDemoted && !ansRaw && !cur.verified && (sourceLabelLower === 'cloud-community' || !isIncomingGroundTruth)) {
+                    if (cur.ansRaw || !cur.brokenKey || String(cur.source || '').toLowerCase() !== 'anomaly_demoted') {
+                        appendKeyHistory(cur, {
+                            event: 'demoted',
+                            previousAnswer: cur.ansRaw || '',
+                            previousSource: cur.source || '',
+                            source: newItem.source || sourceLabel
+                        });
+                        cur.ansRaw = '';
+                        cur.ansNorm = '';
+                        delete cur.answer;
+                        cur.verified = false;
+                        cur.isAiSuggestion = false;
+                        cur.confirmations = 0;
+                        if (incomingSourceStr === 'anomaly_demoted') cur.source = 'anomaly_demoted';
+                        cur.brokenKey = Boolean(newItem.brokenKey || incomingSourceStr === 'anomaly_demoted');
+                        curDeltaChanged = true;
+                    }
                 }
 
                 // Merge incoming wrong answers with weighting
@@ -263,26 +302,58 @@
                     const wrongNorm = typeof w === 'string' ? normalizeChoice(w) : (w.norm || normalizeChoice(w.text || ''));
                     return wrongNorm === ansNorm || unscriptDigits(wrongNorm) === unscriptDigits(ansNorm);
                 });
-                const canOverrideEliminated = Boolean(newItem.verified) && (!curHasEliminationEvidence || isIncomingGroundTruth);
+                const canOverrideEliminated = Boolean(ansRaw && newItem.verified && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted') &&
+                    (!curHasEliminationEvidence || isIncomingGroundTruth || isRecentMultiReviewRecovery);
+                const canClearBrokenOrDemoted = Boolean(isIncomingGroundTruth || isRecentMultiReviewRecovery);
+                const isCurBrokenOrDemoted = Boolean(cur.brokenKey || String(cur.source || '').toLowerCase() === 'anomaly_demoted');
+
                 if (ansRaw && (!answerIsPreviouslyEliminated || canOverrideEliminated)) {
                     if (!cur.ansRaw) {
-                        cur.ansRaw = ansRaw;
-                        cur.ansNorm = ansNorm;
-                        cur.verified = Boolean(newItem.verified);
-                        if (newItem.deduced) cur.deduced = true;
-                        cur.isAiSuggestion = Boolean(newItem.isAiSuggestion);
-                        cur.confirmations = 1;
-                        if (newItem.source) cur.source = newItem.source;
-                        addedCount++;
-                        curDeltaChanged = true;
+                        if (!isCurBrokenOrDemoted || canClearBrokenOrDemoted) {
+                            if (isCurBrokenOrDemoted) {
+                                appendKeyHistory(cur, {
+                                    event: 'recovered',
+                                    previousAnswer: '',
+                                    previousSource: cur.source || '',
+                                    answer: ansRaw,
+                                    source: newItem.source || sourceLabel
+                                });
+                            }
+                            cur.ansRaw = ansRaw;
+                            cur.ansNorm = ansNorm;
+                            cur.verified = Boolean(newItem.verified) && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted';
+                            if (newItem.deduced) cur.deduced = true;
+                            cur.isAiSuggestion = Boolean(newItem.isAiSuggestion);
+                            cur.confirmations = Math.max(1, Number(newItem.confirmations) || 1);
+                            if (newItem.source || isCurBrokenOrDemoted) cur.source = newItem.source || sourceLabel;
+                            if (cur.verified) {
+                                cur.brokenKey = false;
+                                cur.lastVerifiedAt = newItem.lastVerifiedAt || new Date().toISOString();
+                            }
+                            addedCount++;
+                            curDeltaChanged = true;
+                        }
                     } else {
                         const isSameAnswer = (cur.ansNorm === ansNorm || cur.ansRaw.toLowerCase() === ansRaw.toLowerCase());
                         if (isSameAnswer) {
                             cur.confirmations = (cur.confirmations || 1) + 1;
-                            if (newItem.verified) {
+                            if (newItem.verified && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted' && (!curHasEliminationEvidence || isIncomingGroundTruth || isRecentMultiReviewRecovery)) {
+                                if (isCurBrokenOrDemoted) {
+                                    appendKeyHistory(cur, {
+                                        event: 'recovered',
+                                        previousAnswer: cur.ansRaw || '',
+                                        previousSource: cur.source || '',
+                                        answer: ansRaw,
+                                        source: newItem.source || sourceLabel
+                                    });
+                                }
                                 cur.verified = true;
-                                if (newItem.deduced) cur.deduced = true;
                                 cur.isAiSuggestion = false;
+                                cur.brokenKey = false;
+                                if (String(cur.source || '').toLowerCase() === 'anomaly_demoted') {
+                                    cur.source = newItem.source || sourceLabel;
+                                }
+                                cur.lastVerifiedAt = newItem.lastVerifiedAt || cur.lastVerifiedAt || new Date().toISOString();
                             }
                             confirmedCount++;
                             curDeltaChanged = true;
@@ -303,7 +374,18 @@
                                 });
                             }
 
-                            if (newItem.verified && (!cur.verified || sourceLabel === 'Review' || isIncomingGroundTruth) && (!curHasEliminationEvidence || isIncomingGroundTruth)) {
+                            if (newItem.verified && !newItem.deduced && incomingSourceStr !== 'anomaly_demoted' &&
+                                (!cur.verified || sourceLabel === 'Review' || isIncomingGroundTruth || isRecentMultiReviewRecovery) &&
+                                (!curHasEliminationEvidence || isIncomingGroundTruth || isRecentMultiReviewRecovery)) {
+                                if (isCurBrokenOrDemoted) {
+                                    appendKeyHistory(cur, {
+                                        event: 'recovered',
+                                        previousAnswer: cur.ansRaw || '',
+                                        previousSource: cur.source || '',
+                                        answer: ansRaw,
+                                        source: newItem.source || sourceLabel
+                                    });
+                                }
                                 cur.variations.push({
                                     ansRaw: cur.ansRaw,
                                     ansNorm: cur.ansNorm,
@@ -316,7 +398,9 @@
                                 cur.ansNorm = ansNorm;
                                 cur.verified = true;
                                 cur.isAiSuggestion = false;
+                                cur.brokenKey = false;
                                 cur.source = newItem.source || (sourceLabel === 'Review' ? 'Review' : sourceLabel);
+                                cur.lastVerifiedAt = newItem.lastVerifiedAt || new Date().toISOString();
                                 curDeltaChanged = true;
                             }
                             conflictCount++;
@@ -325,26 +409,11 @@
                 }
 
                 // Safety Guard: Purge confirmed answer from wrongAnswers ONLY when ground truth or non-eliminated!
-                if (cur.ansNorm && Array.isArray(cur.wrongAnswers) && (!curHasEliminationEvidence || isIncomingGroundTruth || cur.deduced)) {
+                if (cur.ansNorm && cur.verified && Array.isArray(cur.wrongAnswers) && (!curHasEliminationEvidence || isIncomingGroundTruth)) {
                     cur.wrongAnswers = cur.wrongAnswers.filter(w => {
                         const wNorm = typeof w === 'string' ? normalizeChoice(w) : (w.norm || normalizeChoice(w.text || ''));
                         return wNorm !== cur.ansNorm && unscriptDigits(wNorm) !== unscriptDigits(cur.ansNorm);
                     });
-                }
-
-                // Deduction check for existing item if still missing verified answer (or holds unverified AI guess)
-                if ((!cur.ansRaw || (!cur.verified && cur.isAiSuggestion)) && Array.isArray(cur.choices) && cur.choices.length > 1) {
-                    const wrongNorms = cur.wrongAnswers.map(w => w.norm);
-                    const remaining = cur.choices.filter(c => !wrongNorms.includes(normalizeChoice(c)));
-                    if (remaining.length === 1) {
-                        cur.ansRaw = remaining[0].replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                        cur.ansNorm = normalizeChoice(cur.ansRaw);
-                        cur.verified = true;
-                        cur.deduced = true;
-                        cur.isAiSuggestion = false;
-                        if (!cur.sources.includes('Elimination Deduction')) cur.sources.push('Elimination Deduction');
-                        curDeltaChanged = true;
-                    }
                 }
 
                 if (curDeltaChanged && (cur.ansRaw || (cur.wrongAnswerEvidence && Array.isArray(cur.wrongAnswers) && cur.wrongAnswers.length > 0))) {
@@ -865,7 +934,7 @@
             const parsedVer = parseIncomingAnswerPayload(verData, cleanSubCode).map(q => ({
                 ...q,
                 source: q.source || 'verified_db',
-                verified: true
+                verified: Boolean(q.ansRaw) && String(q.source || '').toLowerCase() !== 'anomaly_demoted' && !q.deduced
             }));
             mergeAnswersIntoCache(cleanSubCode, parsedVer, 'Cloud-Verified');
             verifiedCount = parsedVer.length;
@@ -1060,24 +1129,34 @@
         } else if (payload && Array.isArray(payload.questions)) {
             list = payload.questions;
         }
-        return list.map(q => ({
-            qRaw: q.question || q.qRaw,
-            qNorm: normalizeText(q.question || q.qRaw),
-            ansRaw: q.answer || q.ansRaw,
-            ansNorm: normalizeChoice(q.answer || q.ansRaw),
-            answers: Array.isArray(q.answers) && q.answers.length > 0 ? q.answers : undefined,
-            questionType: q.questionType || undefined,
-            wrongAnswers: Array.isArray(q.wrongAnswers) ? q.wrongAnswers : [],
-            wrongAnswerEvidence: Boolean(q.wrongAnswerEvidence || q.evidenceType === 'moodle_review_elimination'),
-            choices: q.choices || [],
-            verified: q.verified !== false,
-            deduced: Boolean(q.deduced),
-            isAiSuggestion: Boolean(q.isAiSuggestion || q.evidenceType === 'ai_inference'),
-            evidenceType: q.evidenceType || '',
-            originLabel: q.originLabel || '',
-            confirmations: Number(q.confirmations) || 1,
-            source: q.source || 'db'
-        }));
+        return list.map(q => {
+            const ansRaw = q.answer || q.ansRaw || '';
+            const sourceStr = q.source || 'db';
+            const isDeduced = Boolean(q.deduced);
+            return {
+                qRaw: q.question || q.qRaw,
+                qNorm: normalizeText(q.question || q.qRaw),
+                ansRaw,
+                ansNorm: normalizeChoice(ansRaw),
+                answers: Array.isArray(q.answers) && q.answers.length > 0 ? q.answers : undefined,
+                questionType: q.questionType || undefined,
+                wrongAnswers: Array.isArray(q.wrongAnswers) ? q.wrongAnswers : [],
+                wrongAnswerEvidence: Boolean(q.wrongAnswerEvidence || q.evidenceType === 'moodle_review_elimination'),
+                choices: q.choices || [],
+                verified: Boolean(ansRaw) && q.verified !== false && String(sourceStr).toLowerCase() !== 'anomaly_demoted' && !isDeduced,
+                deduced: isDeduced,
+                isAiSuggestion: Boolean(q.isAiSuggestion || q.evidenceType === 'ai_inference'),
+                evidenceType: q.evidenceType || '',
+                originLabel: q.originLabel || '',
+                confirmations: Number(q.confirmations) || 1,
+                source: sourceStr,
+                brokenKey: Boolean(q.brokenKey || String(sourceStr).toLowerCase() === 'anomaly_demoted'),
+                ...(q.lastVerifiedAt ? { lastVerifiedAt: q.lastVerifiedAt } : {}),
+                ...(q.lastEvidenceAt ? { lastEvidenceAt: q.lastEvidenceAt } : {}),
+                ...(Array.isArray(q.keyHistory) && q.keyHistory.length > 0 ? { keyHistory: q.keyHistory.slice(-5) } : {}),
+                ...(Number.isFinite(Number(q.distinctContributors)) && Number(q.distinctContributors) > 0 ? { distinctContributors: Number(q.distinctContributors) } : {})
+            };
+        });
     }
 
     // Parse Moodle question grade accurately for arbitrary numbers and decimals (e.g. 1.00 out of 1.00, 3.40 out of 5.00, 2.10 out of 3.00, 0.00 out of 2.00, or 1.00 / 1.00)
@@ -1124,7 +1203,7 @@
 
         // Clone and strip any toolkit-injected badges so toolkit's own check icons don't trigger false positives
         const clone = elem.cloneNode(true);
-        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
+        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-broken-key-warning, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
 
         if (clone.querySelector('.correct, .text-success, .fa-check, .fa-check-circle, .feedbackimage[alt="Correct" i], .feedbackimage[title="Correct" i], img[alt="Correct" i], img[title="Correct" i], img[src*="tick" i], img[src*="correct" i]:not([src*="incorrect" i]), img[src*="check" i], [title="Correct" i], [aria-label="Correct" i], svg[class*="check" i], svg[data-icon="check"], i[data-icon="check"]')) return true;
 
@@ -1140,7 +1219,7 @@
 
         // Clone and strip any toolkit-injected badges
         const clone = elem.cloneNode(true);
-        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
+        clone.querySelectorAll('[class*="amaes-"], .amaes-verified-badge, .amaes-eliminated-badge, .amaes-active-focus-badge, .amaes-review-status-pill, .amaes-review-outcome-banner, .amaes-matching-row-badge, .amaes-card-btn-container, .amaes-card-ai-drawer, .amaes-web-ai-row, .amaes-que-top-toolbar, .amaes-probability-hint, .amaes-shortans-hint, .amaes-select-hint, .amaes-drag-hint, .amaes-answer-copy-card, .amaes-unanswered-hint, .amaes-broken-key-warning, .amaes-ai-suggested-badge, .amaes-ai-text-badge, .amaes-ai-question-tag').forEach(el => el.remove());
 
         if (clone.querySelector('.incorrect, .text-danger, .fa-remove, .fa-times, .fa-close, .fa-times-circle, .feedbackimage[alt*="Incorrect" i], .feedbackimage[title*="Incorrect" i], img[alt*="Incorrect" i], img[title*="Incorrect" i], img[src*="cross" i], img[src*="incorrect" i], [title="Incorrect" i], [aria-label="Incorrect" i], svg[class*="times" i], svg[class*="cross" i], svg[data-icon="times"], i[data-icon="times"]')) return true;
 
@@ -1384,82 +1463,12 @@
                         rowIsWrong,
                         wrongAnswers: rowIsWrong && selectedAnswer ? [selectedAnswer] : [],
                         ansRaw: rowIsCorrect ? selectedAnswer : '',
-                        verified: rowIsCorrect,
-                        deduced: false
+                        verified: rowIsCorrect
                     });
                 });
 
-                // Second pass: Smart Elimination & Deduction
-                // 1. Identify which choices are already verified as correct answers across the rows
-                const verifiedChoiceNorms = new Set(
-                    rowAnalyses.filter(r => r.verified && r.ansRaw).map(r => normalizeChoice(r.ansRaw))
-                );
-
-                // 2. Identify remaining unassigned choices from allMatchingOptions
-                let remainingChoices = Array.from(allMatchingOptions).filter(
-                    opt => !verifiedChoiceNorms.has(normalizeChoice(opt))
-                );
-
-                // 3. Iterative single-candidate deduction & 2-swap detection
-                let deductionMade = true;
-                while (deductionMade) {
-                    deductionMade = false;
-                    const unverifiedRows = rowAnalyses.filter(r => !r.verified);
-                    if (unverifiedRows.length === 0 || remainingChoices.length === 0) break;
-
-                    // Special case: 2-choice swap detection
-                    // If exactly 2 unverified rows remain, and remainingChoices has size 2,
-                    // and each row's wrong answer matches one of the remaining choices:
-                    if (unverifiedRows.length === 2 && remainingChoices.length === 2) {
-                        const r1 = unverifiedRows[0];
-                        const r2 = unverifiedRows[1];
-                        const r1WrongNorms = r1.wrongAnswers.map(w => normalizeChoice(w));
-                        const r2WrongNorms = r2.wrongAnswers.map(w => normalizeChoice(w));
-                        const c1 = remainingChoices[0];
-                        const c2 = remainingChoices[1];
-                        const c1Norm = normalizeChoice(c1);
-                        const c2Norm = normalizeChoice(c2);
-
-                        if (r1WrongNorms.includes(c1Norm) && r2WrongNorms.includes(c2Norm)) {
-                            r1.ansRaw = c2;
-                            r1.verified = true;
-                            r1.deduced = true;
-                            r2.ansRaw = c1;
-                            r2.verified = true;
-                            r2.deduced = true;
-                            remainingChoices = [];
-                            deductionMade = true;
-                            break;
-                        } else if (r1WrongNorms.includes(c2Norm) && r2WrongNorms.includes(c1Norm)) {
-                            r1.ansRaw = c1;
-                            r1.verified = true;
-                            r1.deduced = true;
-                            r2.ansRaw = c2;
-                            r2.verified = true;
-                            r2.deduced = true;
-                            remainingChoices = [];
-                            deductionMade = true;
-                            break;
-                        }
-                    }
-
-                    // General deduction: Any unverified row where exactly 1 choice from remainingChoices is not eliminated
-                    for (const uRow of unverifiedRows) {
-                        const uWrongNorms = new Set(uRow.wrongAnswers.map(w => normalizeChoice(w)));
-                        const possibleCandidates = remainingChoices.filter(c => !uWrongNorms.has(normalizeChoice(c)));
-                        if (possibleCandidates.length === 1) {
-                            const deducedChoice = possibleCandidates[0];
-                            uRow.ansRaw = deducedChoice;
-                            uRow.verified = true;
-                            uRow.deduced = true;
-                            remainingChoices = remainingChoices.filter(c => normalizeChoice(c) !== normalizeChoice(deducedChoice));
-                            deductionMade = true;
-                            break;
-                        }
-                    }
-                }
-
-                // Push processed rowAnalyses into matchingEvidence
+                // Emit matchingEvidence ONLY for rows explicitly confirmed by Moodle checkmark/full-mark or explicitly marked wrong.
+                // Multi-row permutation deduction stays visual-only on the review DOM and is never persisted as verified.
                 rowAnalyses.forEach(analysis => {
                     if (!analysis.verified && analysis.wrongAnswers.length === 0) return;
                     const isRowWrong = analysis.rowIsWrong && !analysis.verified;
@@ -1473,8 +1482,8 @@
                         wrongAnswers: normalizeWrongAnswers(analysis.wrongAnswers),
                         choices: Array.from(allMatchingOptions),
                         verified: analysis.verified,
-                        deduced: analysis.deduced,
-                        evidenceType: analysis.deduced ? 'elimination_deduction' : (analysis.rowIsWrong ? 'moodle_review_elimination' : 'moodle_review'), // evidenceType: rowIsWrong ? 'moodle_review_elimination' : 'moodle_review'
+                        deduced: false,
+                        evidenceType: isRowWrong ? 'moodle_review_elimination' : 'moodle_review',
                         wrongAnswerEvidence: analysis.wrongAnswers.length > 0,
                         period: (typeof detectTermFromText === 'function' ? detectTermFromText(quizTitle) : '') || 'General',
                         quizTitle,
@@ -1706,21 +1715,6 @@
                 }
             }
 
-            // 3. Real-time Deduction by Elimination on Review screen:
-            // If answer is not yet known, but choices are available (e.g. True/False where 1 is wrong, or 4-choice where 3 are wrong)
-            let isDeduced = false;
-            if (!rightAnswer && wrongAnswers.length > 0 && Array.isArray(qData.choices) && qData.choices.length > 1) {
-                const uneliminated = qData.choices.filter(c => {
-                    const normC = normalizeChoice(c);
-                    return !wrongAnswers.some(w => normalizeChoice(w) === normC);
-                });
-                if (uneliminated.length === 1) {
-                    rightAnswer = uneliminated[0];
-                    isVerified = true;
-                    isDeduced = true;
-                }
-            }
-
             if (!isMatchingQuestion && (rightAnswer || wrongAnswers.length > 0)) {
                 if (rightAnswer) correctCount++;
                 eliminatedTotal += wrongAnswers.length;
@@ -1740,7 +1734,7 @@
                     wrongAnswers: normalizeWrongAnswers(wrongAnswers),
                     choices: qData.choices,
                     verified: isVerified,
-                    deduced: isDeduced,
+                    deduced: false,
                     evidenceType: isVerified ? 'moodle_review' :
                         (wrongAnswers.length > 0 ? 'moodle_review_elimination' : 'community_report'),
                     wrongAnswerEvidence: wrongAnswers.length > 0,
@@ -2877,7 +2871,20 @@
                 let eliminatedRowCount = 0;
                 const totalMatchingRows = matchingRows.length;
 
-                matchingRows.forEach((row) => {
+                const allMatchingOptions = new Set();
+                matchingRows.forEach(row => {
+                    const select = row.querySelector('select');
+                    if (select) {
+                        Array.from(select.options || []).forEach(opt => {
+                            const optText = (opt.text || opt.innerText || '').trim();
+                            if (optText && opt.value && !optText.toLowerCase().includes('choose')) {
+                                allMatchingOptions.add(optText);
+                            }
+                        });
+                    }
+                });
+
+                const visualRows = matchingRows.map((row) => {
                     const promptCell = row.querySelector('td.text, td:first-child');
                     const prompt = promptCell ? cleanDOMToAI(promptCell).trim() : '';
                     const promptNorm = normalizeText(prompt);
@@ -2893,16 +2900,91 @@
                         : null;
                     const mCached = cachedDb.find(q => (q.qNorm || normalizeText(q.qRaw || q.question || '')) === promptNorm);
 
-                    const isRowDeduced = Boolean((mHarvested && mHarvested.deduced) || (mCached && mCached.deduced));
-                    const isRowVerified = Boolean(isRowDeduced || (mHarvested && mHarvested.verified) || (mCached && mCached.verified) || isFullMark || hasChoiceCheckmark(row));
+                    const isRowVerified = Boolean(!hasChoiceCross(row) && ((mHarvested && mHarvested.verified) || (mCached && mCached.verified) || isFullMark || hasChoiceCheckmark(row)));
                     const resolvedAnswer = (mHarvested && mHarvested.ansRaw) || (mCached && (mCached.ansRaw || mCached.answer)) || (isRowVerified ? selectedAnswer : '');
-                    const isRowWrong = Boolean(!isRowVerified && (hasChoiceCross(row) || (mHarvested && mHarvested.wrongAnswers && mHarvested.wrongAnswers.length > 0) || (mCached && mCached.wrongAnswers && mCached.wrongAnswers.length > 0)));
+                    const rowWrongList = [];
+                    if (!isRowVerified && hasChoiceCross(row) && selectedAnswer) rowWrongList.push(selectedAnswer);
+                    [mHarvested && mHarvested.wrongAnswers, mCached && mCached.wrongAnswers].forEach(list => {
+                        if (Array.isArray(list)) {
+                            list.forEach(w => {
+                                const wTxt = typeof w === 'string' ? w : (w && (w.text || w.norm) || '');
+                                if (wTxt && !rowWrongList.some(x => normalizeChoice(x) === normalizeChoice(wTxt))) {
+                                    rowWrongList.push(wTxt);
+                                }
+                            });
+                        }
+                    });
+                    const isRowWrong = Boolean(!isRowVerified && (hasChoiceCross(row) || rowWrongList.length > 0));
 
+                    return {
+                        row,
+                        selectedAnswer,
+                        isRowVerified,
+                        isRowWrong,
+                        resolvedAnswer,
+                        wrongAnswers: rowWrongList,
+                        visualDeduced: false,
+                        visualDeducedAnswer: ''
+                    };
+                });
+
+                // Visual-only permutation deduction on review DOM (never persisted to cache/database)
+                const verifiedVisualNorms = new Set(
+                    visualRows.filter(r => r.isRowVerified && r.resolvedAnswer).map(r => normalizeChoice(r.resolvedAnswer))
+                );
+                let remainingVisualChoices = Array.from(allMatchingOptions).filter(
+                    opt => !verifiedVisualNorms.has(normalizeChoice(opt))
+                );
+                let visualDeductionMade = true;
+                while (visualDeductionMade) {
+                    visualDeductionMade = false;
+                    const unverifiedVisual = visualRows.filter(r => !r.isRowVerified && !r.visualDeduced);
+                    if (unverifiedVisual.length === 0 || remainingVisualChoices.length === 0) break;
+
+                    if (unverifiedVisual.length === 2 && remainingVisualChoices.length === 2) {
+                        const r1 = unverifiedVisual[0];
+                        const r2 = unverifiedVisual[1];
+                        const r1WrongNorms = r1.wrongAnswers.map(w => normalizeChoice(w));
+                        const r2WrongNorms = r2.wrongAnswers.map(w => normalizeChoice(w));
+                        const c1 = remainingVisualChoices[0];
+                        const c2 = remainingVisualChoices[1];
+                        const c1Norm = normalizeChoice(c1);
+                        const c2Norm = normalizeChoice(c2);
+                        if (r1WrongNorms.includes(c1Norm) && r2WrongNorms.includes(c2Norm)) {
+                            r1.visualDeduced = true; r1.visualDeducedAnswer = c2;
+                            r2.visualDeduced = true; r2.visualDeducedAnswer = c1;
+                            remainingVisualChoices = [];
+                            visualDeductionMade = true;
+                            break;
+                        } else if (r1WrongNorms.includes(c2Norm) && r2WrongNorms.includes(c1Norm)) {
+                            r1.visualDeduced = true; r1.visualDeducedAnswer = c1;
+                            r2.visualDeduced = true; r2.visualDeducedAnswer = c2;
+                            remainingVisualChoices = [];
+                            visualDeductionMade = true;
+                            break;
+                        }
+                    }
+
+                    for (const uRow of unverifiedVisual) {
+                        const uWrongNorms = new Set(uRow.wrongAnswers.map(w => normalizeChoice(w)));
+                        const possible = remainingVisualChoices.filter(c => !uWrongNorms.has(normalizeChoice(c)));
+                        if (possible.length === 1) {
+                            uRow.visualDeduced = true;
+                            uRow.visualDeducedAnswer = possible[0];
+                            remainingVisualChoices = remainingVisualChoices.filter(c => normalizeChoice(c) !== normalizeChoice(possible[0]));
+                            visualDeductionMade = true;
+                            break;
+                        }
+                    }
+                }
+
+                visualRows.forEach((vRow) => {
+                    const { row, selectedAnswer, isRowVerified, isRowWrong, resolvedAnswer, visualDeduced, visualDeducedAnswer } = vRow;
                     if (isRowVerified && resolvedAnswer) {
                         verifiedRowCount++;
-                        if (isRowDeduced) deducedRowCount++;
-                    } else if (isRowWrong) {
-                        eliminatedRowCount++;
+                    } else {
+                        if (visualDeduced && visualDeducedAnswer) deducedRowCount++;
+                        if (isRowWrong) eliminatedRowCount++;
                     }
 
                     // Per-row visual badge injection
@@ -2912,17 +2994,17 @@
                         const rowBadge = document.createElement('div');
                         rowBadge.className = 'amaes-matching-row-badge';
                         rowBadge.style.cssText = 'display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;';
-                        if (isRowDeduced && resolvedAnswer) {
-                            rowBadge.style.background = 'rgba(6, 182, 212, 0.12)';
-                            rowBadge.style.border = '1px solid rgba(6, 182, 212, 0.35)';
-                            rowBadge.style.color = '#0e7490';
-                            rowBadge.innerHTML = `<span style="font-weight:700;">Deduced:</span> <span>${escapeHtml(resolvedAnswer)}</span> <span style="font-size:10px; opacity:0.85;">(Elimination)</span>`;
-                            controlCell.appendChild(rowBadge);
-                        } else if (isRowVerified && resolvedAnswer) {
+                        if (isRowVerified && resolvedAnswer) {
                             rowBadge.style.background = 'rgba(16, 185, 129, 0.12)';
                             rowBadge.style.border = '1px solid rgba(16, 185, 129, 0.35)';
                             rowBadge.style.color = '#059669';
                             rowBadge.innerHTML = `<span style="font-weight:700;">Verified:</span> <span>${escapeHtml(resolvedAnswer)}</span>`;
+                            controlCell.appendChild(rowBadge);
+                        } else if (visualDeduced && visualDeducedAnswer) {
+                            rowBadge.style.background = 'rgba(6, 182, 212, 0.12)';
+                            rowBadge.style.border = '1px solid rgba(6, 182, 212, 0.35)';
+                            rowBadge.style.color = '#0e7490';
+                            rowBadge.innerHTML = `<span style="font-weight:700;">Visual Hint:</span> <span>${escapeHtml(visualDeducedAnswer)}</span> <span style="font-size:10px; opacity:0.85;">(Unverified)</span>`;
                             controlCell.appendChild(rowBadge);
                         } else if (isRowWrong && selectedAnswer) {
                             rowBadge.style.background = 'rgba(239, 68, 68, 0.12)';
@@ -2954,17 +3036,15 @@
                         box-shadow: 0 1px 3px rgba(0,0,0,0.04);
                         cursor: default;
                     `;
-                    const labelText = deducedRowCount > 0
-                        ? `Saved (${totalMatchingRows - deducedRowCount} Verified, ${deducedRowCount} Deduced)`
-                        : 'Saved to Study Bank';
-                    pill.title = `All ${totalMatchingRows} matching items resolved (${totalMatchingRows - deducedRowCount} verified directly, ${deducedRowCount} deduced by elimination) and saved to study database.`;
+                    const labelText = 'Saved to Study Bank';
+                    pill.title = `All ${totalMatchingRows} matching items verified and saved to study database.`;
                     pill.innerHTML = `${isCloudSharingOn ? (ICONS.cloudUpload || ICONS.cloud) : ICONS.database} <span>${labelText}</span>`;
 
                     if (outcomeBox && !outcomeBox.querySelector('.amaes-review-outcome-banner')) {
                         const banner = document.createElement('div');
                         banner.className = 'amaes-review-outcome-banner';
                         banner.style.cssText = 'margin-top: 8px; padding: 7px 12px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); color: #065f46; display: flex; align-items: center; gap: 7px;';
-                        banner.innerHTML = `<span style="display:inline-flex;">${ICONS.check}</span> <span>All ${totalMatchingRows} matching items resolved (${totalMatchingRows - deducedRowCount} verified directly, ${deducedRowCount} deduced by elimination) and cataloged into study bank.</span>`;
+                        banner.innerHTML = `<span style="display:inline-flex;">${ICONS.check}</span> <span>All ${totalMatchingRows} matching items verified directly and cataloged into study bank.</span>`;
                         outcomeBox.appendChild(banner);
                     }
                 } else if (verifiedRowCount > 0) {
@@ -3245,40 +3325,8 @@
                 }
             }
 
-            // Real-time Deduction by Elimination on Review screen
-            let isDeduced = Boolean((harvestedItem && harvestedItem.deduced) || (dbEntry && dbEntry.deduced));
-            if (!ansText && wrongNorms.length > 0 && Array.isArray(qData.choices) && qData.choices.length > 1) {
-                const uneliminated = qData.choices.filter(c => {
-                    const normC = normalizeChoice(c);
-                    return !wrongNorms.some(w => w === normC || unscriptDigits(w) === unscriptDigits(normC));
-                });
-                if (uneliminated.length === 1) {
-                    ansText = uneliminated[0].replace(/^[a-zA-Z0-9][.)]\s*/, '').trim();
-                    isDeduced = true;
-                    isDebunked = false;
-                    if (dbEntry) {
-                        dbEntry.ansRaw = ansText;
-                        dbEntry.ansNorm = normalizeChoice(ansText);
-                        dbEntry.answer = ansText;
-                        dbEntry.verified = true;
-                        dbEntry.deduced = true;
-                        dbEntry.wrongAnswers = wrongList;
-                        if (cachedDb && cachedDb.length > 0) {
-                            setCachedAnswers(subCode, cachedDb);
-                        }
-                    }
-                    if (harvestedItem) {
-                        harvestedItem.ansRaw = ansText;
-                        harvestedItem.ansNorm = normalizeChoice(ansText);
-                        harvestedItem.verified = true;
-                        harvestedItem.deduced = true;
-                        harvestedItem.wrongAnswers = wrongList;
-                    }
-                }
-            }
-
-            const hasMoodleOrDeducedProof = isConfirmedByMoodle || isDeduced;
-            const isVerified = Boolean(!isDebunked && ansText && (hasMoodleOrDeducedProof || (!isZeroMark && ((harvestedItem && harvestedItem.verified) || (dbEntry && dbEntry.verified)))));
+            const hasMoodleProof = isConfirmedByMoodle;
+            const isVerified = Boolean(!isDebunked && ansText && (hasMoodleProof || (!isZeroMark && ((harvestedItem && harvestedItem.verified) || (dbEntry && dbEntry.verified)))));
 
             const infoCol = que.querySelector('.info');
             const contentCol = que.querySelector('.content');
@@ -3315,7 +3363,7 @@
                         cursor: default;
                     `;
                     pill.title = `Correct answer "${ansText}" saved to Study Bank for your next attempt and classmates!`;
-                    pill.innerHTML = `${ICONS.cloudUpload || ICONS.cloud} <span>${isDeduced ? 'Deduced & Saved' : 'Saved to Study Bank'}</span>`;
+                    pill.innerHTML = `${ICONS.cloudUpload || ICONS.cloud} <span>Saved to Study Bank</span>`;
                 } else {
                     pill.style.cssText = `
                         display: inline-flex;
@@ -3334,7 +3382,7 @@
                         cursor: default;
                     `;
                     pill.title = `Correct answer "${ansText}" saved locally (Community sharing toggle is OFF)`;
-                    pill.innerHTML = `${ICONS.database} <span>${isDeduced ? 'Deduced Locally' : 'Saved Locally'}</span>`;
+                    pill.innerHTML = `${ICONS.database} <span>Saved Locally</span>`;
                 }
 
                 // 2. In-Question Outcome Banner
@@ -3374,7 +3422,7 @@
                     banner.innerHTML = `
                         <div style="display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                             ${isCloudSharingOn ? (ICONS.cloudUpload || ICONS.cloud) : ICONS.database}
-                            <span><b>${isDeduced ? 'Deduced' : 'Verified'} Answer${checkmarkedTexts.length > 1 ? 's' : ''}:</b> &ldquo;${escapeHtml(ansText)}&rdquo;${(isPartialMark && gradeInfo.earned !== null && gradeInfo.max !== null) ? ` (Partial: ${gradeInfo.earned}/${gradeInfo.max})` : ''}</span>
+                            <span><b>Verified Answer${checkmarkedTexts.length > 1 ? 's' : ''}:</b> &ldquo;${escapeHtml(ansText)}&rdquo;${(isPartialMark && gradeInfo.earned !== null && gradeInfo.max !== null) ? ` (Partial: ${gradeInfo.earned}/${gradeInfo.max})` : ''}</span>
                         </div>
                         <span style="font-size: 10px; padding: 2px 7px; border-radius: 4px; font-weight: 700; white-space: nowrap; background: ${isCloudSharingOn ? 'rgba(16, 185, 129, 0.25)' : 'rgba(59, 130, 246, 0.25)'};">
                             ${isCloudSharingOn ? 'Saved to Study Bank' : 'Saved Locally'}
@@ -3890,8 +3938,11 @@
         `;
 
         function generatePayload(code, qList) {
-            // Only export questions that have a verified or deduced answer
-            const validQuestions = qList.filter(q => Boolean(q.ansRaw || q.answer || q.correctAnswer));
+            // Export questions that have a verified/candidate answer OR confirmed wrong-answer elimination evidence
+            const validQuestions = qList.filter(q => Boolean(
+                q.ansRaw || q.answer || q.correctAnswer ||
+                (Array.isArray(q.wrongAnswers) && q.wrongAnswers.length > 0)
+            ));
             const cInfo = (typeof courseInfo !== 'undefined' && courseInfo) ? courseInfo :
                           (typeof detectedCourseInfo !== 'undefined' && detectedCourseInfo) ? detectedCourseInfo :
                           (typeof detectCourseInfo === 'function' ? detectCourseInfo() : null);
@@ -3904,16 +3955,24 @@
                 contributor: "community",
                 timestamp: new Date().toISOString(),
                 totalQuestions: validQuestions.length,
-                questions: validQuestions.map(q => ({
-                    question: q.qRaw || q.question || q.qText || "",
-                    answer: q.ansRaw || q.answer || q.correctAnswer || "",
-                    choices: q.choices || [],
-                    wrongAnswers: Array.isArray(q.wrongAnswers) ? q.wrongAnswers.map(w => typeof w === 'string' ? w : (w && w.text ? w.text : w)) : [],
-                    confidence: typeof q.confidence === 'number' ? q.confidence : 1.0,
-                    period: q.period || q.term || 'General',
-                    quizTitle: q.quizTitle || '',
-                    source: q.source || "community_contribute"
-                }))
+                questions: validQuestions.map(q => {
+                    const ans = q.ansRaw || q.answer || q.correctAnswer || "";
+                    const wrongList = Array.isArray(q.wrongAnswers) ? q.wrongAnswers.map(w => typeof w === 'string' ? w : (w && w.text ? w.text : w)) : [];
+                    return {
+                        question: q.qRaw || q.question || q.qText || "",
+                        answer: ans,
+                        choices: q.choices || [],
+                        wrongAnswers: wrongList,
+                        ...(wrongList.length > 0 && !ans ? {
+                            wrongAnswerEvidence: true,
+                            evidenceType: q.evidenceType || 'moodle_review_elimination'
+                        } : {}),
+                        confidence: typeof q.confidence === 'number' ? q.confidence : 1.0,
+                        period: q.period || q.term || 'General',
+                        quizTitle: q.quizTitle || '',
+                        source: q.source || "community_contribute"
+                    };
+                })
             };
         }
 

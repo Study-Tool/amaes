@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { parseHTML } from 'linkedom';
+
+const GENERIC_EMOJI_RE = /[\u{2600}-\u{27BF}\u{1F300}-\u{1FAFF}]/u;
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const SRC_DIR = path.join(ROOT_DIR, 'toolkit-src');
@@ -969,5 +972,540 @@ describe('Regression contracts across M3 modules', () => {
     expect(copied).toEqual(['Test prompt body']);
     expect(openedUrls).toEqual(['https://gemini.google.com/app']);
     expect(openedUrls[0]).not.toContain('?q=');
+  });
+
+  function createM4SolverHarness(bodyHtml: string, cachedDbSeed: unknown[] = [], opts: { isAttemptPage?: boolean } = {}) {
+    const detSrc = fs.readFileSync(path.join(SRC_DIR, 'moodle', 'detector.js'), 'utf8');
+    const solverSrc = fs.readFileSync(path.join(SRC_DIR, 'quiz', 'solver.js'), 'utf8');
+    const diagSrc = fs.readFileSync(path.join(SRC_DIR, 'dev', 'diagnostics.js'), 'utf8');
+    const themeSrc = fs.readFileSync(path.join(SRC_DIR, 'ui', 'theme.js'), 'utf8');
+    const promptsSrc = fs.readFileSync(path.join(SRC_DIR, 'ai', 'prompts.js'), 'utf8');
+
+    const detSlice = detSrc.slice(
+      detSrc.indexOf('    function normalizeText('),
+      detSrc.indexOf('    // Auto-closes Moodle 4'),
+    );
+    const diagCleanSlice = diagSrc.slice(
+      diagSrc.indexOf('    const SUP_MAP ='),
+      diagSrc.indexOf('    // Fetch or convert an image URL'),
+    );
+    const solverBaseSlice = solverSrc.slice(
+      solverSrc.indexOf('    function getQuizStorageId('),
+      solverSrc.indexOf('    function cleanFillBlankAnswer('),
+    );
+    const solverBannerSlice = solverSrc.slice(
+      solverSrc.indexOf('    function renderBrokenKeyWarningBanner('),
+      solverSrc.indexOf('    function renderNewQuestionFocusBanner('),
+    );
+    const solverConfirmSlice = solverSrc.slice(
+      solverSrc.indexOf('    function isConfirmedCandidate('),
+      solverSrc.indexOf('    function setQuestionStudyGuideTag('),
+    );
+    const solverHighlightSlice = solverSrc.slice(
+      solverSrc.indexOf('    let knownWrongAnswerWarningListenersBound = false;'),
+      solverSrc.indexOf('    // ── Auto-Quiz Master'),
+    );
+    const safeThemeElimSlice = themeSrc.slice(
+      themeSrc.indexOf('    function isChoiceRowEliminated('),
+    );
+    const promptsFmtSlice = promptsSrc.slice(
+      promptsSrc.indexOf('    function getQuizSessionKey('),
+      promptsSrc.indexOf('    // Format all questions on current quiz page for AI'),
+    );
+
+    const { window: domWin, document: domDoc } = parseHTML(`<!DOCTYPE html><html><head><title>IT6202 Quiz</title></head><body>${bodyHtml}</body></html>`);
+    if (domWin.Element && !('innerText' in domWin.Element.prototype)) {
+      Object.defineProperty(domWin.Element.prototype, 'innerText', {
+        get() { return this.textContent || ''; },
+        set(v: string) { this.textContent = v; },
+        configurable: true,
+      });
+    }
+    if (domWin.HTMLOptionElement && !('text' in domWin.HTMLOptionElement.prototype)) {
+      Object.defineProperty(domWin.HTMLOptionElement.prototype, 'text', {
+        get() { return this.textContent || ''; },
+        set(v: string) { this.textContent = v; },
+        configurable: true,
+      });
+    }
+    if (domWin.HTMLSelectElement) {
+      Object.defineProperty(domWin.HTMLSelectElement.prototype, 'value', {
+        get() {
+          const optsList = Array.from(this.querySelectorAll('option')) as HTMLOptionElement[];
+          const sel = optsList.find((o) => o.hasAttribute('selected') || o.selected);
+          const target = sel || optsList[0];
+          return target ? (target.getAttribute('value') ?? '') : '';
+        },
+        set(val: string) {
+          const strVal = String(val ?? '');
+          const optsList = Array.from(this.querySelectorAll('option')) as HTMLOptionElement[];
+          optsList.forEach((opt) => {
+            opt.selected = (opt.getAttribute('value') ?? '') === strVal;
+          });
+        },
+        configurable: true,
+      });
+    }
+    if (domWin.HTMLInputElement) {
+      const checkedMap = new WeakMap<object, boolean>();
+      Object.defineProperty(domWin.HTMLInputElement.prototype, 'checked', {
+        get() { return checkedMap.has(this) ? checkedMap.get(this)! : this.hasAttribute('checked'); },
+        set(v: boolean) {
+          const b = Boolean(v);
+          checkedMap.set(this, b);
+          if (b) this.setAttribute('checked', '');
+          else this.removeAttribute('checked');
+        },
+        configurable: true,
+      });
+    }
+
+    const localStorage = makeMemoryStorage();
+    const sessionStorage = makeMemoryStorage();
+    const anomalyEvents: Array<Record<string, unknown>> = [];
+    let currentCachedDb = cachedDbSeed;
+
+    const sandbox: Record<string, unknown> = {
+      document: domDoc,
+      window: {
+        location: { href: 'https://semestral.amaes.com/mod/quiz/attempt.php?attempt=1201&cmid=55', search: '?attempt=1201&cmid=55', origin: 'https://semestral.amaes.com' },
+        addEventListener: () => {},
+      },
+      localStorage,
+      sessionStorage,
+      URLSearchParams,
+      DOMParser: class {
+        parseFromString(str: string) {
+          return parseHTML(`<!DOCTYPE html><html><body>${str || ''}</body></html>`).document;
+        }
+      },
+      Event: domWin.Event,
+      navigator: { clipboard: { writeText: async () => {} } },
+      ICONS: { xCircle: 'X', checkCircle: 'OK', target: 'T', gemini: 'G', copy: 'C', rotateCcw: 'R', lightbulb: 'L', external: 'E' },
+      autoPickQuiz: true,
+      autoQuizMode: true,
+      autoPickStudyGuideFallback: false,
+      aiAutoSelect: false,
+      copyIncludeConfidence: true,
+      isTermsAcknowledged: () => true,
+      checkIsQuizPage: () => true,
+      checkIsReviewPage: () => false,
+      checkIsQuizAttemptPage: () => (opts.isAttemptPage !== undefined ? opts.isAttemptPage : true),
+      detectCourseInfo: () => ({ subjectCode: 'IT6202', subjectName: 'Database Management', currentActivityTitle: 'Quiz 1' }),
+      isCourseNonReviewable: () => false,
+      isAutoQuizPausedState: () => false,
+      isQuestionManuallyEdited: () => false,
+      isQuestionAnswered: (q: Element) => Boolean(q.querySelector('.answer input:checked')),
+      getRemoteRule: (_k: string, d: unknown) => d,
+      safelySelectInput: (el: HTMLInputElement) => { el.checked = true; },
+      recordAttemptAnswerEvidence: () => {},
+      renderNewQuestionFocusBanner: () => {},
+      updateNextButtonIndicator: () => {},
+      setLog: () => {},
+      escapeHtml: (s: string) => String(s || ''),
+      getStoredAmauoedUrl: () => '',
+      detectAndReportQuestionAnomaly: (ev: Record<string, unknown>) => {
+        anomalyEvents.push(ev);
+      },
+      identifyQuestionType: (q: Element) => (q.classList.contains('match') ? 'match' : (q.querySelector('select') ? 'gapselect' : 'multichoice')),
+      parseMoodleQuestionGrade: () => ({ isZeroMark: false, earned: null, max: null }),
+      hasChoiceCheckmark: () => false,
+      hasChoiceCross: () => false,
+      getQuestionTextInputs: () => [],
+      getCachedAnswers: () => currentCachedDb,
+      setQuestionAiTag: () => {},
+      setQuestionStudyGuideTag: () => {},
+      updateQuestionAiDrawerState: () => {},
+      extractQuestionData: (q: Element) => ({
+        qNum: '1',
+        qText: (q.querySelector('.qtext')?.textContent || '').trim(),
+        choices: Array.from(q.querySelectorAll('.answer label')).map(l => (l.textContent || '').trim()),
+        questionType: q.classList.contains('match') ? 'match' : (q.querySelector('select') ? 'gapselect' : 'multichoice'),
+        isGapSelect: Boolean(q.querySelector('select')),
+        gapSelectOptions: q.querySelector('select')
+          ? [{ index: 1, options: Array.from(q.querySelectorAll('select option')).map(o => (o.textContent || '').trim()) }]
+          : [],
+      }),
+      getCachedAiAnswer: () => null,
+      resolveCandidateSourceMeta: (c: Record<string, unknown>) => ({
+        sourceLabel: c?.verified ? 'Verified' : (String(c?.source || '').includes('study_guide') ? 'Study Guide (Unconfirmed)' : 'Unverified'),
+        sourceColor: c?.verified ? '#10b981' : '#f59e0b',
+        sourceBg: 'rgba(16,185,129,0.08)',
+        sourceUrl: null,
+        isVerified: Boolean(c?.verified),
+        isStudyGuide: String(c?.source || '').includes('study_guide'),
+        isAi: false,
+      }),
+      createAnswerCopyButton: () => domDoc.createElement('button'),
+      console,
+    };
+    const matchPromptSlice = solverSrc.slice(
+      solverSrc.indexOf('    function extractQuestionMatchPrompt('),
+      solverSrc.indexOf('    // Check whether every question on the current attempt page'),
+    );
+    vm.createContext(sandbox);
+    vm.runInContext(
+      `${detSlice}\n${diagCleanSlice}\n${solverBaseSlice}\n${solverBannerSlice}\n${solverConfirmSlice}\n${matchPromptSlice}\n` +
+      `function getQuizAttemptSummary() { return null; }\n` +
+      `${solverHighlightSlice}\n${safeThemeElimSlice}\n${promptsFmtSlice}`,
+      sandbox,
+    );
+
+    return {
+      sandbox,
+      domDoc,
+      anomalyEvents,
+      setCachedDb: (nextDb: unknown[]) => {
+        currentCachedDb = nextDb;
+      },
+    };
+  }
+
+  it('M4: solver.js handles 3-of-4 remaining unverified, halts 4-of-4 radio & dropdown broken-key with coupled consumers, and recovers on newer Cloud-Verified', () => {
+    const makeHarness = (bodyHtml: string, cachedDbSeed: unknown[] = []) =>
+      createM4SolverHarness(bodyHtml, cachedDbSeed);
+
+    // 1. 3-of-4 wrong -> 3 .amaes-eliminated-choice rows + 1 Remaining (Unverified), zero Verified badge, zero auto-select
+    const h3of4 = makeHarness(`
+      <div class="que multichoice" id="q-3of4">
+        <div class="formulation">
+          <div class="qtext">Which SQL keyword checks for missing values?</div>
+          <div class="answer">
+            <div class="r0"><input type="radio" name="q3" value="0"><label>a. == NULL</label></div>
+            <div class="r1"><input type="radio" name="q3" value="1"><label>b. IS EMPTY</label></div>
+            <div class="r0"><input type="radio" name="q3" value="2"><label>c. EQUALS NULL</label></div>
+            <div class="r1"><input type="radio" name="q3" value="3"><label>d. IS NULL</label></div>
+          </div>
+        </div>
+      </div>
+    `);
+    const db3of4 = [
+      {
+        qRaw: 'Which SQL keyword checks for missing values?',
+        qNorm: 'which sql keyword checks for missing values',
+        ansRaw: '',
+        verified: false,
+        wrongAnswerEvidence: true,
+        wrongAnswers: [
+          { text: '== NULL', norm: '== null' },
+          { text: 'IS EMPTY', norm: 'is empty' },
+          { text: 'EQUALS NULL', norm: 'equals null' },
+        ],
+      },
+    ];
+    (h3of4.sandbox.highlightQuizAnswers as (d: unknown[], a: boolean) => unknown)(db3of4, true);
+    const q3 = h3of4.domDoc.querySelector('#q-3of4')!;
+    expect(q3.querySelectorAll('.amaes-eliminated-choice')).toHaveLength(3);
+    expect(q3.querySelectorAll('.amaes-verified-badge')).toHaveLength(0);
+    expect(q3.querySelectorAll('.amaes-remaining-unverified-choice')).toHaveLength(1);
+    expect(q3.querySelector('.amaes-probability-hint')?.textContent).toContain('1 Remaining (Unverified)');
+    expect(Array.from(q3.querySelectorAll('input')).some(i => (i as HTMLInputElement).checked)).toBe(false);
+
+    // 2. 4-of-4 wrong (radio AND dropdown) -> halts elimination, renders .amaes-broken-key-warning, isolates coupled consumers, deduplicates telemetry
+    const hBroken = makeHarness(`
+      <div class="que multichoice" id="q-radio-broken">
+        <div class="formulation">
+          <div class="qtext">All four choices wrong radio question?</div>
+          <div class="answer">
+            <div class="r0"><input type="radio" name="qb" value="0"><label>a. Opt One</label></div>
+            <div class="r1"><input type="radio" name="qb" value="1"><label>b. Opt Two</label></div>
+            <div class="r0"><input type="radio" name="qb" value="2"><label>c. Opt Three</label></div>
+            <div class="r1"><input type="radio" name="qb" value="3"><label>d. Opt Four</label></div>
+          </div>
+          <div class="amaes-known-wrong-answer-warning">stale warning</div>
+        </div>
+      </div>
+      <div class="que gapselect" id="q-drop-broken">
+        <div class="formulation">
+          <div class="qtext">Dropdown broken key question?</div>
+          <div class="answer">
+            <select name="qd">
+              <option value="0">Choose...</option>
+              <option value="1">Alpha (Eliminated)</option>
+              <option value="2">Beta</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    `);
+    const dbBroken = [
+      {
+        qRaw: 'All four choices wrong radio question?',
+        qNorm: 'all four choices wrong radio question',
+        ansRaw: '',
+        verified: false,
+        source: 'anomaly_demoted',
+        brokenKey: true,
+        lastEvidenceAt: '2026-12-10T00:00:00Z',
+        wrongAnswerEvidence: true,
+        wrongAnswers: [
+          { text: 'Opt One', norm: 'opt one' },
+          { text: 'Opt Two', norm: 'opt two' },
+          { text: 'Opt Three', norm: 'opt three' },
+          { text: 'Opt Four', norm: 'opt four' },
+        ],
+      },
+      {
+        qRaw: 'Dropdown broken key question?',
+        qNorm: 'dropdown broken key question',
+        ansRaw: '',
+        verified: false,
+        wrongAnswerEvidence: true,
+        wrongAnswers: [
+          { text: 'Alpha', norm: 'alpha' },
+          { text: 'Beta', norm: 'beta' },
+        ],
+      },
+    ];
+    hBroken.setCachedDb(dbBroken);
+
+    const highlightBroken = hBroken.sandbox.highlightQuizAnswers as (d: unknown[], a: boolean) => unknown;
+    highlightBroken(dbBroken, true);
+    // Re-run to verify ALL_CHOICES_ELIMINATED telemetry deduplicates per session
+    highlightBroken(dbBroken, true);
+
+    const qRadioBroken = hBroken.domDoc.querySelector('#q-radio-broken') as HTMLElement;
+    const qDropBroken = hBroken.domDoc.querySelector('#q-drop-broken') as HTMLElement;
+
+    expect(qRadioBroken.dataset.amaesBrokenKey).toBe('true');
+    expect(qRadioBroken.querySelectorAll('.amaes-eliminated-choice')).toHaveLength(0);
+    expect(qRadioBroken.querySelectorAll('.amaes-remaining-unverified-choice')).toHaveLength(0);
+    expect(qRadioBroken.querySelectorAll('.amaes-known-wrong-answer-warning')).toHaveLength(0);
+    expect(Array.from(qRadioBroken.querySelectorAll('input')).some(i => (i as HTMLInputElement).checked)).toBe(false);
+    const brokenBanner = qRadioBroken.querySelector('.amaes-broken-key-warning');
+    expect(brokenBanner).not.toBeNull();
+    expect(brokenBanner?.textContent).toContain('BROKEN OR UPDATED KEY');
+    expect(GENERIC_EMOJI_RE.test(brokenBanner?.textContent || '')).toBe(false);
+
+    // Dropdown broken key halts elimination and strips "(Eliminated)"
+    expect(qDropBroken.dataset.amaesBrokenKey).toBe('true');
+    expect(qDropBroken.querySelectorAll('.amaes-select-elim-hint')).toHaveLength(0);
+    expect(qDropBroken.querySelectorAll('.amaes-broken-key-warning')).toHaveLength(1);
+    expect(Array.from(qDropBroken.querySelectorAll('option')).some(o => (o.textContent || '').includes('(Eliminated)'))).toBe(false);
+
+    // Coupled consumers: updateKnownWrongAnswerWarning, theme.js getEliminatedChoicesForQuestion, prompts.js formatQuestionForAI, diagnostics.js cleanDOMToAI, extractQuestionMatchPrompt
+    (hBroken.sandbox.updateKnownWrongAnswerWarning as (q: Element) => void)(qRadioBroken);
+    expect(qRadioBroken.querySelectorAll('.amaes-known-wrong-answer-warning')).toHaveLength(0);
+
+    const elimSet = (hBroken.sandbox.getEliminatedChoicesForQuestion as (q: Element, qd: unknown, c: string) => Set<string>)(
+      qRadioBroken,
+      { qText: 'All four choices wrong radio question?' },
+      'IT6202',
+    );
+    expect(elimSet.size).toBe(0);
+
+    const aiPrompt = (hBroken.sandbox.formatQuestionForAI as (q: Element, h?: boolean, f?: boolean | null) => string)(
+      qRadioBroken,
+      true,
+      false,
+    );
+    expect(aiPrompt).not.toContain('CONFIRMED WRONG');
+    expect(aiPrompt).not.toContain('DO NOT SELECT');
+
+    const cleanedFormulation = (hBroken.sandbox.cleanDOMToAI as (el: Element) => string)(qRadioBroken.querySelector('.formulation')!);
+    expect(cleanedFormulation).not.toContain('BROKEN OR UPDATED KEY');
+    const extractedPrompt = (hBroken.sandbox.extractQuestionMatchPrompt as (q: Element) => string)(qRadioBroken);
+    expect(extractedPrompt).toBe('All four choices wrong radio question?');
+
+    // Telemetry deduplicated: 1 event for radio + 1 event for dropdown (not 4 across 2 runs)
+    const allElimEvents = hBroken.anomalyEvents.filter(e => e.anomalyType === 'ALL_CHOICES_ELIMINATED');
+    expect(allElimEvents).toHaveLength(2);
+
+    // 3. Subsequent Cloud-Verified (verified_db / moodle_100_percent) recovery overrides stale wrongAnswers cleanly (lastVerifiedAt > lastEvidenceAt)
+    const recoveredDb = [
+      ...dbBroken,
+      {
+        qRaw: 'All four choices wrong radio question?',
+        qNorm: 'all four choices wrong radio question',
+        ansRaw: 'Opt Three',
+        ansNorm: 'opt three',
+        verified: true,
+        source: 'verified_db',
+        evidenceType: 'moodle_100_percent',
+        lastVerifiedAt: '2026-12-18T00:00:00Z',
+      },
+    ];
+    hBroken.setCachedDb(recoveredDb);
+    highlightBroken(recoveredDb, true);
+
+    expect(qRadioBroken.dataset.amaesBrokenKey).toBeUndefined();
+    expect(qRadioBroken.querySelectorAll('.amaes-broken-key-warning')).toHaveLength(0);
+    const verifiedBadges = qRadioBroken.querySelectorAll('.amaes-verified-badge');
+    expect(verifiedBadges).toHaveLength(1);
+    expect((qRadioBroken.querySelector('input[value="2"]') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('BUG-1 & BUG-2: suppresses stale study_guide copy card on broken-key gapselect and handles unanswered .que.match rows (2-of-3 & 3-of-3 wrong)', () => {
+    // BUG-1: broken-key gapselect (<select>) with 100% selectable options wrong + stale unverified study_guide candidate
+    const bug1Harness = createM4SolverHarness(
+      `
+      <div class="que gapselect" id="q-bug1">
+        <div class="formulation">
+          <div class="qtext">Select the broken-key dropdown term</div>
+          <div class="answer">
+            <select name="qb1">
+              <option value="0">Choose...</option>
+              <option value="1">Alpha</option>
+              <option value="2">Beta</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      `,
+      [],
+      { isAttemptPage: false },
+    );
+    const dbBug1 = [
+      {
+        qRaw: 'Select the broken-key dropdown term',
+        qNorm: 'select the broken-key dropdown term',
+        ansRaw: '',
+        verified: false,
+        wrongAnswerEvidence: true,
+        wrongAnswers: [
+          { text: 'Alpha', norm: 'alpha' },
+          { text: 'Beta', norm: 'beta' },
+        ],
+      },
+      {
+        qRaw: 'Select the broken-key dropdown term',
+        qNorm: 'select the broken-key dropdown term',
+        ansRaw: 'Gamma',
+        ansNorm: 'gamma',
+        verified: false,
+        source: 'study_guide',
+      },
+    ];
+    bug1Harness.setCachedDb(dbBug1);
+    const resBug1 = (bug1Harness.sandbox.highlightQuizAnswers as (d: unknown[], a: boolean) => { matched: number; total: number })(dbBug1, true);
+    const qBug1 = bug1Harness.domDoc.querySelector('#q-bug1') as HTMLElement;
+    expect(resBug1.matched).toBe(0);
+    expect(qBug1.dataset.amaesBrokenKey).toBe('true');
+    expect(qBug1.querySelectorAll('.amaes-broken-key-warning')).toHaveLength(1);
+    expect(qBug1.querySelector('.amaes-answer-copy-card')).toBeNull();
+    expect(qBug1.querySelectorAll('.amaes-select-hint')).toHaveLength(0);
+    expect(qBug1.textContent).not.toContain('Gamma');
+
+    // Also verify on attempt page (isAttemptPage: true) no answer items or stale study_guide suggestion appear
+    const bug1AttemptHarness = createM4SolverHarness(
+      `
+      <div class="que gapselect" id="q-bug1-attempt">
+        <div class="formulation">
+          <div class="qtext">Select the broken-key dropdown term</div>
+          <div class="answer">
+            <select name="qb1a">
+              <option value="0">Choose...</option>
+              <option value="1">Alpha</option>
+              <option value="2">Beta</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      `,
+      dbBug1,
+      { isAttemptPage: true },
+    );
+    const resBug1Attempt = (bug1AttemptHarness.sandbox.highlightQuizAnswers as (d: unknown[], a: boolean) => { matched: number; total: number })(dbBug1, true);
+    const qBug1Attempt = bug1AttemptHarness.domDoc.querySelector('#q-bug1-attempt') as HTMLElement;
+    expect(resBug1Attempt.matched).toBe(0);
+    expect(qBug1Attempt.querySelectorAll('.amaes-broken-key-warning')).toHaveLength(1);
+    expect(qBug1Attempt.querySelectorAll('.amaes-answer-copy-item')).toHaveLength(0);
+    expect(qBug1Attempt.textContent).not.toContain('Gamma');
+
+    // BUG-2: unanswered .que.match <select> rows (rowCandidate === null with non-empty rowWrongAnswers)
+    const bug2Harness = createM4SolverHarness(`
+      <div class="que match" id="q-bug2-2of3">
+        <div class="formulation">
+          <div class="qtext">Match each term (2 of 3 wrong)</div>
+          <div class="answer">
+            <table class="answer">
+              <tbody>
+                <tr class="r0">
+                  <td class="text">Subprompt with two wrong options</td>
+                  <td class="control">
+                    <select name="m1">
+                      <option value="0">Choose...</option>
+                      <option value="1">Opt A</option>
+                      <option value="2">Opt B</option>
+                      <option value="3">Opt C</option>
+                    </select>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="que match" id="q-bug2-3of3">
+        <div class="formulation">
+          <div class="qtext">Match each term (3 of 3 wrong)</div>
+          <div class="answer">
+            <table class="answer">
+              <tbody>
+                <tr class="r0">
+                  <td class="text">Subprompt with all three wrong options</td>
+                  <td class="control">
+                    <select name="m2">
+                      <option value="0">Choose...</option>
+                      <option value="1">X1</option>
+                      <option value="2">X2</option>
+                      <option value="3">X3</option>
+                    </select>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `);
+    const dbBug2 = [
+      {
+        qRaw: 'Subprompt with two wrong options',
+        qNorm: 'subprompt with two wrong options',
+        ansRaw: '',
+        verified: false,
+        wrongAnswerEvidence: true,
+        evidenceType: 'moodle_review_elimination',
+        wrongAnswers: [
+          { text: 'Opt A', norm: 'opt a' },
+          { text: 'Opt B', norm: 'opt b' },
+        ],
+      },
+      {
+        qRaw: 'Subprompt with all three wrong options',
+        qNorm: 'subprompt with all three wrong options',
+        ansRaw: '',
+        verified: false,
+        wrongAnswerEvidence: true,
+        evidenceType: 'moodle_review_elimination',
+        wrongAnswers: [
+          { text: 'X1', norm: 'x1' },
+          { text: 'X2', norm: 'x2' },
+          { text: 'X3', norm: 'x3' },
+        ],
+      },
+    ];
+    bug2Harness.setCachedDb(dbBug2);
+    (bug2Harness.sandbox.highlightQuizAnswers as (d: unknown[], a: boolean) => unknown)(dbBug2, true);
+
+    const qMatch2of3 = bug2Harness.domDoc.querySelector('#q-bug2-2of3') as HTMLElement;
+    const sel2of3 = qMatch2of3.querySelector('select[name="m1"]') as HTMLSelectElement;
+    const opts2of3 = Array.from(sel2of3.querySelectorAll('option')).map(o => o.textContent || '');
+    expect(opts2of3).toEqual(['Choose...', 'Opt A (Eliminated)', 'Opt B (Eliminated)', 'Opt C']);
+    expect(qMatch2of3.querySelector('.amaes-select-elim-hint')?.textContent).toContain('Opt A, Opt B');
+    const selectHint2of3 = qMatch2of3.querySelector('.amaes-select-hint')?.textContent || '';
+    expect(selectHint2of3).toContain('1 Remaining (Unverified)');
+    expect(selectHint2of3).toContain('Opt C');
+    expect(sel2of3.value).toBe('0');
+
+    const qMatch3of3 = bug2Harness.domDoc.querySelector('#q-bug2-3of3') as HTMLElement;
+    const sel3of3 = qMatch3of3.querySelector('select[name="m2"]') as HTMLSelectElement;
+    const opts3of3 = Array.from(sel3of3.querySelectorAll('option')).map(o => o.textContent || '');
+    expect(qMatch3of3.dataset.amaesBrokenKey).toBe('true');
+    expect(qMatch3of3.querySelectorAll('.amaes-broken-key-warning')).toHaveLength(1);
+    expect(qMatch3of3.querySelectorAll('.amaes-select-elim-hint')).toHaveLength(0);
+    expect(opts3of3.some(t => t.includes('(Eliminated)'))).toBe(false);
+    expect(sel3of3.value).toBe('0');
   });
 });

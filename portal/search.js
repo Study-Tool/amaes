@@ -10,11 +10,14 @@
     const FLAG_CONFLICTED = 1;
     const FLAG_TRUNCATED = 2;
     const FLAG_EXCEL_DATE = 4;
+    const FLAG_UNANSWERED = 8;
+    const FLAG_BROKEN_KEY = 16;
     const WORKER_MAX_RESULTS = 50;
     const TIER_RANK = {
       verified: 0,
       study_guide: 1,
-      uncategorized: 2
+      uncategorized: 2,
+      unanswered: 3
     };
     const IDB_NAME = 'amaes_portal_search_cache_v1';
     const IDB_VERSION = 1;
@@ -114,20 +117,20 @@
     function createSearchEngine() {
       let docs = [];
       let courses = Object.create(null);
-      let tierCounts = { verified: 0, study_guide: 0, uncategorized: 0 };
-      let loadedTiers = { verified: false, study_guide: false, uncategorized: false };
+      let tierCounts = { verified: 0, study_guide: 0, uncategorized: 0, unanswered: 0 };
+      let loadedTiers = { verified: false, study_guide: false, uncategorized: false, unanswered: false };
 
       function reset() {
         docs = [];
         courses = Object.create(null);
-        tierCounts = { verified: 0, study_guide: 0, uncategorized: 0 };
-        loadedTiers = { verified: false, study_guide: false, uncategorized: false };
+        tierCounts = { verified: 0, study_guide: 0, uncategorized: 0, unanswered: 0 };
+        loadedTiers = { verified: false, study_guide: false, uncategorized: false, unanswered: false };
       }
 
       function addShard(shard) {
         if (!shard || typeof shard !== 'object' || !Array.isArray(shard.items)) return 0;
         const tier = shard.tier || 'study_guide';
-        const tierRank = Object.prototype.hasOwnProperty.call(TIER_RANK, tier) ? TIER_RANK[tier] : 2;
+        const tierRank = Object.prototype.hasOwnProperty.call(TIER_RANK, tier) ? TIER_RANK[tier] : 3;
 
         if (shard.courses && typeof shard.courses === 'object') {
           const keys = Object.keys(shard.courses);
@@ -144,7 +147,13 @@
           if (!raw) continue;
           const q = String(raw.q || '');
           const a = String(raw.a || '');
-          if (!q || !a) continue;
+          const wa = Array.isArray(raw.wa)
+            ? raw.wa.map(function (v) { return String(v || '').trim(); }).filter(Boolean)
+            : [];
+          const ch = Array.isArray(raw.ch)
+            ? raw.ch.map(function (v) { return String(v || '').trim(); }).filter(Boolean)
+            : [];
+          if (!q || (!a && wa.length === 0)) continue;
 
           const codes = Array.isArray(raw.c)
             ? raw.c.filter(Boolean).map(String)
@@ -152,9 +161,20 @@
           const id = docs.length;
           const qNorm = normalizeText(q);
           const aNorm = normalizeText(a);
+          const waNorm = wa.length > 0 ? normalizeText(wa.join(' ')) : '';
           const codeNorm = normalizeText(codes.join(' '));
-          const qaKey = qNorm + '\0' + aNorm;
-          const blob = (codeNorm ? codeNorm + ' ' : '') + qNorm + ' ' + aNorm;
+          const rawFlags = Number(raw.f) || 0;
+          const isUnanswered = !a || tier === 'unanswered' || (rawFlags & FLAG_UNANSWERED) !== 0;
+          const finalFlags = isUnanswered ? (rawFlags | FLAG_UNANSWERED) : rawFlags;
+          const qaKey = isUnanswered
+            ? ('unanswered\0' + ((finalFlags & FLAG_BROKEN_KEY) ? '1\0' : '0\0') + qNorm)
+            : (qNorm + '\0' + aNorm);
+          const blobParts = [];
+          if (codeNorm) blobParts.push(codeNorm);
+          blobParts.push(qNorm);
+          if (aNorm) blobParts.push(aNorm);
+          if (waNorm) blobParts.push(waNorm);
+          const blob = blobParts.join(' ');
 
           docs.push({
             id: id,
@@ -163,14 +183,17 @@
             codes: codes,
             q: q,
             a: a,
+            wa: wa,
+            ch: ch,
             qNorm: qNorm,
             aNorm: aNorm,
+            waNorm: waNorm,
             codeNorm: codeNorm,
             qaKey: qaKey,
             blob: blob,
             xr: raw.xr === 'agree' || raw.xr === 'conflict' ? raw.xr : '',
             xa: raw.xa || null,
-            f: Number(raw.f) || 0
+            f: finalFlags
           });
 
           added += 1;
@@ -209,11 +232,15 @@
             }
           }
 
-          if (doc.aNorm.indexOf(qNormQuery) !== -1) {
+          if (doc.aNorm && doc.aNorm.indexOf(qNormQuery) !== -1) {
             score += 2500;
             if (hasBoundaryMatch(doc.aNorm, qNormQuery)) {
               score += 1000;
             }
+          }
+
+          if (doc.waNorm && doc.waNorm.indexOf(qNormQuery) !== -1) {
+            score += 1200;
           }
         }
 
@@ -237,6 +264,9 @@
 
         if (doc.tier === 'verified') score += 180;
         else if (doc.tier === 'study_guide') score += 90;
+        else if (doc.tier === 'unanswered') {
+          score += (doc.f & FLAG_BROKEN_KEY) ? -55 : -40;
+        }
 
         if (doc.xr === 'agree') score += 45;
         if (doc.xr === 'conflict' || (doc.f & FLAG_CONFLICTED)) score -= 15;
@@ -337,21 +367,54 @@
         // 5. Cross-Tier Deduplication into shallow-cloned result objects (never mutating docs[])
         const deduped = [];
         if (scope === 'all') {
+          const verifiedCoveredByQ = new Map();
+          for (let i = 0; i < scored.length; i += 1) {
+            const d = scored[i].doc;
+            if (d.tier === 'verified') {
+              let codeSet = verifiedCoveredByQ.get(d.qNorm);
+              if (!codeSet) {
+                codeSet = new Set();
+                verifiedCoveredByQ.set(d.qNorm, codeSet);
+              }
+              for (let c = 0; c < d.codes.length; c += 1) {
+                if (d.codes[c]) codeSet.add(d.codes[c]);
+              }
+            }
+          }
+
           const seenQa = new Map();
           for (let i = 0; i < scored.length; i += 1) {
             const doc = scored[i].doc;
+            const isBrokenKeyDoc = (doc.f & FLAG_BROKEN_KEY) !== 0;
+            let effectiveCodes = doc.codes;
+            if (doc.tier === 'unanswered' && !isBrokenKeyDoc) {
+              const coveredSet = verifiedCoveredByQ.get(doc.qNorm);
+              if (coveredSet && effectiveCodes.length > 0) {
+                const remainingCodes = [];
+                for (let c = 0; c < effectiveCodes.length; c += 1) {
+                  if (!coveredSet.has(effectiveCodes[c])) {
+                    remainingCodes.push(effectiveCodes[c]);
+                  }
+                }
+                if (remainingCodes.length === 0) continue;
+                effectiveCodes = remainingCodes;
+              }
+            }
+
             const existingIdx = seenQa.get(doc.qaKey);
             if (existingIdx === undefined) {
               const clone = Object.assign({}, doc, {
-                codes: doc.codes.slice(),
+                codes: effectiveCodes.slice(),
+                wa: doc.wa ? doc.wa.slice() : [],
+                ch: doc.ch ? doc.ch.slice() : [],
                 alsoInTiers: []
               });
               seenQa.set(doc.qaKey, deduped.length);
               deduped.push(clone);
             } else {
               const keeper = deduped[existingIdx];
-              for (let c = 0; c < doc.codes.length; c += 1) {
-                const code = doc.codes[c];
+              for (let c = 0; c < effectiveCodes.length; c += 1) {
+                const code = effectiveCodes[c];
                 if (code && keeper.codes.indexOf(code) === -1) {
                   keeper.codes.push(code);
                 }
@@ -366,6 +429,8 @@
             const doc = scored[i].doc;
             deduped.push(Object.assign({}, doc, {
               codes: doc.codes.slice(),
+              wa: doc.wa ? doc.wa.slice() : [],
+              ch: doc.ch ? doc.ch.slice() : [],
               alsoInTiers: []
             }));
           }
@@ -585,6 +650,8 @@
         FLAG_CONFLICTED: FLAG_CONFLICTED,
         FLAG_TRUNCATED: FLAG_TRUNCATED,
         FLAG_EXCEL_DATE: FLAG_EXCEL_DATE,
+        FLAG_UNANSWERED: FLAG_UNANSWERED,
+        FLAG_BROKEN_KEY: FLAG_BROKEN_KEY,
         normalizeText: normalizeText,
         splitQueryTerms: splitQueryTerms,
         tokenize: tokenize,
@@ -670,6 +737,8 @@
   const FLAG_CONFLICTED = core.FLAG_CONFLICTED;
   const FLAG_TRUNCATED = core.FLAG_TRUNCATED;
   const FLAG_EXCEL_DATE = core.FLAG_EXCEL_DATE;
+  const FLAG_UNANSWERED = core.FLAG_UNANSWERED;
+  const FLAG_BROKEN_KEY = core.FLAG_BROKEN_KEY;
   const normalizeText = core.normalizeText;
   const splitQueryTerms = core.splitQueryTerms;
   const tokenize = core.tokenize;
@@ -918,11 +987,36 @@
   }
 
   function resolveCourseHref(canonicalPath, isFileProtocol) {
-    const clean = String(canonicalPath || '/courses/').replace(/^\/+/, '');
-    if (isFileProtocol) {
-      return clean.endsWith('.html') ? clean : clean + '.html';
+    const raw = String(canonicalPath || '/courses/').replace(/^\/+/, '');
+    if (!isFileProtocol) {
+      return '/' + raw;
     }
-    return '/' + clean;
+    const hashIdx = raw.indexOf('#');
+    const hashPart = hashIdx !== -1 ? raw.slice(hashIdx) : '';
+    const noHash = hashIdx !== -1 ? raw.slice(0, hashIdx) : raw;
+    const qIdx = noHash.indexOf('?');
+    const pathPart = qIdx !== -1 ? noHash.slice(0, qIdx) : noHash;
+    const queryPart = qIdx !== -1 ? noHash.slice(qIdx) : '';
+    let htmlPath;
+    if (!pathPart) {
+      htmlPath = 'index.html';
+    } else if (pathPart.endsWith('/')) {
+      htmlPath = pathPart + 'index.html';
+    } else {
+      htmlPath = pathPart.endsWith('.html') ? pathPart : pathPart + '.html';
+    }
+    return htmlPath + queryPart + hashPart;
+  }
+
+  function normalizeOptionKey(value) {
+    return String(value || '')
+      .trim()
+      .replace(/^[a-z]\s*[.)]\s+/i, '')
+      .replace(/[\u2010-\u2014\u2212]/g, '-')
+      .replace(/\s+/g, ' ')
+      .toLowerCase()
+      .replace(/[.:?!;,]+$/, '')
+      .trim();
   }
 
   function appendHighlightedText(parentEl, text, terms, phrase) {
@@ -944,13 +1038,20 @@
   const TIER_LABELS = {
     verified: 'Verified',
     study_guide: 'Study Guide',
-    uncategorized: 'Uncategorized'
+    uncategorized: 'Uncategorized',
+    unanswered: 'Unanswered'
   };
 
   function renderResultCard(doc, courseMap, rankIndex, isFileProtocol, highlightTerms) {
+    const flags = Number(doc.f) || 0;
+    const isUnanswered = doc.tier === 'unanswered' || (flags & FLAG_UNANSWERED) !== 0 || !doc.a;
+    const isBrokenKey = isUnanswered && (flags & FLAG_BROKEN_KEY) !== 0;
+
     const card = document.createElement('article');
-    card.className = 'qa-card search-result-card';
-    card.setAttribute('data-tier', doc.tier);
+    card.className = 'qa-card search-result-card'
+      + (isUnanswered ? ' qa-unanswered-card' : '')
+      + (isBrokenKey ? ' is-broken-key' : '');
+    card.setAttribute('data-tier', doc.tier || (isUnanswered ? 'unanswered' : 'study_guide'));
 
     const top = document.createElement('div');
     top.className = 'qa-card-top';
@@ -982,18 +1083,35 @@
     const badges = document.createElement('div');
     badges.className = 'qa-badges';
 
-    const tierBadge = document.createElement('span');
-    if (doc.tier === 'verified') {
-      tierBadge.className = 'qa-badge is-verified';
-      tierBadge.textContent = 'Verified';
-    } else if (doc.tier === 'study_guide') {
-      tierBadge.className = 'qa-badge is-study-guide';
-      tierBadge.textContent = 'Study Guide';
+    if (isUnanswered) {
+      const unansBadge = document.createElement('span');
+      unansBadge.className = 'qa-badge is-unanswered';
+      unansBadge.textContent = 'Unanswered';
+      badges.appendChild(unansBadge);
+
+      const statusBadge = document.createElement('span');
+      if (isBrokenKey) {
+        statusBadge.className = 'qa-badge is-broken-key';
+        statusBadge.textContent = 'Broken / Updated Key Warning';
+      } else {
+        statusBadge.className = 'qa-badge is-known-wrong';
+        statusBadge.textContent = 'Known Wrong';
+      }
+      badges.appendChild(statusBadge);
     } else {
-      tierBadge.className = 'qa-badge is-unverified';
-      tierBadge.textContent = 'Uncategorized';
+      const tierBadge = document.createElement('span');
+      if (doc.tier === 'verified') {
+        tierBadge.className = 'qa-badge is-verified';
+        tierBadge.textContent = 'Verified';
+      } else if (doc.tier === 'study_guide') {
+        tierBadge.className = 'qa-badge is-study-guide';
+        tierBadge.textContent = 'Study Guide';
+      } else {
+        tierBadge.className = 'qa-badge is-unverified';
+        tierBadge.textContent = 'Uncategorized';
+      }
+      badges.appendChild(tierBadge);
     }
-    badges.appendChild(tierBadge);
 
     if (Array.isArray(doc.alsoInTiers) && doc.alsoInTiers.length > 0) {
       const alsoLabels = [];
@@ -1023,21 +1141,21 @@
       conflictBadge.className = 'qa-badge is-conflict';
       conflictBadge.textContent = 'Cross-Source Conflict';
       badges.appendChild(conflictBadge);
-    } else if (doc.f & FLAG_CONFLICTED) {
+    } else if (flags & FLAG_CONFLICTED) {
       const conflictBadge = document.createElement('span');
       conflictBadge.className = 'qa-badge is-conflict';
       conflictBadge.textContent = 'Source Conflict';
       badges.appendChild(conflictBadge);
     }
 
-    if (doc.f & FLAG_TRUNCATED) {
+    if (flags & FLAG_TRUNCATED) {
       const truncBadge = document.createElement('span');
       truncBadge.className = 'qa-badge is-caution';
       truncBadge.textContent = 'Truncated (255-char)';
       badges.appendChild(truncBadge);
     }
 
-    if (doc.f & FLAG_EXCEL_DATE) {
+    if (flags & FLAG_EXCEL_DATE) {
       const dateBadge = document.createElement('span');
       dateBadge.className = 'qa-badge is-caution';
       dateBadge.textContent = 'Excel Date Suspect';
@@ -1068,6 +1186,98 @@
       qEl.textContent = doc.q;
     }
 
+    card.appendChild(top);
+    card.appendChild(qEl);
+
+    if (isUnanswered) {
+      const waList = Array.isArray(doc.wa)
+        ? doc.wa.map(function (v) { return String(v || '').trim(); }).filter(Boolean)
+        : [];
+      const chList = Array.isArray(doc.ch)
+        ? doc.ch.map(function (v) { return String(v || '').trim(); }).filter(Boolean)
+        : [];
+
+      if (isBrokenKey) {
+        const totalChoices = chList.length >= 2 ? chList.length : waList.length;
+        const callout = document.createElement('div');
+        callout.className = 'qa-broken-key-callout';
+        callout.textContent = 'All recorded choices (' + totalChoices + ' of ' + totalChoices +
+          ') were marked incorrect in past Moodle reviews. The instructor key may be broken or updated; do not rely on elimination alone.';
+        card.appendChild(callout);
+      }
+
+      if (waList.length > 0) {
+        const wrongRow = document.createElement('div');
+        wrongRow.className = 'qa-wrong-row';
+        const wrongLabel = document.createElement('span');
+        wrongLabel.className = 'qa-wrong-label';
+        wrongLabel.textContent = isBrokenKey ? 'Recorded Wrong Choices' : 'Known Wrong Choices';
+        wrongRow.appendChild(wrongLabel);
+
+        const wrongPills = document.createElement('div');
+        wrongPills.className = 'qa-wrong-pills';
+        for (let i = 0; i < waList.length; i += 1) {
+          const pill = document.createElement('span');
+          pill.className = 'qa-wrong-pill';
+          if (hlTerms || hlPhrase) {
+            appendHighlightedText(pill, waList[i], hlTerms || [], hlPhrase);
+          } else {
+            pill.textContent = waList[i];
+          }
+          wrongPills.appendChild(pill);
+        }
+        wrongRow.appendChild(wrongPills);
+        card.appendChild(wrongRow);
+      }
+
+      if (!isBrokenKey && chList.length > 0) {
+        const wrongKeySet = new Set();
+        for (let i = 0; i < waList.length; i += 1) {
+          const wk = normalizeOptionKey(waList[i]);
+          if (wk) wrongKeySet.add(wk);
+        }
+        const remaining = [];
+        for (let i = 0; i < chList.length; i += 1) {
+          const ck = normalizeOptionKey(chList[i]);
+          if (!ck || !wrongKeySet.has(ck)) {
+            remaining.push(chList[i]);
+          }
+        }
+        if (remaining.length > 0) {
+          const remRow = document.createElement('div');
+          remRow.className = 'qa-remaining-row';
+          const remLabel = document.createElement('span');
+          remLabel.className = 'qa-remaining-label';
+          remLabel.textContent = 'Remaining Choices (Unverified)';
+          remRow.appendChild(remLabel);
+
+          const remPills = document.createElement('div');
+          remPills.className = 'qa-wrong-pills';
+          for (let i = 0; i < remaining.length; i += 1) {
+            const pill = document.createElement('span');
+            pill.className = 'qa-remaining-pill';
+            if (hlTerms || hlPhrase) {
+              appendHighlightedText(pill, remaining[i], hlTerms || [], hlPhrase);
+            } else {
+              pill.textContent = remaining[i];
+            }
+            remPills.appendChild(pill);
+          }
+          remRow.appendChild(remPills);
+          card.appendChild(remRow);
+        }
+      }
+
+      if (!isBrokenKey) {
+        const note = document.createElement('p');
+        note.className = 'qa-unanswered-note';
+        note.textContent = 'No verified answer yet. Excluded options were marked incorrect in past Moodle reviews; check remaining choices carefully.';
+        card.appendChild(note);
+      }
+
+      return card;
+    }
+
     const ansRow = document.createElement('div');
     ansRow.className = 'qa-answer-row';
 
@@ -1075,7 +1285,7 @@
     ansBox.className = 'qa-answer-text';
     const ansLabel = document.createElement('span');
     ansLabel.className = 'qa-answer-label';
-    ansLabel.textContent = 'Answer';
+    ansLabel.textContent = doc.tier === 'verified' ? 'Answer' : 'Suggested Answer';
     const ansStrong = document.createElement('strong');
     if (hlTerms || hlPhrase) {
       appendHighlightedText(ansStrong, doc.a, hlTerms || [], hlPhrase);
@@ -1099,14 +1309,12 @@
     ansRow.appendChild(ansBox);
     ansRow.appendChild(copyBtn);
 
-    card.appendChild(top);
-    card.appendChild(qEl);
     card.appendChild(ansRow);
 
     const altList = Array.isArray(doc.xa)
       ? doc.xa
       : (typeof doc.xa === 'string' && doc.xa.trim() ? [doc.xa.trim()] : []);
-    if (altList.length > 0 && (doc.xr === 'conflict' || (doc.f & FLAG_CONFLICTED))) {
+    if (altList.length > 0 && (doc.xr === 'conflict' || (flags & FLAG_CONFLICTED))) {
       const details = document.createElement('details');
       details.className = 'qa-conflict-details';
       const summary = document.createElement('summary');
@@ -1136,12 +1344,15 @@
     FLAG_CONFLICTED: FLAG_CONFLICTED,
     FLAG_TRUNCATED: FLAG_TRUNCATED,
     FLAG_EXCEL_DATE: FLAG_EXCEL_DATE,
+    FLAG_UNANSWERED: FLAG_UNANSWERED,
+    FLAG_BROKEN_KEY: FLAG_BROKEN_KEY,
     normalizeText: normalizeText,
     splitQueryTerms: splitQueryTerms,
     tokenize: tokenize,
     buildHighlightSegments: buildHighlightSegments,
     intersectSorted: intersectSorted,
     mergeSortedUnique: mergeSortedUnique,
+    resolveCourseHref: resolveCourseHref,
     createSearchEngine: createSearchEngine,
     renderResultCard: renderResultCard,
     copyTextWithFallback: copyTextWithFallback
@@ -1169,17 +1380,19 @@
   const countVerifiedEl = document.getElementById('scopeCountVerified');
   const countStudyEl = document.getElementById('scopeCountStudyGuide');
   const countUncatEl = document.getElementById('scopeCountUncategorized');
+  const countUnansweredEl = document.getElementById('scopeCountUnanswered');
 
   if (!searchInput || !resultsEl) return;
 
   const isFileProtocol = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
-  const VALID_SCOPES = { all: true, verified: true, study_guide: true, uncategorized: true };
-  const SHARD_TIERS = ['verified', 'study_guide', 'uncategorized'];
+  const VALID_SCOPES = { all: true, verified: true, study_guide: true, uncategorized: true, unanswered: true };
+  const SHARD_TIERS = ['verified', 'study_guide', 'uncategorized', 'unanswered'];
 
   const shardState = {
     verified: { status: 'pending', error: null, cached: false, path: null },
     study_guide: { status: 'pending', error: null, cached: false, path: null },
-    uncategorized: { status: 'pending', error: null, cached: false, path: null }
+    uncategorized: { status: 'pending', error: null, cached: false, path: null },
+    unanswered: { status: 'pending', error: null, cached: false, path: null }
   };
 
   let activeScope = 'all';
@@ -1194,8 +1407,8 @@
 
   let latestStats = {
     totalIndexed: 0,
-    tierCounts: { verified: 0, study_guide: 0, uncategorized: 0 },
-    loadedTiers: { verified: false, study_guide: false, uncategorized: false }
+    tierCounts: { verified: 0, study_guide: 0, uncategorized: 0, unanswered: 0 },
+    loadedTiers: { verified: false, study_guide: false, uncategorized: false, unanswered: false }
   };
   const mainCourseMap = Object.create(null);
 
@@ -1287,6 +1500,9 @@
     if (countUncatEl && stats.loadedTiers.uncategorized) {
       countUncatEl.textContent = '(' + stats.tierCounts.uncategorized.toLocaleString() + ')';
     }
+    if (countUnansweredEl && stats.loadedTiers.unanswered) {
+      countUnansweredEl.textContent = '(' + stats.tierCounts.unanswered.toLocaleString() + ')';
+    }
 
     let readyCount = 0;
     let loadingCount = 0;
@@ -1327,16 +1543,23 @@
       if (stats.loadedTiers.verified) loadedParts.push(stats.tierCounts.verified.toLocaleString() + ' Verified');
       if (stats.loadedTiers.study_guide) loadedParts.push(stats.tierCounts.study_guide.toLocaleString() + ' Study Guide');
       if (stats.loadedTiers.uncategorized) loadedParts.push(stats.tierCounts.uncategorized.toLocaleString() + ' Uncategorized');
+      if (stats.loadedTiers.unanswered) loadedParts.push(stats.tierCounts.unanswered.toLocaleString() + ' Unanswered');
 
       if (loadingNote) {
         statusText.textContent = loadingNote;
       } else if (!manifestLoaded && manifestError) {
         statusText.textContent = manifestError;
       } else if (allDone) {
+        const tierSummaryParts = [
+          stats.tierCounts.verified.toLocaleString() + ' Verified',
+          stats.tierCounts.study_guide.toLocaleString() + ' Study Guide',
+          stats.tierCounts.uncategorized.toLocaleString() + ' Uncategorized'
+        ];
+        if (stats.loadedTiers.unanswered) {
+          tierSummaryParts.push((stats.tierCounts.unanswered || 0).toLocaleString() + ' Unanswered');
+        }
         statusText.textContent = 'All shards ready: ' + stats.totalIndexed.toLocaleString() +
-          ' indexed (' + stats.tierCounts.verified.toLocaleString() + ' Verified, ' +
-          stats.tierCounts.study_guide.toLocaleString() + ' Study Guide, ' +
-          stats.tierCounts.uncategorized.toLocaleString() + ' Uncategorized)';
+          ' indexed (' + tierSummaryParts.join(', ') + ')';
       } else if (errorCount > 0 && loadingCount === 0 && !isLoadingManifest) {
         statusText.textContent = loadedParts.length > 0
           ? 'Loaded ' + loadedParts.join(' + ') + '; failed to load ' + failedNames.join(', ') + '.'
@@ -1378,14 +1601,15 @@
 
     if (promptEl) promptEl.hidden = true;
 
-    const stats = getStats();
     const stillLoading = isLoadingManifest
+      || shardState.verified.status === 'pending'
       || shardState.verified.status === 'loading'
+      || shardState.study_guide.status === 'pending'
       || shardState.study_guide.status === 'loading'
+      || shardState.uncategorized.status === 'pending'
       || shardState.uncategorized.status === 'loading'
-      || (!stats.loadedTiers.verified && shardState.verified.status !== 'error')
-      || (!stats.loadedTiers.study_guide && shardState.study_guide.status !== 'error')
-      || (!stats.loadedTiers.uncategorized && shardState.uncategorized.status !== 'error');
+      || shardState.unanswered.status === 'pending'
+      || shardState.unanswered.status === 'loading';
 
     if (res.results.length === 0) {
       if (emptyEl) emptyEl.hidden = false;
@@ -1653,13 +1877,16 @@
       await loadSingleShard('verified');
     }
 
-    // 2. Load Study Guide + Uncategorized shards in parallel via Promise.allSettled
+    // 2. Load Study Guide + Uncategorized + Unanswered shards in parallel via Promise.allSettled
     const remaining = [];
     if (shardState.study_guide.status === 'pending' || shardState.study_guide.status === 'error') {
       remaining.push(loadSingleShard('study_guide'));
     }
     if (shardState.uncategorized.status === 'pending' || shardState.uncategorized.status === 'error') {
       remaining.push(loadSingleShard('uncategorized'));
+    }
+    if (shardState.unanswered.status === 'pending' || shardState.unanswered.status === 'error') {
+      remaining.push(loadSingleShard('unanswered'));
     }
     if (remaining.length > 0) {
       await Promise.allSettled(remaining);

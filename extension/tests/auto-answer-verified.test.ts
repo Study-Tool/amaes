@@ -28,10 +28,10 @@ describe('isConfirmedCandidate and auto-answer verification', () => {
     expect(isConfirmedCandidate({ verified: true, source: 'verified_db' })).toBe(true);
     expect(isConfirmedCandidate({ verified: true, source: 'amauoed-ite6301' })).toBe(true);
     expect(isConfirmedCandidate({ verified: true, source: 'study_guide' })).toBe(true);
-    expect(isConfirmedCandidate({ verified: true, source: 'Elimination Deduction', evidenceType: 'moodle_review_elimination' })).toBe(true);
+    expect(isConfirmedCandidate({ verified: true, source: 'Elimination Deduction', evidenceType: 'moodle_review_elimination' })).toBe(false);
   });
 
-  it('rejects unverified entries and unconfirmed AI inferences', () => {
+  it('rejects unverified entries, unconfirmed AI inferences, deduced/demoted candidates, and empty answers', () => {
     const isConfirmedCandidate = loadConfirmedCandidateFn();
 
     expect(isConfirmedCandidate(null)).toBe(false);
@@ -43,6 +43,12 @@ describe('isConfirmedCandidate and auto-answer verification', () => {
     expect(isConfirmedCandidate({ verified: true, isAiSuggestion: true, source: 'Google Gemini AI' })).toBe(false);
     expect(isConfirmedCandidate({ verified: true, source: 'Google Gemini AI', evidenceType: 'ai_inference' })).toBe(false);
     expect(isConfirmedCandidate({ verified: true, isAiSuggestion: true, source: 'Google Gemini AI', evidenceType: 'moodle_review' })).toBe(true);
+    expect(isConfirmedCandidate({ verified: true, deduced: true, source: 'Review', answer: 'Option A' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'Elimination Deduction', answer: 'Option A' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'anomaly_demoted', answer: 'Option A' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'Review', answer: '' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'Review', ansRaw: '   ' })).toBe(false);
+    expect(isConfirmedCandidate({ verified: true, source: 'Review', answer: '', answers: ['Option A'] })).toBe(true);
   });
 
   it('allows study-guide/community fallback auto-pick when autoPickQuiz and autoPickStudyGuideFallback are enabled', () => {

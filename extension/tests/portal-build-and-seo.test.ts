@@ -88,6 +88,39 @@ function createDualSourceDataFixture(baseDir: string): FixtureDataResult {
             source: 'moodle_review_elimination',
             wrongAnswers: ['WrongOne'],
           },
+          {
+            question: 'Broken key with prefixed and Unicode hyphen choices?',
+            answer: '',
+            verified: false,
+            source: 'moodle_review_elimination',
+            choices: [
+              'a. Non\u2011blocking',
+              'b. Read\u2013only',
+              'c. Sub\u2212set',
+              'non-blocking',
+            ],
+            wrongAnswers: ['non-blocking', 'b. read-only', 'sub-set'],
+          },
+          {
+            question: 'Ten-choice unanswered capping test?',
+            answer: '',
+            verified: false,
+            source: 'moodle_review_elimination',
+            choices: [
+              'a. Choice 1',
+              'b. Choice 2',
+              'Choice 2',
+              'c. Choice 3',
+              'd. Choice 4',
+              'e. Choice 5',
+              'f. Choice 6',
+              'g. Choice 7',
+              'h. Choice 8',
+              'i. Choice 9',
+              'j. Choice 10',
+            ],
+            wrongAnswers: ['Choice 1'],
+          },
         ],
       },
       null,
@@ -157,6 +190,31 @@ function createDualSourceDataFixture(baseDir: string): FixtureDataResult {
     'utf8'
   );
   fs.writeFileSync(path.join(dataDir, 'BAMM6301.json'), rootBamm);
+
+  // 3b. Unanswered-only course (UNANS101) with 0 answered entries.
+  const rootUnans = Buffer.from(
+    JSON.stringify(
+      {
+        subjectCode: 'UNANS101',
+        subjectName: 'Unanswered Only Course',
+        updatedAt: '2026-12-16T10:00:00Z',
+        questions: [
+          {
+            question: 'Unanswered-only course question?',
+            answer: '',
+            verified: false,
+            source: 'moodle_review_elimination',
+            choices: ['Bad Choice', 'Good Choice'],
+            wrongAnswers: ['Bad Choice'],
+          },
+        ],
+      },
+      null,
+      2
+    ),
+    'utf8'
+  );
+  fs.writeFileSync(path.join(dataDir, 'UNANS101.json'), rootUnans);
 
   // 4. Restricted course (answerSharingDisabled: true) present in both root and study-guides -> must be completely excluded.
   fs.writeFileSync(
@@ -319,14 +377,20 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
     expect(loaded.courses.map((c) => c.code)).toEqual(['ACTG6144', 'BAMM6301', 'CS6205']);
     expect(loaded.totalVerified).toBe(2);
     expect(loaded.totalQuestions).toBe(7);
-    expect(loaded.totalRaw).toBe(15);
+    expect(loaded.totalRaw).toBe(17);
+    const unansweredMeta = loaded.unansweredCourseMeta as Record<string, unknown>;
+    expect(unansweredMeta.UNANS101).toMatchObject({
+      code: 'UNANS101',
+      p: '/search?q=UNANS101',
+      unansweredKnownWrongCount: 1,
+    });
 
     const byCode = Object.fromEntries(loaded.courses.map((c) => [c.code, c]));
     expect(byCode.CS6205).toMatchObject({
       title: 'Automata Theory and Formal Languages',
       verifiedCount: 1,
       studyGuideCount: 3,
-      rawCount: 10,
+      rawCount: 12,
       updatedAt: '2026-12-17T13:10:01Z',
       updatedDate: '2026-12-17',
       rawPath: 'data/CS6205.json',
@@ -336,6 +400,15 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
     expect(byCode.CS6205.questions.map((q: { question: string }) => q.question)).not.toContain(
       'Eliminated wrong answer question?'
     );
+    const csUnansByQ = Object.fromEntries(
+      byCode.CS6205.unansweredQuestions.map((q: { question: string }) => [q.question, q])
+    );
+    expect(csUnansByQ['Broken key with prefixed and Unicode hyphen choices?']).toMatchObject({
+      brokenKey: true,
+      choices: ['Non\u2011blocking', 'Read\u2013only', 'Sub\u2212set'],
+    });
+    expect(csUnansByQ['Ten-choice unanswered capping test?'].choices).toHaveLength(8);
+    expect(csUnansByQ['Ten-choice unanswered capping test?'].brokenKey).toBe(false);
     expect(byCode.ACTG6144).toMatchObject({
       title: 'Cost Accounting and Control',
       verifiedCount: 0,
@@ -382,6 +455,12 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
       expect(courseHtml).toContain(`<link rel="canonical" href="${expectedUrl}">`);
       expect(courseHtml).toContain('<script type="application/ld+json">');
       expect((courseHtml.match(/class="qa-card"/g) || []).length).toBe(course.questions.length);
+      if (course.unansweredQuestions.length > 0) {
+        expect((courseHtml.match(/<article class="qa-unanswered-card/g) || []).length).toBe(
+          course.unansweredQuestions.length
+        );
+        expect(GENERIC_EMOJI_RE.test(courseHtml)).toBe(false);
+      }
 
       const ldMatch = courseHtml.match(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/);
       expect(ldMatch).not.toBeNull();
@@ -418,8 +497,49 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
       verifiedAnswers: 2,
       totalEntries: 7,
       studyGuideEntries: 5,
-      rawEntries: 15,
+      rawEntries: 17,
     });
+
+    const cs6205Json = JSON.parse(
+      fs.readFileSync(path.join(portalDir, 'data', 'courses', 'CS6205.json'), 'utf8')
+    );
+    expect(Array.isArray(cs6205Json.unansweredQuestions)).toBe(true);
+    expect(cs6205Json.unansweredQuestions.length).toBe(4);
+    const cappedCourseUnans = cs6205Json.unansweredQuestions.find(
+      (q: { question: string }) => q.question === 'Ten-choice unanswered capping test?'
+    );
+    expect(cappedCourseUnans.choices).toHaveLength(8);
+    const brokenCourseUnans = cs6205Json.unansweredQuestions.find(
+      (q: { question: string }) => q.question === 'Broken key with prefixed and Unicode hyphen choices?'
+    );
+    expect(brokenCourseUnans.brokenKey).toBe(true);
+
+    const searchManifest = JSON.parse(
+      fs.readFileSync(path.join(portalDir, 'data', 'search-manifest.json'), 'utf8')
+    );
+    expect(searchManifest.totals.unansweredEntries).toBe(5);
+    expect(searchManifest.totals.brokenKeyEntries).toBe(1);
+    expect(searchManifest.shards.unanswered.path).toMatch(/^assets\/search-unanswered\.[a-f0-9]{8}\.json$/);
+
+    const unansweredShard = JSON.parse(
+      fs.readFileSync(path.join(portalDir, searchManifest.shards.unanswered.path), 'utf8')
+    );
+    expect(unansweredShard.tier).toBe('unanswered');
+    expect(unansweredShard.courses.UNANS101).toMatchObject({ p: '/search?q=UNANS101' });
+    const brokenShardItem = unansweredShard.items.find(
+      (it: { q: string }) => it.q === 'Broken key with prefixed and Unicode hyphen choices?'
+    );
+    expect(brokenShardItem).toBeDefined();
+    expect(brokenShardItem.a).toBe('');
+    expect(brokenShardItem.f & 8).toBe(8);
+    expect(brokenShardItem.f & 16).toBe(16);
+    expect('choices' in brokenShardItem).toBe(false);
+    expect('wrongAnswers' in brokenShardItem).toBe(false);
+    const cappedShardItem = unansweredShard.items.find(
+      (it: { q: string }) => it.q === 'Ten-choice unanswered capping test?'
+    );
+    expect(cappedShardItem.ch).toHaveLength(8);
+    expect(cappedShardItem.f & 16).toBe(0);
     const manifestByCode = Object.fromEntries(
       portalManifest.courses.map((c: { code: string; rawPath?: string }) => [c.code, c])
     );

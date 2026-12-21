@@ -185,19 +185,31 @@
     return '';
   }
 
-  function dedupeChoices(rawChoices) {
+  function normalizeOptionKey(value) {
+    return String(value || '')
+      .trim()
+      .replace(/^[a-z]\s*[.)]\s+/i, '')
+      .replace(/[\u2010-\u2014\u2212]/g, '-')
+      .replace(/\s+/g, ' ')
+      .toLowerCase()
+      .replace(/[.:?!;,]+$/, '')
+      .trim();
+  }
+
+  function dedupeChoices(rawChoices, maxItems) {
+    const limit = typeof maxItems === 'number' && maxItems > 0 ? maxItems : 6;
     if (!Array.isArray(rawChoices) || rawChoices.length === 0) return [];
     const seen = new Set();
     const clean = [];
     rawChoices.forEach(function (raw) {
-      const text = String(raw || '').replace(/^[a-e]\.\s+/i, '').trim();
-      const key = text.toLowerCase();
-      if (text && !seen.has(key)) {
+      const text = String(raw || '').replace(/^[a-z]\s*[.)]\s+/i, '').trim();
+      const key = normalizeOptionKey(text);
+      if (text && key && !seen.has(key)) {
         seen.add(key);
         clean.push(text);
       }
     });
-    return clean.slice(0, 6);
+    return clean.slice(0, limit);
   }
 
   function renderQuestions() {
@@ -205,11 +217,14 @@
     const verifiedOnly = verifiedOnlyChk.checked;
 
     filteredQuestions = activeQuestions.filter(function (q) {
-      if (verifiedOnly && q.verified === false) return false;
+      const ansText = getAnswerText(q);
+      const isUnanswered = Boolean(q.isUnanswered) || !ansText;
+      if (verifiedOnly && (q.verified === false || isUnanswered)) return false;
       if (!qQuery) return true;
       const qText = String(q.question || '').toLowerCase();
-      const aText = getAnswerText(q).toLowerCase();
-      return qText.includes(qQuery) || aText.includes(qQuery);
+      const aText = ansText.toLowerCase();
+      const wText = Array.isArray(q.wrongAnswers) ? q.wrongAnswers.join(' ').toLowerCase() : '';
+      return qText.includes(qQuery) || aText.includes(qQuery) || wText.includes(qQuery);
     });
 
     const totalVerified = activeQuestions.filter(function (q) {
@@ -231,7 +246,7 @@
       empty.className = 'empty-state';
       empty.textContent = qQuery
         ? 'No questions matched "' + questionSearchInput.value.trim() + '". Try fewer keywords or uncheck Verified only.'
-        : 'No verified entries yet for this course. Uncheck Verified only to view study guide entries.';
+        : 'No verified entries yet for this course. Uncheck Verified only to view study guide and unanswered entries.';
       lookupResultsEl.appendChild(empty);
       loadMoreBar.hidden = true;
       return;
@@ -239,8 +254,24 @@
 
     const frag = document.createDocumentFragment();
     filteredQuestions.slice(0, visibleLimit).forEach(function (q, idx) {
+      const ansText = getAnswerText(q);
+      const isUnanswered = Boolean(q.isUnanswered) || !ansText;
+      const wrongList = Array.isArray(q.wrongAnswers)
+        ? q.wrongAnswers.map(function (w) { return String(w || '').trim(); }).filter(Boolean)
+        : [];
+      const cleanChoices = dedupeChoices(q.choices, isUnanswered ? 8 : 6);
+      const wrongKeySet = new Set(wrongList.map(normalizeOptionKey).filter(Boolean));
+      const allChoicesWrong = cleanChoices.length >= 2 && cleanChoices.every(function (ch) {
+        return wrongKeySet.has(normalizeOptionKey(ch));
+      });
+      const isAnomalyBroken = String(q.source || '').trim().toLowerCase() === 'anomaly_demoted' &&
+        wrongList.length >= Math.max(2, cleanChoices.length);
+      const isBrokenKey = isUnanswered && Boolean(q.brokenKey || allChoicesWrong || isAnomalyBroken);
+
       const card = document.createElement('article');
-      card.className = 'qa-card';
+      card.className = 'qa-card'
+        + (isUnanswered ? ' qa-unanswered-card' : '')
+        + (isBrokenKey ? ' is-broken-key' : '');
 
       const top = document.createElement('div');
       top.className = 'qa-card-top';
@@ -252,16 +283,28 @@
       const badges = document.createElement('div');
       badges.className = 'qa-badges';
 
-      const verBadge = document.createElement('span');
-      verBadge.className = q.verified !== false ? 'qa-badge is-verified' : 'qa-badge is-unverified';
-      verBadge.textContent = q.verified !== false ? 'Verified' : 'Unverified';
-      badges.appendChild(verBadge);
+      if (isUnanswered) {
+        const unansBadge = document.createElement('span');
+        unansBadge.className = 'qa-badge is-unanswered';
+        unansBadge.textContent = 'Unanswered';
+        badges.appendChild(unansBadge);
 
-      if (q.confirmations && Number(q.confirmations) > 1) {
-        const conf = document.createElement('span');
-        conf.className = 'qa-badge is-meta';
-        conf.textContent = q.confirmations + 'x confirmed';
-        badges.appendChild(conf);
+        const secBadge = document.createElement('span');
+        secBadge.className = isBrokenKey ? 'qa-badge is-broken-key' : 'qa-badge is-known-wrong';
+        secBadge.textContent = isBrokenKey ? 'Broken / Updated Key Warning' : 'Known Wrong';
+        badges.appendChild(secBadge);
+      } else {
+        const verBadge = document.createElement('span');
+        verBadge.className = q.verified !== false ? 'qa-badge is-verified' : 'qa-badge is-unverified';
+        verBadge.textContent = q.verified !== false ? 'Verified' : 'Unverified';
+        badges.appendChild(verBadge);
+
+        if (q.confirmations && Number(q.confirmations) > 1) {
+          const conf = document.createElement('span');
+          conf.className = 'qa-badge is-meta';
+          conf.textContent = q.confirmations + 'x confirmed';
+          badges.appendChild(conf);
+        }
       }
 
       top.appendChild(num);
@@ -271,7 +314,77 @@
       qText.className = 'qa-question';
       qText.textContent = String(q.question || '').trim();
 
-      const ansText = getAnswerText(q);
+      card.appendChild(top);
+      card.appendChild(qText);
+
+      if (isUnanswered) {
+        if (isBrokenKey) {
+          const totalChoices = cleanChoices.length >= 2 ? cleanChoices.length : wrongList.length;
+          const callout = document.createElement('div');
+          callout.className = 'qa-broken-key-callout';
+          callout.textContent = 'All recorded choices (' + totalChoices + ' of ' + totalChoices +
+            ') were marked incorrect in past Moodle reviews. The instructor key may be broken or updated; do not rely on elimination alone.';
+          card.appendChild(callout);
+        }
+
+        if (wrongList.length > 0) {
+          const wrongRow = document.createElement('div');
+          wrongRow.className = 'qa-wrong-row';
+          const wrongLabel = document.createElement('span');
+          wrongLabel.className = 'qa-wrong-label';
+          wrongLabel.textContent = isBrokenKey ? 'Recorded Wrong Choices' : 'Known Wrong Choices';
+          wrongRow.appendChild(wrongLabel);
+
+          const wrongPills = document.createElement('div');
+          wrongPills.className = 'qa-wrong-pills';
+          wrongList.forEach(function (w) {
+            const pill = document.createElement('span');
+            pill.className = 'qa-wrong-pill';
+            pill.textContent = w;
+            wrongPills.appendChild(pill);
+          });
+          wrongRow.appendChild(wrongPills);
+          card.appendChild(wrongRow);
+        }
+
+        if (!isBrokenKey && cleanChoices.length > 0) {
+          const remaining = cleanChoices.filter(function (ch) {
+            return !wrongKeySet.has(normalizeOptionKey(ch));
+          });
+          if (remaining.length > 0) {
+            const remRow = document.createElement('div');
+            remRow.className = 'qa-remaining-row';
+            const remLabel = document.createElement('span');
+            remLabel.className = 'qa-remaining-label';
+            remLabel.textContent = 'Remaining Choices (Unverified)';
+            remRow.appendChild(remLabel);
+
+            const remPills = document.createElement('div');
+            remPills.className = 'qa-wrong-pills';
+            remaining.forEach(function (ch) {
+              const pill = document.createElement('span');
+              pill.className = 'qa-remaining-pill';
+              pill.textContent = ch;
+              remPills.appendChild(pill);
+            });
+            remRow.appendChild(remPills);
+            card.appendChild(remRow);
+          }
+        }
+
+        if (!isBrokenKey) {
+          const note = document.createElement('p');
+          note.className = 'qa-unanswered-note';
+          note.textContent = wrongList.length > 0
+            ? 'No verified answer yet. Excluded options were marked incorrect in past Moodle reviews; check remaining choices carefully.'
+            : 'No verified answer yet.';
+          card.appendChild(note);
+        }
+
+        frag.appendChild(card);
+        return;
+      }
+
       const ansRow = document.createElement('div');
       ansRow.className = 'qa-answer-row';
 
@@ -281,32 +394,29 @@
       ansLabel.className = 'qa-answer-label';
       ansLabel.textContent = 'Answer: ';
       const ansVal = document.createElement('strong');
-      ansVal.textContent = ansText || '(Elimination data only)';
+      ansVal.textContent = ansText;
       ansBox.appendChild(ansLabel);
       ansBox.appendChild(ansVal);
       ansRow.appendChild(ansBox);
 
-      if (ansText) {
-        const copyBtn = document.createElement('button');
-        copyBtn.type = 'button';
-        copyBtn.className = 'qa-copy-btn';
-        copyBtn.textContent = 'Copy';
-        copyBtn.addEventListener('click', function () {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(ansText).then(function () {
-              copyBtn.textContent = 'Copied';
-              setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1500);
-            }).catch(function () {});
-          }
-        });
-        ansRow.appendChild(copyBtn);
-      }
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'qa-copy-btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(ansText).then(function () {
+            copyBtn.textContent = 'Copied';
+            setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1500);
+          }).catch(function () {});
+        }
+      });
+      ansRow.appendChild(copyBtn);
 
       card.appendChild(top);
       card.appendChild(qText);
       card.appendChild(ansRow);
 
-      const cleanChoices = dedupeChoices(q.choices);
       if (cleanChoices.length > 1) {
         const choiceWrap = document.createElement('div');
         choiceWrap.className = 'qa-choices';
@@ -589,7 +699,30 @@
         return;
       }
 
-      activeQuestions = Array.isArray(data.questions) ? data.questions : [];
+      const baseQuestions = Array.isArray(data.questions) ? data.questions.slice() : [];
+      const unansweredQuestions = Array.isArray(data.unansweredQuestions) ? data.unansweredQuestions : [];
+      if (unansweredQuestions.length > 0) {
+        const seenStems = new Set(
+          baseQuestions.map(function (q) { return normKey(q && q.question); }).filter(Boolean)
+        );
+        unansweredQuestions.forEach(function (uq) {
+          if (!uq || !uq.question) return;
+          const stemKey = normKey(uq.question);
+          if (seenStems.has(stemKey)) return;
+          seenStems.add(stemKey);
+          baseQuestions.push({
+            question: uq.question,
+            answer: '',
+            verified: false,
+            isUnanswered: true,
+            wrongAnswers: Array.isArray(uq.wrongAnswers) ? uq.wrongAnswers : [],
+            choices: Array.isArray(uq.choices) ? uq.choices : [],
+            brokenKey: Boolean(uq.brokenKey),
+            source: uq.source || 'moodle_review_elimination'
+          });
+        });
+      }
+      activeQuestions = baseQuestions;
       renderQuestions();
       appendLog('Loaded ' + activeQuestions.length + ' entries for ' + code, 'is-ok');
     } catch (err) {

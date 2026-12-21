@@ -131,11 +131,14 @@
             if (!option) return;
 
             let wrongAnswers = [];
-            try {
-                wrongAnswers = JSON.parse(matchingRow.select.dataset.amaesKnownWrongAnswers || '[]');
-            } catch (error) {
-                console.warn('Could not read matching-row AI answer evidence:', error);
-                return;
+            const parentQue = typeof matchingRow.select.closest === 'function' ? matchingRow.select.closest('.que') : null;
+            if (!parentQue || !parentQue.dataset || parentQue.dataset.amaesBrokenKey !== 'true') {
+                try {
+                    wrongAnswers = JSON.parse(matchingRow.select.dataset.amaesKnownWrongAnswers || '[]');
+                } catch (error) {
+                    console.warn('Could not read matching-row AI answer evidence:', error);
+                    return;
+                }
             }
             const optionNorm = normalizeChoice(option.text);
             if (wrongAnswers.some(wrong =>
@@ -325,14 +328,16 @@
                     .map(option => option.text.trim());
                 lines.push(`Row ${index + 1}: ${matchingRow.prompt}`);
                 lines.push(`Options: ${options.join(' | ')}`);
-                try {
-                    const wrongAnswers = JSON.parse(matchingRow.select.dataset.amaesKnownWrongAnswers || '[]');
-                    const wrongTexts = wrongAnswers.filter(item => item && item.text).map(item => item.text);
-                    if (wrongTexts.length > 0) {
-                        lines.push(`Confirmed wrong for this row; do not use: ${wrongTexts.join(' | ')}`);
+                if (!que || !que.dataset || que.dataset.amaesBrokenKey !== 'true') {
+                    try {
+                        const wrongAnswers = JSON.parse(matchingRow.select.dataset.amaesKnownWrongAnswers || '[]');
+                        const wrongTexts = wrongAnswers.filter(item => item && item.text).map(item => item.text);
+                        if (wrongTexts.length > 0) {
+                            lines.push(`Confirmed wrong for this row; do not use: ${wrongTexts.join(' | ')}`);
+                        }
+                    } catch (error) {
+                        console.warn('Could not read matching-row AI prompt evidence:', error);
                     }
-                } catch (error) {
-                    console.warn('Could not read matching-row AI prompt evidence:', error);
                 }
             });
             lines.push('Reply with one line per row in exactly this format: Row 1: exact option text. Use each row number and an exact option from that row. Do not add explanations.');
@@ -370,8 +375,9 @@
         if (qData.isShortAnswer || (!qData.choices || qData.choices.length === 0)) {
             lines.push(`[Fill-in-the-Blank / Short Answer]`);
 
-            // Include confirmed wrong answers so AI won't re-suggest them
-            const shortEliminatedSet = getEliminatedChoicesForQuestion(que, qData, courseCode);
+            // Include confirmed wrong answers so AI won't re-suggest them (unless key is broken/updated)
+            const isBrokenKeyShort = Boolean(que && que.dataset && que.dataset.amaesBrokenKey === 'true');
+            const shortEliminatedSet = isBrokenKeyShort ? new Set() : getEliminatedChoicesForQuestion(que, qData, courseCode);
             if (shortEliminatedSet && shortEliminatedSet.size > 0) {
                 const wrongList = Array.from(shortEliminatedSet).join('", "');
                 lines.push(`[CONFIRMED WRONG - DO NOT USE THESE]: "${wrongList}"`);
@@ -415,7 +421,8 @@
 
         lines.push(`Choices:`);
 
-        const eliminatedSet = getEliminatedChoicesForQuestion(que, qData, courseCode);
+        const isBrokenKeyMulti = Boolean(que && que.dataset && que.dataset.amaesBrokenKey === 'true');
+        const eliminatedSet = isBrokenKeyMulti ? new Set() : getEliminatedChoicesForQuestion(que, qData, courseCode);
         const unreviewed = typeof getUnreviewedAttemptEntry === 'function' ? getUnreviewedAttemptEntry(qData.qText, courseCode) : null;
         if (unreviewed && unreviewed.selectedAnswer) {
             lines.push(`[PREVIOUS UNREVIEWED ATTEMPT]: In a prior attempt that scored only ${unreviewed.percentage}%, "${unreviewed.selectedAnswer}" was chosen. Because that attempt had errors and review was not permitted, that answer might be INCORRECT. Re-evaluate all options critically and choose the best alternative if "${unreviewed.selectedAnswer}" is questionable.`);
@@ -425,12 +432,14 @@
             qData.choices.forEach((c, idx) => {
                 const normC = normalizeChoice(c);
                 let isElim = false;
-                if (eliminatedSet.has(normC) || eliminatedSet.has(unscriptDigits(normC))) {
-                    isElim = true;
-                } else if (que) {
-                    const choiceRows = getChoiceRows(que);
-                    if (choiceRows.length > idx && isChoiceRowEliminated(choiceRows[idx])) {
+                if (!isBrokenKeyMulti) {
+                    if (eliminatedSet.has(normC) || eliminatedSet.has(unscriptDigits(normC))) {
                         isElim = true;
+                    } else if (que) {
+                        const choiceRows = getChoiceRows(que);
+                        if (choiceRows.length > idx && isChoiceRowEliminated(choiceRows[idx])) {
+                            isElim = true;
+                        }
                     }
                 }
                 if (isElim) {
@@ -1701,8 +1710,9 @@
             : false;
 
         // 0. Cache Check: If this question was already solved by AI in this session or on-screen, reuse it with 0 API requests!
+        const isBrokenKeyQue = Boolean(que && que.dataset && que.dataset.amaesBrokenKey === 'true');
         const existingAiChoice = bypassCache ? null : que.querySelector('.amaes-ai-suggested-choice');
-        if (existingAiChoice && !isChoiceRowEliminated(existingAiChoice)) {
+        if (existingAiChoice && (isBrokenKeyQue || !isChoiceRowEliminated(existingAiChoice))) {
             const lbl = existingAiChoice.querySelector('label') || existingAiChoice;
             const choiceText = cleanDOMToAI(lbl);
             const input = existingAiChoice.querySelector('input[type="radio"], input[type="checkbox"]');
@@ -1801,8 +1811,8 @@
             }
             const matched = matchAiAnswerToChoice(cachedAns.choiceText, que, qData);
             const cachedEntries = (matched && Array.isArray(matched.matches) && matched.matches.length > 0)
-                ? matched.matches.filter(m => m && m.row && !isChoiceRowEliminated(m.row))
-                : (matched && matched.row && !isChoiceRowEliminated(matched.row) ? [matched] : []);
+                ? matched.matches.filter(m => m && m.row && (isBrokenKeyQue || !isChoiceRowEliminated(m.row)))
+                : (matched && matched.row && (isBrokenKeyQue || !isChoiceRowEliminated(matched.row)) ? [matched] : []);
             if (cachedEntries.length > 0) {
                 cachedEntries.forEach(entry => applyAiChoiceHighlight(entry.row));
                 const combinedAnswer = cachedEntries
@@ -2226,7 +2236,7 @@
                                 ansNorm: normalizeChoice(cleaned),
                                 questionType: 'shortanswer',
                                 choices: [],
-                                wrongAnswers: Array.from(getEliminatedChoicesForQuestion(que, qData, sCode) || []),
+                                wrongAnswers: isBrokenKeyQue ? [] : Array.from(getEliminatedChoicesForQuestion(que, qData, sCode) || []),
                                 verified: false,
                                 isAiSuggestion: true,
                                 source: 'Google Gemini AI',
@@ -2420,61 +2430,25 @@
                 const matchedEntries = (Array.isArray(matched.matches) && matched.matches.length > 0)
                     ? matched.matches.filter(m => m && m.row)
                     : [matched];
-                const validEntries = matchedEntries.filter(m => !isChoiceRowEliminated(m.row));
+                const validEntries = isBrokenKeyQue
+                    ? matchedEntries
+                    : matchedEntries.filter(m => !isChoiceRowEliminated(m.row));
 
                 // Hard Safety Guard: Check if all matched choices are confirmed WRONG!
                 if (validEntries.length === 0) {
                     logDebug(`Gemini suggested eliminated choice "${matched.choiceText}". Guard rejecting.`);
-                    // Deduction: Check if only 1 uneliminated choice remains!
-                    const choiceRows = typeof getChoiceRows === 'function'
-                        ? getChoiceRows(que)
-                        : Array.from(que.querySelectorAll('.answer > div, .answer div.r0, .answer div.r1, .answer li, .answer tr'));
-                    const validRows = choiceRows.filter(r => !isChoiceRowEliminated(r));
-                    if (validRows.length === 1) {
-                        const deducedRow = validRows[0];
-                        const deducedInput = deducedRow.querySelector('input[type="radio"], input[type="checkbox"]');
-                        const deducedText = cleanDOMToAI(deducedRow.querySelector('label') || deducedRow);
-                        const deducedMatched = {
-                            choiceIndex: choiceRows.indexOf(deducedRow),
-                            choiceText: deducedText,
-                            row: deducedRow,
-                            input: deducedInput
-                        };
-                        applyAiChoiceHighlight(deducedRow);
-                        saveAiAnswerToCache(qData, deducedMatched);
-                        if (typeof renderQuestionAnswerCopyCard === 'function') {
-                            renderQuestionAnswerCopyCard(que, [{
-                                label: '',
-                                answer: deducedText.replace(/^[a-zA-Z0-9][.)]\s*/, '').trim(),
-                                sourceLabel: 'AI Suggestion',
-                                sourceColor: '#8b5cf6',
-                                sourceBg: 'rgba(139, 92, 246, 0.09)',
-                                sourceUrl: null,
-                                isVerified: false,
-                                isStudyGuide: false,
-                                isAi: true
-                            }]);
-                        }
-                        setLog(`[AI Deduction] AI suggested confirmed wrong choice "${escapeHtml(matched.choiceText)}". Deduced remaining valid choice: <b>${escapeHtml(deducedText)}</b>`, "var(--accent-purple)");
-                        showToast('AI correction applied: one valid choice remained.', 3000);
-                        if (typeof onSuccess === 'function') {
-                            await onSuccess(deducedMatched);
-                        }
-                        return;
-                    } else {
-                        // More than 1 uneliminated choices remain; do NOT select the wrong answer!
-                        const wrongReason = `AI suggested "${matched.choiceText}", but it is confirmed INCORRECT by database.`;
-                        if (getAiAutoCopyOnFail()) {
-                            copyQuestionWithOptionalImage(que, promptText).catch(() => {});
-                        }
-                        showAiFallbackBar(que, qData, promptText, async () => {
-                            await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
-                        }, { reason: wrongReason, isAuthError: false });
-                        showToast(wrongReason, 4500);
-                        setLog(`[AI Wrong Answer Blocked] Question #${qData ? qData.qNum : ''}: ${wrongReason}`, "var(--accent-pink)");
-                        if (typeof onFallback === 'function') onFallback();
-                        return;
+                    // Never auto-promote a single remaining choice; reject the eliminated AI choice cleanly.
+                    const wrongReason = `AI suggested "${matched.choiceText}", but it is confirmed INCORRECT by database.`;
+                    if (getAiAutoCopyOnFail()) {
+                        copyQuestionWithOptionalImage(que, promptText).catch(() => {});
                     }
+                    showAiFallbackBar(que, qData, promptText, async () => {
+                        await handleGeminiQuestionInference({ que, qData, promptText, onSuccess, onFallback, allowAnswered, isManual: true, bypassCache: true });
+                    }, { reason: wrongReason, isAuthError: false });
+                    showToast(wrongReason, 4500);
+                    setLog(`[AI Wrong Answer Blocked] Question #${qData ? qData.qNum : ''}: ${wrongReason}`, "var(--accent-pink)");
+                    if (typeof onFallback === 'function') onFallback();
+                    return;
                 }
 
                 // Valid answer(s) that are NOT eliminated
@@ -2515,7 +2489,7 @@
                             ansNorm: normalizeChoice(rawAns),
                             questionType: qData.questionType || (typeof identifyQuestionType === 'function' ? identifyQuestionType(que) : (Array.isArray(qData.choices) && qData.choices.length > 0 ? 'multichoice' : 'shortanswer')),
                             choices: qData.choices || [],
-                            wrongAnswers: Array.from(getEliminatedChoicesForQuestion(que, qData, sCode) || []),
+                            wrongAnswers: isBrokenKeyQue ? [] : Array.from(getEliminatedChoicesForQuestion(que, qData, sCode) || []),
                             verified: false,
                             isAiSuggestion: true,
                             source: 'Google Gemini AI',

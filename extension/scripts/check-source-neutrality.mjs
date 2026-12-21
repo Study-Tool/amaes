@@ -139,11 +139,12 @@ function scanCourseHtmlChrome(filePath) {
   // Full file scan for BRAND_URL_RE
   violations.push(...scanFullText(filePath, { checkBrand: true, checkScrap: false }));
 
-  // Strip <section class="qa-list"...>...</section> and <article class="qa-card"...>...</article>
+  // Strip <section class="qa-list"|"qa-unanswered-list"...>...</section> and
+  // <article class="qa-card"|"qa-unanswered-card"...>...</article>
   // preserving newlines so line numbers remain accurate for chrome findings.
   const preserveNewlines = (match) => match.replace(/[^\n]/g, ' ');
-  let chrome = raw.replace(/<section\b[^>]*\bclass=["'][^"']*\bqa-list\b[^"']*["'][^>]*>[\s\S]*?<\/section>/gi, preserveNewlines);
-  chrome = chrome.replace(/<article\b[^>]*\bclass=["'][^"']*\bqa-card\b[^"']*["'][^>]*>[\s\S]*?<\/article>/gi, preserveNewlines);
+  let chrome = raw.replace(/<section\b[^>]*\bclass=["'][^"']*\b(?:qa-list|qa-unanswered-list)\b[^"']*["'][^>]*>[\s\S]*?<\/section>/gi, preserveNewlines);
+  chrome = chrome.replace(/<article\b[^>]*\bclass=["'][^"']*\b(?:qa-card|qa-unanswered-card)\b[^"']*["'][^>]*>[\s\S]*?<\/article>/gi, preserveNewlines);
 
   const lines = chrome.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -216,50 +217,54 @@ function scanDataJsonFile(filePath, { isSearchShard = false } = {}) {
     }
   }
 
-  const questions = Array.isArray(payload.questions) ? payload.questions : [];
-  for (let qIdx = 0; qIdx < questions.length; qIdx++) {
-    const q = questions[qIdx];
-    if (!q || typeof q !== 'object') continue;
-    for (const field of DATA_METADATA_FIELDS) {
-      if (field in q && q[field] !== null && q[field] !== undefined && SCRAP_RE.test(String(q[field]))) {
-        violations.push(`${rel}: questions[${qIdx}].${field}=${JSON.stringify(String(q[field]).slice(0, 80))}`);
+  for (const [listName, listItems] of [
+    ['questions', Array.isArray(payload.questions) ? payload.questions : []],
+    ['unansweredQuestions', Array.isArray(payload.unansweredQuestions) ? payload.unansweredQuestions : []],
+  ]) {
+    for (let qIdx = 0; qIdx < listItems.length; qIdx++) {
+      const q = listItems[qIdx];
+      if (!q || typeof q !== 'object') continue;
+      for (const field of DATA_METADATA_FIELDS) {
+        if (field in q && q[field] !== null && q[field] !== undefined && SCRAP_RE.test(String(q[field]))) {
+          violations.push(`${rel}: ${listName}[${qIdx}].${field}=${JSON.stringify(String(q[field]).slice(0, 80))}`);
+        }
       }
-    }
-    if (q.sources !== undefined && q.sources !== null) {
-      const sourceItems = Array.isArray(q.sources) ? q.sources : [q.sources];
-      for (const srcItem of sourceItems) {
-        if (typeof srcItem === 'string') {
-          if (SCRAP_RE.test(srcItem)) {
-            violations.push(`${rel}: questions[${qIdx}].sources=${JSON.stringify(srcItem.slice(0, 80))}`);
-          }
-        } else if (srcItem && typeof srcItem === 'object') {
-          for (const [sk, sv] of Object.entries(srcItem)) {
-            if (typeof sv === 'string' && SCRAP_RE.test(sv)) {
-              violations.push(`${rel}: questions[${qIdx}].sources.${sk}=${JSON.stringify(sv.slice(0, 80))}`);
+      if (q.sources !== undefined && q.sources !== null) {
+        const sourceItems = Array.isArray(q.sources) ? q.sources : [q.sources];
+        for (const srcItem of sourceItems) {
+          if (typeof srcItem === 'string') {
+            if (SCRAP_RE.test(srcItem)) {
+              violations.push(`${rel}: ${listName}[${qIdx}].sources=${JSON.stringify(srcItem.slice(0, 80))}`);
+            }
+          } else if (srcItem && typeof srcItem === 'object') {
+            for (const [sk, sv] of Object.entries(srcItem)) {
+              if (typeof sv === 'string' && SCRAP_RE.test(sv)) {
+                violations.push(`${rel}: ${listName}[${qIdx}].sources.${sk}=${JSON.stringify(sv.slice(0, 80))}`);
+              }
             }
           }
         }
       }
-    }
-    if (Array.isArray(q.conflictHistory)) {
-      for (const ch of q.conflictHistory) {
-        if (!ch || typeof ch !== 'object') continue;
-        if (typeof ch.rejectedAnswer === 'string' && SCRAP_RE.test(ch.rejectedAnswer)) {
-          violations.push(`${rel}: questions[${qIdx}].conflictHistory.rejectedAnswer=${JSON.stringify(ch.rejectedAnswer.slice(0, 80))}`);
-        }
-        if (typeof ch.source === 'string' && SCRAP_RE.test(ch.source)) {
-          violations.push(`${rel}: questions[${qIdx}].conflictHistory.source=${JSON.stringify(ch.source.slice(0, 80))}`);
+      if (Array.isArray(q.conflictHistory)) {
+        for (const ch of q.conflictHistory) {
+          if (!ch || typeof ch !== 'object') continue;
+          if (typeof ch.rejectedAnswer === 'string' && SCRAP_RE.test(ch.rejectedAnswer)) {
+            violations.push(`${rel}: ${listName}[${qIdx}].conflictHistory.rejectedAnswer=${JSON.stringify(ch.rejectedAnswer.slice(0, 80))}`);
+          }
+          if (typeof ch.source === 'string' && SCRAP_RE.test(ch.source)) {
+            violations.push(`${rel}: ${listName}[${qIdx}].conflictHistory.source=${JSON.stringify(ch.source.slice(0, 80))}`);
+          }
         }
       }
-    }
-    if (Array.isArray(q.alternateAnswers)) {
-      for (const alt of q.alternateAnswers) {
-        if (!alt || typeof alt !== 'object') continue;
-        if (typeof alt.answer === 'string' && SCRAP_RE.test(alt.answer)) {
-          violations.push(`${rel}: questions[${qIdx}].alternateAnswers.answer=${JSON.stringify(alt.answer.slice(0, 80))}`);
-        }
-        if (typeof alt.source === 'string' && SCRAP_RE.test(alt.source)) {
-          violations.push(`${rel}: questions[${qIdx}].alternateAnswers.source=${JSON.stringify(alt.source.slice(0, 80))}`);
+      if (Array.isArray(q.alternateAnswers)) {
+        for (const alt of q.alternateAnswers) {
+          if (!alt || typeof alt !== 'object') continue;
+          if (typeof alt.answer === 'string' && SCRAP_RE.test(alt.answer)) {
+            violations.push(`${rel}: ${listName}[${qIdx}].alternateAnswers.answer=${JSON.stringify(alt.answer.slice(0, 80))}`);
+          }
+          if (typeof alt.source === 'string' && SCRAP_RE.test(alt.source)) {
+            violations.push(`${rel}: ${listName}[${qIdx}].alternateAnswers.source=${JSON.stringify(alt.source.slice(0, 80))}`);
+          }
         }
       }
     }
