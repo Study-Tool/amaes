@@ -150,7 +150,7 @@ const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
           <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
           <span>If you use an ad blocker, please consider pausing it for this site.</span>
         </div>
-        <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->`;
@@ -158,7 +158,7 @@ const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
 const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div id="frame" class="sponsor-banner-frame">
-    <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->
@@ -188,15 +188,16 @@ const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
     <div class="site-footer-col">
       <h3>Legal &amp; Policies</h3>
       <ul>
-        <li><a href="/#terms" data-local-href="{{ROOT_REL}}index.html#terms">Terms of Use</a></li>
+        <li><a href="/about" data-local-href="{{ROOT_REL}}about.html">About &amp; Contact</a></li>
+        <li><a href="/privacy" data-local-href="{{ROOT_REL}}privacy.html">Privacy Policy</a></li>
+        <li><a href="/terms" data-local-href="{{ROOT_REL}}terms.html">Terms of Use</a></li>
         <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
         <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
-        <li><a href="/#terms" data-local-href="{{ROOT_REL}}index.html#terms">Privacy &amp; Anonymous Data</a></li>
       </ul>
     </div>
   </div>
   <div class="site-footer-legal">
-    <p><strong>AMAES Toolkit</strong> — Independent, student-run study archive built from anonymous, community-contributed answers. Not affiliated with, endorsed by, sponsored by, or operated by AMA Education System (AMAES), AMA University, ACLC, or Moodle. Educational reference only; see <a href="/#terms" data-local-href="{{ROOT_REL}}index.html#terms">Terms of Use</a>.</p>
+    <p><strong>AMAES Toolkit</strong> — Independent, student-run study archive built from anonymous, community-contributed answers. Not affiliated with, endorsed by, sponsored by, or operated by AMA Education System (AMAES), AMA University, ACLC, or Moodle. Educational reference only; see <a href="/terms" data-local-href="{{ROOT_REL}}terms.html">Terms of Use</a> and <a href="/privacy" data-local-href="{{ROOT_REL}}privacy.html">Privacy Policy</a>.</p>
   </div>
 </footer>`;
 
@@ -1997,7 +1998,10 @@ function buildSitemap(courses, uncategorized = null, programs = [], shsCatalog =
     { loc: `${SITE_BASE}/courses/`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
     { loc: `${SITE_BASE}/search`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
     { loc: `${SITE_BASE}/community`, lastmod: latestDate, priority: '0.8', changefreq: 'daily' },
-    { loc: `${SITE_BASE}/dashboard`, lastmod: latestDate, priority: '0.7', changefreq: 'weekly' }
+    { loc: `${SITE_BASE}/dashboard`, lastmod: latestDate, priority: '0.7', changefreq: 'weekly' },
+    { loc: `${SITE_BASE}/about`, lastmod: latestDate, priority: '0.5', changefreq: 'monthly' },
+    { loc: `${SITE_BASE}/privacy`, lastmod: latestDate, priority: '0.4', changefreq: 'monthly' },
+    { loc: `${SITE_BASE}/terms`, lastmod: latestDate, priority: '0.4', changefreq: 'monthly' }
   ];
   const programUrls = [];
   if (Array.isArray(programs) && programs.length > 0) {

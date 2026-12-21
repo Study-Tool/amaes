@@ -1037,4 +1037,17 @@
       else setTimeout(loadHomeCommunity, 600);
     }
   } catch (_) {}
+
+  // 13. Non-intrusive ad-blocker / tracking-shield fallback reveal (Zen, Firefox ETP, Brave, uBlock)
+  try {
+    const adIframes = document.querySelectorAll('.sponsor-banner-frame iframe[data-aa]');
+    if (adIframes.length > 0 && window.location.protocol !== 'file:' && typeof fetch === 'function') {
+      fetch('https://acceptable.a-ads.com/favicon.ico', { mode: 'no-cors', cache: 'no-store' })
+        .catch(function () {
+          adIframes.forEach(function (frame) {
+            frame.hidden = true;
+          });
+        });
+    }
+  } catch (_) {}
 }());

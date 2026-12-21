@@ -2166,14 +2166,10 @@ async function main() {
   });
 
   const htmlToStamp = ['index.html', 'install.html', 'dashboard.html'];
-  if (fs.existsSync(path.join(PORTAL_DIR, 'search.html'))) {
-    htmlToStamp.push('search.html');
-  }
-  if (fs.existsSync(path.join(PORTAL_DIR, 'community.html'))) {
-    htmlToStamp.push('community.html');
-  }
-  if (fs.existsSync(path.join(PORTAL_DIR, 'mod.html'))) {
-    htmlToStamp.push('mod.html');
+  for (const extraHtml of ['search.html', 'community.html', 'mod.html', 'about.html', 'privacy.html', 'terms.html']) {
+    if (fs.existsSync(path.join(PORTAL_DIR, extraHtml))) {
+      htmlToStamp.push(extraHtml);
+    }
   }
   for (const htmlFile of htmlToStamp) {
     stampHtmlPage(path.join(PORTAL_DIR, htmlFile), {
