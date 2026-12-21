@@ -292,6 +292,19 @@ export function loadProgramsConfig(programsPath = path.join(PORTAL_DIR, 'data', 
   }
 }
 
+export function loadShsCatalog(shsPath = path.join(PORTAL_DIR, 'data', 'shs-catalog.json')) {
+  if (!shsPath || !fs.existsSync(shsPath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(shsPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.subjects) || !Array.isArray(parsed.tracks)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export function matchesProgram(code, program) {
   const upper = String(code || '').trim().toUpperCase();
   if (!upper || !program || typeof program !== 'object') return false;
@@ -1430,10 +1443,10 @@ ${jsonLd}
 `;
 }
 
-function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, assets, latestVersion, footerTemplate = null) {
+function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, assets, latestVersion, footerTemplate = null, shsCatalog = null) {
   const canonicalUrl = `${SITE_BASE}/programs/`;
-  const pageTitle = 'Academic Programs Directory — AMAOEd & AMAES Tracks | AMAES Toolkit';
-  const metaDesc = `Browse ${programsWithStats.length} AMAOEd and AMAES academic program tracks covering all ${totalCourses} courses and ${totalVerified.toLocaleString()} verified answers.`;
+  const pageTitle = 'Academic Programs Directory — College & Senior High School | AMAES Toolkit';
+  const metaDesc = `Browse ${programsWithStats.length} college program tracks covering ${totalCourses} courses (${totalVerified.toLocaleString()} verified answers) plus the AMA Senior High School (Grade 11 and Grade 12) subject catalog.`;
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
@@ -1473,6 +1486,51 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
     </a>`;
   }).join('\n');
 
+  let shsSectionHtml = '';
+  if (shsCatalog && Array.isArray(shsCatalog.subjects) && shsCatalog.subjects.length > 0) {
+    const shsSlug = shsCatalog.slug || 'senior-high-school';
+    const allStrands = [];
+    for (const track of shsCatalog.tracks || []) {
+      for (const strand of track.strands || []) {
+        allStrands.push({ ...strand, trackName: track.name });
+      }
+    }
+    const quickLinksHtml = [
+      `<a class="shs-quick-chip" href="/programs/${escapeHtml(shsSlug)}?grade=11" data-local-href="${escapeHtml(shsSlug)}.html?grade=11">Grade 11</a>`,
+      `<a class="shs-quick-chip" href="/programs/${escapeHtml(shsSlug)}?grade=12" data-local-href="${escapeHtml(shsSlug)}.html?grade=12">Grade 12</a>`,
+      `<a class="shs-quick-chip" href="/programs/${escapeHtml(shsSlug)}?strand=SHARED" data-local-href="${escapeHtml(shsSlug)}.html?strand=SHARED">Shared Core &amp; Applied</a>`,
+      ...allStrands.map((st) => {
+        const campusSuffix = st.oedAvailable === false ? ' (Campus)' : '';
+        return `<a class="shs-quick-chip${st.oedAvailable === false ? ' is-campus' : ''}" href="/programs/${escapeHtml(shsSlug)}?strand=${encodeURIComponent(st.id)}" data-local-href="${escapeHtml(shsSlug)}.html?strand=${encodeURIComponent(st.id)}">${escapeHtml(st.name)}${campusSuffix}</a>`;
+      })
+    ].join('\n');
+
+    shsSectionHtml = `
+    <section class="programs-group" aria-label="Senior High School Grade 11 and Grade 12">
+      <div class="programs-group-head">
+        <h2>Senior High School (Grade 11 &amp; Grade 12)</h2>
+        <span class="qa-badge is-coming-soon">Catalog Preview · Accepting Requests</span>
+      </div>
+      <div class="shs-overview-card">
+        <a class="program-card is-shs-featured" href="/programs/${escapeHtml(shsSlug)}" data-local-href="${escapeHtml(shsSlug)}.html">
+          <div class="course-card-top">
+            <span class="program-degree-tag">SHS · GRADE 11 &amp; 12</span>
+            <span class="course-count-pill is-unverified-pill">Coming Soon · ${shsCatalog.subjects.length.toLocaleString()} subjects</span>
+          </div>
+          <h3>${escapeHtml(shsCatalog.name || 'Senior High School (Grade 11 & Grade 12)')}</h3>
+          <p>${escapeHtml(shsCatalog.description || '')}</p>
+          <div class="program-meta-row">
+            <span>${(shsCatalog.tracks || []).length} tracks · ${allStrands.length} strands</span>
+            <span>Open Grade 11 &amp; 12 catalog</span>
+          </div>
+        </a>
+        <div class="shs-quick-links" aria-label="Filter Senior High School by grade or strand">
+          ${quickLinksHtml}
+        </div>
+      </div>
+    </section>`;
+  }
+
   const unifiedFooterHtml = renderUnifiedFooter({
     rootRel: '../',
     coursesRel: '../courses/index.html',
@@ -1489,7 +1547,7 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
-  <meta name="keywords" content="AMAOEd programs, BSIT courses, BSCS courses, BSBA BSA courses, BSCpE ECE EE, AMAES Toolkit">
+  <meta name="keywords" content="AMAOEd programs, BSIT courses, BSCS courses, BSBA BSA courses, BSCpE ECE EE, AMA Senior High School, SHS STEM ABM HUMSS GAS TVL-ICT, AMAES Toolkit">
   <meta name="robots" content="index, follow">
   <meta name="amaes-version" content="${escapeHtml(latestVersion)}">
   <meta name="amaes-root" content="..">
@@ -1515,17 +1573,205 @@ ${jsonLd}
 
   <main>
     <section class="courses-hero">
-      <div class="eyebrow courses-kicker">Academic Tracks · ${programsWithStats.length} Programs · <span data-live-courses>${totalCourses.toLocaleString()}</span> Courses · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified Answers</div>
+      <div class="eyebrow courses-kicker">Academic Tracks · ${programsWithStats.length} College Programs · Senior High School (G11–G12) · <span data-live-courses>${totalCourses.toLocaleString()}</span> Live Courses · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified Answers</div>
       <h1>Browse by Academic Program</h1>
     </section>
 
-    <section class="programs-grid" aria-label="Academic program tracks">
-      ${cardsHtml}
-    </section>
+    <section class="programs-group" aria-label="College academic programs">
+      <div class="programs-group-head">
+        <h2>College Programs</h2>
+        <span class="comment-time">${totalCourses.toLocaleString()} archived courses</span>
+      </div>
+      <div class="programs-grid">
+        ${cardsHtml}
+      </div>
+    </section>${shsSectionHtml}
   </main>
 
   ${unifiedFooterHtml}
   <script src="../${assets.siteJs}" defer></script>
+</body>
+</html>
+`;
+}
+
+function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = null) {
+  const shsSlug = shsCatalog.slug || 'senior-high-school';
+  const canonicalUrl = `${SITE_BASE}/programs/${shsSlug}`;
+  const subjects = Array.isArray(shsCatalog.subjects) ? shsCatalog.subjects : [];
+  const tracks = Array.isArray(shsCatalog.tracks) ? shsCatalog.tracks : [];
+  const allStrands = [];
+  const strandLabelById = Object.create(null);
+  for (const track of tracks) {
+    for (const st of track.strands || []) {
+      allStrands.push(st);
+      strandLabelById[st.id] = st.name;
+    }
+  }
+
+  const pageTitle = 'Senior High School (Grade 11 & Grade 12) Subject Catalog | AMAES Toolkit';
+  const metaDesc = `Browse ${subjects.length} AMA Senior High School Grade 11 and Grade 12 subjects across Academic (STEM, ABM, HUMSS, GAS), TVL (ICT, HE), Arts & Design, and Sports tracks. Request subjects to prioritize answer coverage.`;
+
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'AMAES Toolkit', item: `${SITE_BASE}/` },
+          { '@type': 'ListItem', position: 2, name: 'Programs', item: `${SITE_BASE}/programs/` },
+          { '@type': 'ListItem', position: 3, name: 'Senior High School', item: canonicalUrl }
+        ]
+      },
+      {
+        '@type': 'CollectionPage',
+        url: canonicalUrl,
+        name: pageTitle,
+        description: metaDesc,
+        isPartOf: { '@id': `${SITE_BASE}/#website` }
+      }
+    ]
+  }, null, 2);
+
+  const strandPillsHtml = [
+    `<button type="button" class="qa-filter-pill active" data-shs-strand="all" aria-pressed="true">All Strands</button>`,
+    `<button type="button" class="qa-filter-pill" data-shs-strand="SHARED" aria-pressed="false">Shared (Core &amp; Applied)</button>`,
+    ...allStrands.map((st) => {
+      const label = st.oedAvailable === false ? `${st.name} (Campus)` : st.name;
+      return `<button type="button" class="qa-filter-pill" data-shs-strand="${escapeHtml(st.id)}" aria-pressed="false" title="${escapeHtml(st.fullName)}">${escapeHtml(label)}</button>`;
+    })
+  ].join('\n');
+
+  const cardsHtml = subjects.map((subj) => {
+    const grades = Array.isArray(subj.grades) ? subj.grades : [11, 12];
+    const strands = Array.isArray(subj.strands) ? subj.strands : ['ALL'];
+    const isSharedAll = strands.includes('ALL');
+    const gradeLabel = grades.map((g) => `Grade ${g}`).join(' · ');
+    const strandDisplay = isSharedAll
+      ? 'All Strands'
+      : strands.map((id) => strandLabelById[id] || id).join(' · ');
+    const aliases = Array.isArray(subj.aliases) ? subj.aliases : [];
+    const searchBlob = [
+      subj.code,
+      subj.title,
+      subj.category,
+      gradeLabel,
+      strandDisplay,
+      ...strands,
+      ...aliases
+    ].join(' ').toLowerCase();
+
+    const reqQuery = `?reqCode=${encodeURIComponent(subj.code)}&reqTitle=${encodeURIComponent(subj.title)}#requests`;
+    const campusBadge = subj.oedAvailable === false
+      ? '<span class="qa-badge is-campus-only">Campus-Dependent</span>'
+      : '';
+
+    return `<article class="course-card is-shs-placeholder" data-code="${escapeHtml(subj.code)}" data-grades="${escapeHtml(grades.join(','))}" data-strands="${escapeHtml(strands.join(','))}" data-category="${escapeHtml(subj.category || 'Core')}" data-search="${escapeHtml(searchBlob)}">
+      <div class="course-card-top">
+        <span class="course-code-tag">${escapeHtml(subj.code)}</span>
+        <div class="shs-card-badges">
+          <span class="course-count-pill is-unverified-pill">Coming Soon</span>
+          ${campusBadge}
+        </div>
+      </div>
+      <p class="course-card-title">${escapeHtml(subj.title)}</p>
+      <div class="shs-card-meta">
+        <span class="shs-meta-pill">${escapeHtml(gradeLabel)}</span>
+        <span class="shs-meta-pill">${escapeHtml(subj.category || 'Core')} · ${escapeHtml(strandDisplay)}</span>
+      </div>
+      <div class="shs-card-foot">
+        <span class="comment-time">0 answers yet</span>
+        <a class="button outline compact-btn" href="/community${reqQuery}" data-local-href="../community.html${reqQuery}">Request Answers</a>
+      </div>
+    </article>`;
+  }).join('\n');
+
+  const unifiedFooterHtml = renderUnifiedFooter({
+    rootRel: '../',
+    coursesRel: '../courses/index.html',
+    coursesRelDir: '../courses/',
+    programsRel: 'index.html',
+    rawDbHref: 'https://github.com/Study-Tool/database',
+    partialTemplate: footerTemplate
+  });
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(pageTitle)}</title>
+  <meta name="description" content="${escapeHtml(metaDesc)}">
+  <meta name="keywords" content="AMA Senior High School, AMA OEd SHS, Grade 11 subjects, Grade 12 subjects, STEM ABM HUMSS GAS TVL-ICT, AMAES Toolkit">
+  <meta name="robots" content="index, follow">
+  <meta name="amaes-version" content="${escapeHtml(latestVersion)}">
+  <meta name="amaes-root" content="..">
+  <link rel="canonical" href="${canonicalUrl}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AMAES Toolkit">
+  <meta property="og:url" content="${canonicalUrl}">
+  <meta property="og:title" content="${escapeHtml(pageTitle)}">
+  <meta property="og:description" content="${escapeHtml(metaDesc)}">
+  <meta property="og:image" content="${SITE_BASE}/assets/amaes-toolkit-logo.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
+  <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
+  <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
+  ${themeInitScript()}
+  <link rel="stylesheet" href="../${assets.siteCss}">
+  <script type="application/ld+json">
+${jsonLd}
+  </script>
+</head>
+<body data-page="program-detail" data-program-slug="${escapeHtml(shsSlug)}" data-shs-hub="true">
+  ${renderUnifiedHeader({ rootRel: '../', coursesRel: '../courses/index.html', programsRel: 'index.html', activeSection: 'programs' })}
+
+  <main>
+    <section class="courses-hero">
+      <nav class="course-breadcrumbs" aria-label="Breadcrumb">
+        <a href="/" data-local-href="../index.html">Home</a>
+        <span aria-hidden="true">/</span>
+        <a href="/programs/" data-local-href="index.html">Programs</a>
+        <span aria-hidden="true">/</span>
+        <strong>Senior High School</strong>
+      </nav>
+      <div class="eyebrow courses-kicker">SHS Grade 11 &amp; Grade 12 · ${tracks.length} Tracks · ${allStrands.length} Strands · ${subjects.length} Subjects · Catalog Preview</div>
+      <h1>${escapeHtml(shsCatalog.name || 'Senior High School (Grade 11 & Grade 12)')}</h1>
+      ${shsCatalog.oedNote ? `<p class="shs-oed-note">${escapeHtml(shsCatalog.oedNote)}</p>` : ''}
+
+      <div class="dir-search-row">
+        <div class="big-search-wrap">
+          <input id="dirSearchInput" type="search" placeholder="Search SHS subject, code, or alias (e.g. GenMath, Pre-Calculus, E-Tech, FABM)..." autocomplete="off" aria-label="Search Senior High School subjects">
+          <button id="dirClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
+        </div>
+        <a class="button outline dir-search-all-cta" href="/programs/" data-local-href="index.html">All Programs</a>
+      </div>
+
+      <div class="shs-filter-stack">
+        <div class="shs-filter-row">
+          <div class="qa-filter-group" id="shsGradeTabs" role="group" aria-label="Filter by grade level">
+            <button type="button" class="qa-filter-pill active" data-shs-grade="all" aria-pressed="true">All Grades</button>
+            <button type="button" class="qa-filter-pill" data-shs-grade="11" aria-pressed="false">Grade 11</button>
+            <button type="button" class="qa-filter-pill" data-shs-grade="12" aria-pressed="false">Grade 12</button>
+          </div>
+          <span class="qa-match-count" id="shsMatchCount">${subjects.length.toLocaleString()} subjects</span>
+        </div>
+        <div class="qa-filter-group" id="shsStrandTabs" role="group" aria-label="Filter by SHS strand">
+          ${strandPillsHtml}
+        </div>
+      </div>
+    </section>
+
+    <section class="course-card-grid" id="courseCardGrid" aria-label="Senior High School subjects">
+      ${cardsHtml}
+    </section>
+
+    <div id="dirEmptyState" class="empty-state" hidden>No SHS subjects matched your filters. Try another grade, strand, or keyword.</div>
+  </main>
+
+  ${unifiedFooterHtml}
+  <script src="../${assets.siteJs}" defer></script>
+  <script src="../${assets.coursesJs}" defer></script>
 </body>
 </html>
 `;
@@ -1650,7 +1896,7 @@ ${jsonLd}
 `;
 }
 
-function buildSitemap(courses, uncategorized = null, programs = []) {
+function buildSitemap(courses, uncategorized = null, programs = [], shsCatalog = null) {
   const dated = courses.map((c) => c.updatedDate).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   if (uncategorized && /^\d{4}-\d{2}-\d{2}$/.test(uncategorized.updatedDate || '')) {
     dated.push(uncategorized.updatedDate);
@@ -1677,6 +1923,14 @@ function buildSitemap(courses, uncategorized = null, programs = []) {
           changefreq: 'weekly'
         });
       }
+    }
+    if (shsCatalog && shsCatalog.slug) {
+      programUrls.push({
+        loc: `${SITE_BASE}/programs/${shsCatalog.slug}`,
+        lastmod: latestDate,
+        priority: '0.8',
+        changefreq: 'weekly'
+      });
     }
   }
   const courseUrls = courses.map((c) => ({
@@ -1751,6 +2005,7 @@ export function generateCoursePages({
   uncategorizedData = undefined,
   aliasesPath = undefined,
   programsPath = undefined,
+  shsCatalogPath = undefined,
   subjectViewsMap = {},
   footerTemplate = null
 } = {}) {
@@ -1823,7 +2078,11 @@ export function generateCoursePages({
   const resolvedProgramsPath = programsPath !== undefined
     ? programsPath
     : path.join(portalDir, 'data', 'programs.json');
+  const resolvedShsPath = shsCatalogPath !== undefined
+    ? shsCatalogPath
+    : path.join(portalDir, 'data', 'shs-catalog.json');
   const programs = loadProgramsConfig(resolvedProgramsPath);
+  const shsCatalog = loadShsCatalog(resolvedShsPath);
   if (programs.length > 0) {
     fs.rmSync(programsDir, { recursive: true, force: true });
     fs.mkdirSync(programsDir, { recursive: true });
@@ -1850,6 +2109,13 @@ export function generateCoursePages({
         totalEntries: progTotal
       };
     });
+    if (shsCatalog && shsCatalog.slug) {
+      fs.writeFileSync(
+        path.join(programsDir, `${shsCatalog.slug}.html`),
+        renderShsHubPage(shsCatalog, assets, latestVersion, resolvedFooterTemplate),
+        'utf8'
+      );
+    }
     fs.writeFileSync(
       path.join(programsDir, 'index.html'),
       renderProgramsIndex(
@@ -1858,16 +2124,17 @@ export function generateCoursePages({
         totalVerified,
         assets,
         latestVersion,
-        resolvedFooterTemplate
+        resolvedFooterTemplate,
+        shsCatalog
       ),
       'utf8'
     );
   }
 
-  fs.writeFileSync(sitemapPath, buildSitemap(courses, uncategorized, programs), 'utf8');
+  fs.writeFileSync(sitemapPath, buildSitemap(courses, uncategorized, programs, shsCatalog), 'utf8');
   fs.writeFileSync(redirectsPath, buildRedirects(courses, undefined, uncategorized), 'utf8');
 
-  return { ...data, uncategorized, programs };
+  return { ...data, uncategorized, programs, shsCatalog };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {

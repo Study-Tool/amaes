@@ -1,0 +1,614 @@
+{
+  "schemaVersion": 1,
+  "slug": "senior-high-school",
+  "name": "Senior High School (Grade 11 & Grade 12)",
+  "shortName": "SHS (G11–G12)",
+  "description": "K–12 Senior High School catalog covering Academic, TVL, Arts & Design, and Sports tracks across Grade 11 and Grade 12. Shared Core and Applied subjects appear automatically across applicable strands.",
+  "oedNote": "AMA Online Education (OEd) typically offers STEM, ABM, HUMSS, GAS, and TVL-ICT. TVL-HE, Arts & Design, and Sports are campus-dependent.",
+  "tracks": [
+    {
+      "id": "academic",
+      "name": "Academic Track",
+      "strands": [
+        {
+          "id": "STEM",
+          "name": "STEM",
+          "fullName": "Science, Technology, Engineering, and Mathematics",
+          "oedAvailable": true
+        },
+        {
+          "id": "ABM",
+          "name": "ABM",
+          "fullName": "Accountancy, Business, and Management",
+          "oedAvailable": true
+        },
+        {
+          "id": "HUMSS",
+          "name": "HUMSS",
+          "fullName": "Humanities and Social Sciences",
+          "oedAvailable": true
+        },
+        {
+          "id": "GAS",
+          "name": "GAS",
+          "fullName": "General Academic Strand",
+          "oedAvailable": true
+        }
+      ]
+    },
+    {
+      "id": "tvl",
+      "name": "Technical-Vocational-Livelihood (TVL) Track",
+      "strands": [
+        {
+          "id": "TVL-ICT",
+          "name": "TVL-ICT",
+          "fullName": "Information and Communications Technology (Programming & Animation)",
+          "oedAvailable": true
+        },
+        {
+          "id": "TVL-HE",
+          "name": "TVL-HE",
+          "fullName": "Home Economics (Cookery & Tourism)",
+          "oedAvailable": false
+        }
+      ]
+    },
+    {
+      "id": "arts-and-design",
+      "name": "Arts and Design Track",
+      "strands": [
+        {
+          "id": "ARTS",
+          "name": "Arts & Design",
+          "fullName": "Arts and Design Track",
+          "oedAvailable": false
+        }
+      ]
+    },
+    {
+      "id": "sports",
+      "name": "Sports Track",
+      "strands": [
+        {
+          "id": "SPORTS",
+          "name": "Sports",
+          "fullName": "Sports Track",
+          "oedAvailable": false
+        }
+      ]
+    }
+  ],
+  "subjects": [
+    {
+      "code": "SHS1101",
+      "title": "Oral Communication in Context",
+      "aliases": ["Oral Comm", "English 11", "Speech"],
+      "category": "Core",
+      "grades": [11],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1102",
+      "title": "Reading and Writing Skills",
+      "aliases": ["Reading & Writing", "RWS"],
+      "category": "Core",
+      "grades": [11],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1103",
+      "title": "Komunikasyon at Pananaliksik sa Wika at Kulturang Pilipino",
+      "aliases": ["KomPan", "Filipino 11", "Komunikasyon"],
+      "category": "Core",
+      "grades": [11],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1104",
+      "title": "Pagbasa at Pagsusuri ng Iba't Ibang Teksto Tungo sa Pananaliksik",
+      "aliases": ["Pagbasa", "Filipino Research", "Pagbasa at Pagsusuri"],
+      "category": "Core",
+      "grades": [11],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1105",
+      "title": "General Mathematics",
+      "aliases": ["GenMath", "Gen Math", "SHS Math"],
+      "category": "Core",
+      "grades": [11],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1106",
+      "title": "Statistics and Probability",
+      "aliases": ["StatProb", "Stats & Prob", "Statistics"],
+      "category": "Core",
+      "grades": [11],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1107",
+      "title": "Earth and Life Science",
+      "aliases": ["ELS", "Earth Science", "SHS Science"],
+      "category": "Core",
+      "grades": [11],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1108",
+      "title": "Physical Science",
+      "aliases": ["PhySci", "Physical Sci"],
+      "category": "Core",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1109",
+      "title": "Personal Development",
+      "aliases": ["PerDev", "Personality Development"],
+      "category": "Core",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1110",
+      "title": "Understanding Culture, Society and Politics",
+      "aliases": ["UCSP", "Culture Society Politics"],
+      "category": "Core",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1111",
+      "title": "Introduction to the Philosophy of the Human Person",
+      "aliases": ["Philosophy", "IPHP", "Intro to Philo"],
+      "category": "Core",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1112",
+      "title": "21st Century Literature from the Philippines and the World",
+      "aliases": ["21st Century Lit", "21stCL", "Philippine Literature"],
+      "category": "Core",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1113",
+      "title": "Media and Information Literacy",
+      "aliases": ["MIL", "Media Literacy"],
+      "category": "Core",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1201",
+      "title": "Contemporary Philippine Arts from the Regions",
+      "aliases": ["CPAR", "Contemporary Arts"],
+      "category": "Core",
+      "grades": [12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1114",
+      "title": "Physical Education and Health (PEH 1–4)",
+      "aliases": ["PEH", "HOPE", "SHS PE", "Health Optimizing PE"],
+      "category": "Core",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1115",
+      "title": "Empowerment Technologies (E-Tech)",
+      "aliases": ["E-Tech", "ETech", "EmpTech", "ICT Core"],
+      "category": "Applied",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1116",
+      "title": "English for Academic and Professional Purposes",
+      "aliases": ["EAPP", "Academic English"],
+      "category": "Applied",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1117",
+      "title": "Filipino sa Piling Larang",
+      "aliases": ["FPL", "Piling Larang", "Akademik", "Tech-Voc Filipino"],
+      "category": "Applied",
+      "grades": [11, 12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1118",
+      "title": "Practical Research 1 (Qualitative Research)",
+      "aliases": ["PR1", "Qualitative Research", "Research 1"],
+      "category": "Applied",
+      "grades": [11],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1202",
+      "title": "Practical Research 2 (Quantitative Research)",
+      "aliases": ["PR2", "Quantitative Research", "Research 2"],
+      "category": "Applied",
+      "grades": [12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1203",
+      "title": "Inquiries, Investigations, and Immersion",
+      "aliases": ["3I", "III", "Research Immersion"],
+      "category": "Applied",
+      "grades": [12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SHS1204",
+      "title": "Entrepreneurship",
+      "aliases": ["Entrep", "SHS Entrepreneurship"],
+      "category": "Applied",
+      "grades": [12],
+      "strands": ["ALL"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "STEM1101",
+      "title": "Pre-Calculus",
+      "aliases": ["PreCal", "Precalculus"],
+      "category": "Specialized",
+      "grades": [11],
+      "strands": ["STEM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "STEM1102",
+      "title": "Basic Calculus",
+      "aliases": ["BasCal", "Calculus SHS"],
+      "category": "Specialized",
+      "grades": [11],
+      "strands": ["STEM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "STEM1103",
+      "title": "General Biology 1 & 2",
+      "aliases": ["GenBio", "General Biology"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["STEM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "STEM1104",
+      "title": "General Chemistry 1 & 2",
+      "aliases": ["GenChem", "General Chemistry"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["STEM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "STEM1201",
+      "title": "General Physics 1 & 2",
+      "aliases": ["GenPhy", "General Physics"],
+      "category": "Specialized",
+      "grades": [12],
+      "strands": ["STEM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "STEM1105",
+      "title": "Disaster Readiness and Risk Reduction",
+      "aliases": ["DRRR", "Disaster Readiness"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["STEM", "GAS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "STEM1202",
+      "title": "STEM Research / Capstone Project",
+      "aliases": ["Capstone", "STEM Capstone"],
+      "category": "Specialized",
+      "grades": [12],
+      "strands": ["STEM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ABM1101",
+      "title": "Business Mathematics",
+      "aliases": ["BusMath", "Business Math"],
+      "category": "Specialized",
+      "grades": [11],
+      "strands": ["ABM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ABM1102",
+      "title": "Organization and Management",
+      "aliases": ["OrgMan", "Org & Management"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["ABM", "GAS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ABM1103",
+      "title": "Fundamentals of Accountancy, Business and Management (FABM 1 & 2)",
+      "aliases": ["FABM", "FABM1", "FABM2", "SHS Accounting"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["ABM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ABM1201",
+      "title": "Applied Economics",
+      "aliases": ["AppEcon", "SHS Economics"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["ABM", "GAS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ABM1202",
+      "title": "Principles of Marketing",
+      "aliases": ["PoM", "Marketing SHS"],
+      "category": "Specialized",
+      "grades": [12],
+      "strands": ["ABM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ABM1203",
+      "title": "Business Finance",
+      "aliases": ["BusFin", "Finance SHS"],
+      "category": "Specialized",
+      "grades": [12],
+      "strands": ["ABM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ABM1204",
+      "title": "Business Ethics and Social Responsibility",
+      "aliases": ["Business Ethics", "BESR"],
+      "category": "Specialized",
+      "grades": [12],
+      "strands": ["ABM"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HUMSS1101",
+      "title": "Creative Writing & Creative Nonfiction",
+      "aliases": ["Creative Writing", "CNF", "Malikhaing Pagsulat"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["HUMSS", "GAS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HUMSS1102",
+      "title": "Disciplines and Ideas in the Social Sciences",
+      "aliases": ["DISS", "Social Sciences"],
+      "category": "Specialized",
+      "grades": [11],
+      "strands": ["HUMSS", "GAS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HUMSS1103",
+      "title": "Disciplines and Ideas in the Applied Social Sciences",
+      "aliases": ["DIASS", "Applied Social Sciences"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["HUMSS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HUMSS1104",
+      "title": "Philippine Politics and Governance",
+      "aliases": ["PPG", "PhilPol", "Politics & Governance"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["HUMSS", "GAS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HUMSS1105",
+      "title": "Introduction to World Religions and Belief Systems",
+      "aliases": ["World Religions", "IWRBS"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["HUMSS", "GAS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HUMSS1201",
+      "title": "Trends, Networks, and Critical Thinking in the 21st Century",
+      "aliases": ["TNCT", "Trends and Networks"],
+      "category": "Specialized",
+      "grades": [12],
+      "strands": ["HUMSS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HUMSS1202",
+      "title": "Community Engagement, Solidarity, and Citizenship",
+      "aliases": ["CESC", "Community Engagement"],
+      "category": "Specialized",
+      "grades": [12],
+      "strands": ["HUMSS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "GAS1101",
+      "title": "Humanities 1 & 2 (GAS Electives)",
+      "aliases": ["GAS Humanities", "Humanities Elective"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["GAS"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ICT1101",
+      "title": "Computer Programming (Java / .NET / Web Development)",
+      "aliases": ["TVL-ICT Programming", "SHS Programming", "Java", "Web Dev"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["TVL-ICT"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ICT1102",
+      "title": "Animation (2D / 3D) & Digital Illustration",
+      "aliases": ["TVL-ICT Animation", "2D Animation", "3D Animation", "Multimedia"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["TVL-ICT"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ICT1103",
+      "title": "Computer Systems Servicing (CSS) & Networking Basics",
+      "aliases": ["CSS", "Hardware", "ICT Servicing"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["TVL-ICT"],
+      "oedAvailable": true,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HE1101",
+      "title": "Cookery & Culinary Fundamentals",
+      "aliases": ["TVL-HE Cookery", "Culinary", "Home Economics"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["TVL-HE"],
+      "oedAvailable": false,
+      "status": "coming_soon"
+    },
+    {
+      "code": "HE1201",
+      "title": "Tourism Promotion, Hospitality & Tour Guiding",
+      "aliases": ["TVL-HE Tourism", "Hospitality", "Tour Guiding"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["TVL-HE"],
+      "oedAvailable": false,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ARTS1101",
+      "title": "Creative Industries & Filipino Identity in the Arts",
+      "aliases": ["Arts and Design", "Creative Industries", "Visual Arts"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["ARTS"],
+      "oedAvailable": false,
+      "status": "coming_soon"
+    },
+    {
+      "code": "ARTS1201",
+      "title": "Performing & Visual Arts Production",
+      "aliases": ["Arts Production", "Media Production", "Design Portfolio"],
+      "category": "Specialized",
+      "grades": [12],
+      "strands": ["ARTS"],
+      "oedAvailable": false,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SPRT1101",
+      "title": "Safety, First Aid & Human Movement",
+      "aliases": ["Sports Science", "First Aid", "Human Movement"],
+      "category": "Specialized",
+      "grades": [11],
+      "strands": ["SPORTS"],
+      "oedAvailable": false,
+      "status": "coming_soon"
+    },
+    {
+      "code": "SPRT1201",
+      "title": "Fundamentals of Coaching, Officiating & Sports Management",
+      "aliases": ["Sports Coaching", "Sports Officiating", "Fitness"],
+      "category": "Specialized",
+      "grades": [11, 12],
+      "strands": ["SPORTS"],
+      "oedAvailable": false,
+      "status": "coming_soon"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import {
   generateCoursePages,
   loadCoursesFromDataDir,
   loadProgramsConfig,
+  loadShsCatalog,
   loadUncategorizedFromDataDir,
   matchesProgram,
   normalizeOptionComparisonKey,
@@ -735,7 +736,7 @@ function buildSubjectViewsMap(portalStats, validCourses) {
   return viewsMap;
 }
 
-function buildPopularShowcaseHtml({ courses, subjectViewsMap, programsList }) {
+function buildPopularShowcaseHtml({ courses, subjectViewsMap, programsList, shsCatalog = null }) {
   const totalSubjectViews = Object.values(subjectViewsMap).reduce((sum, n) => sum + (Number(n) || 0), 0);
   const hasHotViews = totalSubjectViews >= 10 && courses.some((c) => (subjectViewsMap[c.code] || 0) > 0);
 
@@ -774,20 +775,27 @@ function buildPopularShowcaseHtml({ courses, subjectViewsMap, programsList }) {
 
   let programsBlockHtml = '';
   if (Array.isArray(programsList) && programsList.length > 0) {
-    const progPillsHtml = programsList.map((prog) => {
+    const progPills = programsList.map((prog) => {
       const matched = courses.filter((c) => matchesProgram(c.code, prog));
       const verifiedSum = matched.reduce((sum, c) => sum + c.verifiedCount, 0);
       return `<a class="program-pill-card" href="/programs/${escapeHtml(prog.slug)}" data-local-href="programs/${escapeHtml(prog.slug)}.html">
         <strong>${escapeHtml(prog.name)}</strong>
         <span>${matched.length.toLocaleString()} courses · ${verifiedSum.toLocaleString()} verified</span>
       </a>`;
-    }).join('\n');
+    });
+    if (shsCatalog && shsCatalog.slug && Array.isArray(shsCatalog.subjects) && shsCatalog.subjects.length > 0) {
+      progPills.push(`<a class="program-pill-card" href="/programs/${escapeHtml(shsCatalog.slug)}" data-local-href="programs/${escapeHtml(shsCatalog.slug)}.html">
+        <strong>${escapeHtml(shsCatalog.name || 'Senior High School (Grade 11 & Grade 12)')}</strong>
+        <span>${shsCatalog.subjects.length.toLocaleString()} subjects · Coming Soon</span>
+      </a>`);
+    }
+    const progPillsHtml = progPills.join('\n');
 
     programsBlockHtml = `
     <div class="popular-programs-block">
       <div class="popular-showcase-head">
         <h3>Academic Programs</h3>
-        <a class="inline-text-link" href="/programs/" data-local-href="programs/index.html">View all ${programsList.length} tracks</a>
+        <a class="inline-text-link" href="/programs/" data-local-href="programs/index.html">View all tracks</a>
       </div>
       <div class="program-pills-grid">
         ${progPillsHtml}
@@ -1826,6 +1834,47 @@ function verifyPortal() {
     }
   }
 
+  // Verify shs-catalog.json and /programs/senior-high-school when present or canonical portal
+  const shsPath = path.join(PORTAL_DATA_DIR, 'shs-catalog.json');
+  if (PORTAL_DIR === DEFAULT_PORTAL_DIR || fs.existsSync(shsPath)) {
+    if (!fs.existsSync(shsPath)) {
+      errors.push('Missing portal/data/shs-catalog.json');
+    } else {
+      try {
+        const shsJson = JSON.parse(fs.readFileSync(shsPath, 'utf8'));
+        const shsSlug = shsJson?.slug || 'senior-high-school';
+        if (
+          shsJson?.schemaVersion !== 1 ||
+          !Array.isArray(shsJson?.tracks) ||
+          shsJson.tracks.length === 0 ||
+          !Array.isArray(shsJson?.subjects) ||
+          shsJson.subjects.length === 0
+        ) {
+          errors.push('shs-catalog.json: invalid schemaVersion, tracks[], or subjects[]');
+        } else {
+          const shsFile = path.join(PORTAL_DIR, 'programs', `${shsSlug}.html`);
+          const relShs = path.join('programs', `${shsSlug}.html`);
+          if (!fs.existsSync(shsFile)) {
+            errors.push(`Missing SHS hub page: ${relShs}`);
+          } else {
+            const shsHtml = fs.readFileSync(shsFile, 'utf8');
+            if (GENERIC_EMOJI_RE.test(shsHtml)) {
+              errors.push(`${relShs}: contains generic emoji character`);
+            }
+            if (requireFooterParity) {
+              checkUnifiedFooterMarkers(relShs, shsHtml);
+            }
+          }
+          if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/programs/${shsSlug}`)) {
+            errors.push(`sitemap.xml: missing ${SITE_BASE}/programs/${shsSlug}`);
+          }
+        }
+      } catch (err) {
+        errors.push(`shs-catalog.json: invalid JSON (${err.message})`);
+      }
+    }
+  }
+
   // Verify course-aliases.json when present or canonical portal
   const aliasesPath = path.join(PORTAL_DATA_DIR, 'course-aliases.json');
   if (PORTAL_DIR === DEFAULT_PORTAL_DIR || fs.existsSync(aliasesPath)) {
@@ -1879,6 +1928,7 @@ function verifyPortal() {
     path.join(PORTAL_DATA_DIR, 'build-meta.json'),
     path.join(PORTAL_DATA_DIR, 'course-aliases.json'),
     path.join(PORTAL_DATA_DIR, 'programs.json'),
+    path.join(PORTAL_DATA_DIR, 'shs-catalog.json'),
     path.join(PORTAL_DATA_DIR, 'portal-stats.json'),
     path.join(PORTAL_DIR, 'partials', 'footer.html'),
     path.join(PORTAL_DIR, 'index.html'),
@@ -2051,6 +2101,7 @@ async function main() {
 
   const aliasesPath = path.join(PORTAL_DATA_DIR, 'course-aliases.json');
   const programsPath = path.join(PORTAL_DATA_DIR, 'programs.json');
+  const shsCatalogPath = path.join(PORTAL_DATA_DIR, 'shs-catalog.json');
   const statsPath = path.join(PORTAL_DATA_DIR, 'portal-stats.json');
   const footerPartialPath = path.join(PORTAL_DIR, 'partials', 'footer.html');
   const footerTemplate = fs.existsSync(footerPartialPath)
@@ -2064,11 +2115,13 @@ async function main() {
   const portalStats = loadPortalStats(statsPath);
   const subjectViewsMap = buildSubjectViewsMap(portalStats, loadedData.courses);
   const programsList = loadProgramsConfig(programsPath);
+  const shsCatalog = loadShsCatalog(shsCatalogPath);
   const totalPageviews = Number(portalStats?.totals?.pageviews || 0);
   const popularHtml = buildPopularShowcaseHtml({
     courses: loadedData.courses,
     subjectViewsMap,
-    programsList
+    programsList,
+    shsCatalog
   });
 
   const buildMeta = emitPortalData(manifest, loadedData, latestVersion, uncategorized);
@@ -2088,6 +2141,7 @@ async function main() {
     uncategorizedData: uncategorized,
     aliasesPath,
     programsPath,
+    shsCatalogPath,
     subjectViewsMap,
     footerTemplate
   });

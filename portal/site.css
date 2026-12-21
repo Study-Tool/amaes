@@ -3956,3 +3956,144 @@ footer a:hover { color: var(--text); text-decoration: underline; }
     text-align: center;
   }
 }
+
+/* Senior High School (SHS) Catalog & Programs Grouping */
+.programs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.programs-group-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+}
+
+.programs-group-head h2 {
+  font-size: 18px;
+  letter-spacing: -.02em;
+  margin: 0;
+}
+
+.shs-overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.program-card.is-shs-featured {
+  border-style: dashed;
+}
+
+.program-card.is-shs-featured h3 {
+  font-size: 17px;
+  letter-spacing: -.02em;
+  margin: 0;
+}
+
+.shs-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shs-quick-chip {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 5px 12px;
+  text-decoration: none;
+  transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+}
+
+.shs-quick-chip:hover {
+  background: var(--panel-elev);
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.shs-quick-chip.is-campus {
+  border-style: dashed;
+}
+
+.shs-oed-note {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.shs-filter-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shs-filter-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  justify-content: space-between;
+}
+
+.course-card.is-shs-placeholder {
+  border-style: dashed;
+  cursor: default;
+}
+
+.course-card.is-shs-placeholder:hover {
+  transform: none;
+}
+
+.shs-card-badges {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shs-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shs-meta-pill {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+}
+
+.shs-card-foot {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.qa-badge.is-coming-soon {
+  background: var(--disclaimer-pill-bg);
+  border-color: var(--disclaimer-border);
+  color: var(--disclaimer-pill-text);
+}
+
+.qa-badge.is-campus-only {
+  background: var(--pill-bg);
+  border-color: var(--line-strong);
+  color: var(--muted);
+}

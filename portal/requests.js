@@ -525,7 +525,17 @@
 
   renderGuestBar();
 
-  const initialTab = (window.location.hash === '#requests' || window.location.pathname.indexOf('/requests') !== -1)
+  const urlParams = new URLSearchParams(window.location.search);
+  const prefillCode = normalizeCode(urlParams.get('reqCode') || '');
+  const prefillTitle = String(urlParams.get('reqTitle') || '').trim();
+  if (prefillCode && codeInput) {
+    codeInput.value = prefillCode;
+  }
+  if (prefillTitle && titleInput) {
+    titleInput.value = prefillTitle;
+  }
+
+  const initialTab = (prefillCode || window.location.hash === '#requests' || window.location.pathname.indexOf('/requests') !== -1)
     ? 'requests'
     : 'discussions';
   setHubTab(initialTab, false);

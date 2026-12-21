@@ -290,12 +290,17 @@
     const emptyEl = document.getElementById('dirEmptyState');
     const deptTabs = document.getElementById('dirDeptTabs');
     const sortTabs = document.getElementById('dirSortTabs');
+    const shsGradeTabs = document.getElementById('shsGradeTabs');
+    const shsStrandTabs = document.getElementById('shsStrandTabs');
+    const shsMatchCount = document.getElementById('shsMatchCount');
     const grid = document.getElementById('courseCardGrid');
     const cards = Array.from(document.querySelectorAll('#courseCardGrid .course-card'));
     if (!searchInput) return;
 
     let activeDept = 'all';
     let activeSort = 'az';
+    let activeGrade = 'all';
+    let activeStrand = 'all';
 
     function sortCourses(mode) {
       if (!grid || cards.length === 0) return;
@@ -353,10 +358,27 @@
       for (let i = 0; i < cards.length; i += 1) {
         const card = cards[i];
         const deptMatch = !deptTabs || activeDept === 'all' || card.getAttribute('data-dept') === activeDept;
+        let gradeMatch = true;
+        if (shsGradeTabs && activeGrade !== 'all') {
+          const grades = (card.getAttribute('data-grades') || '').split(',');
+          gradeMatch = grades.indexOf(activeGrade) !== -1;
+        }
+        let strandMatch = true;
+        if (shsStrandTabs && activeStrand !== 'all') {
+          const strands = (card.getAttribute('data-strands') || '').split(',');
+          if (activeStrand === 'SHARED') {
+            strandMatch = strands.indexOf('ALL') !== -1;
+          } else {
+            strandMatch = strands.indexOf('ALL') !== -1 || strands.indexOf(activeStrand) !== -1;
+          }
+        }
         const textMatch = !q || (card.getAttribute('data-search') || '').indexOf(q) !== -1;
-        const visible = deptMatch && textMatch;
+        const visible = deptMatch && gradeMatch && strandMatch && textMatch;
         card.hidden = !visible;
         if (visible) shown += 1;
+      }
+      if (shsMatchCount) {
+        shsMatchCount.textContent = shown.toLocaleString('en-US') + (shown === 1 ? ' subject' : ' subjects');
       }
       if (emptyEl) emptyEl.hidden = shown > 0;
     }
@@ -407,9 +429,69 @@
       });
     }
 
-    const initialQ = new URLSearchParams(window.location.search).get('q');
+    if (shsGradeTabs) {
+      shsGradeTabs.addEventListener('click', function (e) {
+        const pill = e.target.closest('[data-shs-grade]');
+        if (!pill) return;
+        activeGrade = pill.getAttribute('data-shs-grade') || 'all';
+        shsGradeTabs.querySelectorAll('[data-shs-grade]').forEach(function (b) {
+          const on = b === pill;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        filterCourses();
+      });
+    }
+
+    if (shsStrandTabs) {
+      shsStrandTabs.addEventListener('click', function (e) {
+        const pill = e.target.closest('[data-shs-strand]');
+        if (!pill) return;
+        activeStrand = pill.getAttribute('data-shs-strand') || 'all';
+        shsStrandTabs.querySelectorAll('[data-shs-strand]').forEach(function (b) {
+          const on = b === pill;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        filterCourses();
+      });
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const initialQ = params.get('q');
+    const initialGrade = params.get('grade');
+    const initialStrand = params.get('strand');
+    let needsFilter = false;
     if (initialQ) {
       searchInput.value = initialQ;
+      needsFilter = true;
+    }
+    if (shsGradeTabs && initialGrade) {
+      const targetGrade = shsGradeTabs.querySelector('[data-shs-grade="' + initialGrade.replace(/"/g, '') + '"]');
+      if (targetGrade) {
+        activeGrade = targetGrade.getAttribute('data-shs-grade') || 'all';
+        shsGradeTabs.querySelectorAll('[data-shs-grade]').forEach(function (b) {
+          const on = b === targetGrade;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        needsFilter = true;
+      }
+    }
+    if (shsStrandTabs && initialStrand) {
+      const cleanStrand = initialStrand.trim().toUpperCase();
+      const targetStrand = shsStrandTabs.querySelector('[data-shs-strand="' + cleanStrand.replace(/"/g, '') + '"]');
+      if (targetStrand) {
+        activeStrand = targetStrand.getAttribute('data-shs-strand') || 'all';
+        shsStrandTabs.querySelectorAll('[data-shs-strand]').forEach(function (b) {
+          const on = b === targetStrand;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        needsFilter = true;
+      }
+    }
+    if (needsFilter) {
       filterCourses();
     }
     return;
