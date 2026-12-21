@@ -772,6 +772,7 @@
   let pendingComposerMedia = null;
   let isCommunityPaused = false;
   let communityPauseReason = '';
+  let requireImagePreApproval = false;
   let gifPickerEnabled = false;
 
   function createExpiredMediaPlaceholder(labelText) {
@@ -1158,7 +1159,10 @@
 
     const mediaHint = document.createElement('span');
     mediaHint.className = 'comment-time';
-    mediaHint.textContent = 'Images auto-optimize (<120 KB WebP) and require approval before public display.';
+    mediaHint.id = 'discussionMediaHint';
+    mediaHint.textContent = requireImagePreApproval
+      ? 'Images auto-optimize (<120 KB WebP) and require approval before public display.'
+      : 'Images auto-optimize (<120 KB WebP) with metadata stripped.';
 
     mediaBar.appendChild(fileInput);
     mediaBar.appendChild(addImgBtn);
@@ -1193,13 +1197,15 @@
       title.textContent = pendingComposerMedia.type === 'gif'
         ? 'GIF attached'
         : (pendingComposerMedia.type === 'image_link'
-          ? 'Image link attached (requires approval)'
-          : ('Optimized WebP attached (' + Math.max(1, Math.round((pendingComposerMedia.sizeBytes || 0) / 1024)) + ' KB · requires approval)'));
+          ? ('Image link attached' + (requireImagePreApproval ? ' (requires approval)' : ''))
+          : ('Optimized WebP attached (' + Math.max(1, Math.round((pendingComposerMedia.sizeBytes || 0) / 1024)) + ' KB' + (requireImagePreApproval ? ' · requires approval)' : ')')));
       const sub = document.createElement('span');
       sub.className = 'comment-time';
       sub.textContent = pendingComposerMedia.type === 'gif'
         ? 'Safe GIF picker — zero storage used.'
-        : 'Your text posts immediately; the image displays publicly once approved by a moderator.';
+        : (requireImagePreApproval
+          ? 'Your text posts immediately; the image displays publicly once approved by a moderator.'
+          : 'Optimized and ready to post.');
       info.appendChild(title);
       info.appendChild(sub);
 
@@ -1923,8 +1929,15 @@
         if (!res.ok || !res.data) throw new Error('Failed');
         if (res.data.turnstileSiteKey) setSiteKey(res.data.turnstileSiteKey);
         gifPickerEnabled = Boolean(res.data.gifPickerEnabled);
+        requireImagePreApproval = Boolean(res.data.requireImagePreApproval);
         isCommunityPaused = Boolean(res.data.communityReadOnly);
         communityPauseReason = String(res.data.pauseReason || '');
+        const hintEl = document.getElementById('discussionMediaHint');
+        if (hintEl) {
+          hintEl.textContent = requireImagePreApproval
+            ? 'Images auto-optimize (<120 KB WebP) and require approval before public display.'
+            : 'Images auto-optimize (<120 KB WebP) with metadata stripped.';
+        }
         const banner = document.getElementById('discussionPauseBanner');
         if (banner) {
           banner.hidden = !isCommunityPaused;
