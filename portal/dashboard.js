@@ -1087,6 +1087,7 @@
 
   function renderTopSubjectsMetrics(monthsMap) {
     const row = document.getElementById('metricsTopSubjects');
+    const block = document.getElementById('metricsSubjectsBlock');
     if (!row) return;
     const totals = {};
     Object.keys(monthsMap || {}).forEach(function (ym) {
@@ -1112,10 +1113,12 @@
       .slice(0, 6);
 
     if (ranked.length === 0) {
-      row.innerHTML = '<span class="muted">Subject view counts appear here as students browse individual course pages.</span>';
+      if (block) block.hidden = true;
+      row.innerHTML = '';
       return;
     }
 
+    if (block) block.hidden = false;
     row.innerHTML = ranked.map(function (item) {
       return (
         '<a class="metrics-subject-chip" href="' + escapeHtml(item.href) + '">' +

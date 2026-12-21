@@ -801,7 +801,6 @@ function buildPopularShowcaseHtml({ courses, subjectViewsMap, programsList }) {
       <div>
         <div class="card-kicker">POPULAR SUBJECTS &amp; TRACKS</div>
         <h2>${escapeHtml(heading)}</h2>
-        <p class="popular-subtitle">${escapeHtml(subtitle)}</p>
       </div>
       <a class="button outline compact-btn" href="/courses/" data-local-href="courses/index.html">Browse All Courses</a>
     </div>

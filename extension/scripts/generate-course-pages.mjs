@@ -1311,7 +1311,6 @@ ${jsonLd}
     <section class="courses-hero">
       <div class="eyebrow courses-kicker">Free Study Directory · <span data-live-courses>${courses.length.toLocaleString()}</span> Courses · <span data-live-total>${totalQuestions.toLocaleString()}</span> Total Questions · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified · <span data-live-unverified>${totalUnverified.toLocaleString()}</span> Unverified${uncatKickerSuffix}</div>
       <h1>Find AMAOEd &amp; AMAES Course Answers</h1>
-      <p>Type a course code, subject name, or common abbreviation (like <code>OOP</code>, <code>STS</code>, or <code>IAS 1</code>), or <a class="inline-text-link" href="/programs/" data-local-href="../programs/index.html">browse by Academic Program</a>. On a laptop? <a class="inline-text-link" href="/install" data-local-href="../install.html">Get the browser extension</a> for automatic highlighting inside Moodle.</p>
 
       <div class="dir-search-row">
         <div class="big-search-wrap">
@@ -1435,7 +1434,6 @@ ${jsonLd}
     <section class="courses-hero">
       <div class="eyebrow courses-kicker">Academic Tracks · ${programsWithStats.length} Programs · <span data-live-courses>${totalCourses.toLocaleString()}</span> Courses · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified Answers</div>
       <h1>Browse by Academic Program</h1>
-      <p>Select your AMAOEd or AMAES degree track to explore mapped courses, or view the full <a class="inline-text-link" href="/courses/" data-local-href="../courses/index.html">Course Directory</a> and <a class="inline-text-link" href="/search" data-local-href="../search.html">Search All Questions</a>.</p>
     </section>
 
     <section class="programs-grid" aria-label="Academic program tracks">
@@ -1541,7 +1539,7 @@ ${jsonLd}
       </nav>
       <div class="eyebrow courses-kicker">${escapeHtml(program.shortName || program.name)} · ${matchedCourses.length.toLocaleString()} Courses · ${verifiedCount.toLocaleString()} Verified · ${totalEntries.toLocaleString()} Total Entries</div>
       <h1>${escapeHtml(program.name)}</h1>
-      <p>${escapeHtml(program.description || '')} Filter courses below by code, title, or common alias, or <a class="inline-text-link" href="/programs/" data-local-href="index.html">view all programs</a>.</p>
+      ${program.description ? `<p>${escapeHtml(program.description)}</p>` : ''}
 
       <div class="dir-search-row">
         <div class="big-search-wrap">

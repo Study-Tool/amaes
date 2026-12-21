@@ -111,11 +111,8 @@
     <section class="library-header">
       <div class="library-header-top">
         <div>
-          <div class="eyebrow">Dashboard · Live Metrics &amp; Service Status</div>
+          <div class="eyebrow">Dashboard · <span data-live-courses>134</span> Courses · <span data-live-verified>11,430</span> Verified</div>
           <h1 id="pageHeading">Dashboard &amp; Service Status</h1>
-          <p class="library-subtitle">
-            Monitor live relay health and browse <strong data-live-courses>134</strong> courses (<strong data-live-verified>11,430</strong> verified answers). For the simplest mobile reading view, use <a class="inline-text-link" href="/courses/">Find Answers</a>.
-          </p>
         </div>
         <div class="library-status-bar" aria-label="Live service and extension status">
           <div class="status-chip">
@@ -143,7 +140,6 @@
         <div>
           <div class="card-kicker">LIVE PORTAL METRICS · PER MONTH</div>
           <h2>Monthly Site Visits</h2>
-          <p class="traffic-metrics-sub">Cookieless, zero-PII aggregate page visits across <code>study-tool-amaes.pages.dev</code> (15-min per-route dedupe).</p>
         </div>
         <div class="traffic-metrics-kpis" aria-label="Traffic summary totals">
           <div class="traffic-kpi">
@@ -165,14 +161,12 @@
         <div class="empty-state">Loading monthly visit metrics...</div>
       </div>
 
-      <div class="metrics-subjects-block">
+      <div class="metrics-subjects-block" id="metricsSubjectsBlock" hidden>
         <div class="metrics-subjects-head">
           <h3>Most Viewed Subjects</h3>
-          <span class="metrics-updated-note" id="metricsUpdatedAt">Synced from live relay</span>
+          <span class="metrics-updated-note" id="metricsUpdatedAt"></span>
         </div>
-        <div class="metrics-subjects-row" id="metricsTopSubjects">
-          <span class="muted">Subject view counts appear here as students browse individual course pages.</span>
-        </div>
+        <div class="metrics-subjects-row" id="metricsTopSubjects"></div>
       </div>
     </section>
 
@@ -211,9 +205,6 @@
         <div id="readerWelcome" class="reader-welcome">
           <div class="card-kicker">SELECT A COURSE</div>
           <h2>Pick any course to view verified answers</h2>
-          <p>
-            Every course loads directly from the synced archive with instant keyword search, 1-click answer copy, and direct links (such as <code>?course=IT6205A</code>).
-          </p>
           <div class="quick-picks" id="quickPicks"></div>
         </div>
 
@@ -221,7 +212,7 @@
           <div class="course-banner">
             <div class="course-banner-info">
               <div class="course-breadcrumbs">
-                <a href="/courses/" id="allCoursesLink">Find Answers</a>
+                <a href="/courses/" id="allCoursesLink">Courses</a>
                 <span aria-hidden="true">/</span>
                 <span id="activeCourseDept">Course</span>
                 <span aria-hidden="true">/</span>
@@ -303,6 +294,6 @@
 <!-- PORTAL:FOOTER:END -->
 
   <script src="assets/site.42e0eae7.js" defer></script>
-  <script src="assets/dashboard.7b7fa21a.js" defer></script>
+  <script src="assets/dashboard.0c001377.js" defer></script>
 </body>
 </html>
