@@ -1495,9 +1495,14 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
         allStrands.push({ ...strand, trackName: track.name });
       }
     }
+    const g11Count = shsCatalog.subjects.filter((s) => Array.isArray(s.grades) && s.grades.includes(11)).length;
+    const g12Count = shsCatalog.subjects.filter((s) => Array.isArray(s.grades) && s.grades.includes(12)).length;
+    const sharedAcrossBoth = shsCatalog.subjects.filter(
+      (s) => Array.isArray(s.grades) && s.grades.includes(11) && s.grades.includes(12)
+    ).length;
+
     const quickLinksHtml = [
-      `<a class="shs-quick-chip" href="/programs/${escapeHtml(shsSlug)}?grade=11" data-local-href="${escapeHtml(shsSlug)}.html?grade=11">Grade 11</a>`,
-      `<a class="shs-quick-chip" href="/programs/${escapeHtml(shsSlug)}?grade=12" data-local-href="${escapeHtml(shsSlug)}.html?grade=12">Grade 12</a>`,
+      `<a class="shs-quick-chip" href="/programs/${escapeHtml(shsSlug)}" data-local-href="${escapeHtml(shsSlug)}.html">All SHS (${shsCatalog.subjects.length})</a>`,
       `<a class="shs-quick-chip" href="/programs/${escapeHtml(shsSlug)}?strand=SHARED" data-local-href="${escapeHtml(shsSlug)}.html?strand=SHARED">Shared Core &amp; Applied</a>`,
       ...allStrands.map((st) => {
         const campusSuffix = st.oedAvailable === false ? ' (Campus)' : '';
@@ -1512,19 +1517,33 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
         <span class="qa-badge is-coming-soon">Catalog Preview · Accepting Requests</span>
       </div>
       <div class="shs-overview-card">
-        <a class="program-card is-shs-featured" href="/programs/${escapeHtml(shsSlug)}" data-local-href="${escapeHtml(shsSlug)}.html">
-          <div class="course-card-top">
-            <span class="program-degree-tag">SHS · GRADE 11 &amp; 12</span>
-            <span class="course-count-pill is-unverified-pill">Coming Soon · ${shsCatalog.subjects.length.toLocaleString()} subjects</span>
-          </div>
-          <h3>${escapeHtml(shsCatalog.name || 'Senior High School (Grade 11 & Grade 12)')}</h3>
-          <p>${escapeHtml(shsCatalog.description || '')}</p>
-          <div class="program-meta-row">
-            <span>${(shsCatalog.tracks || []).length} tracks · ${allStrands.length} strands</span>
-            <span>Open Grade 11 &amp; 12 catalog</span>
-          </div>
-        </a>
-        <div class="shs-quick-links" aria-label="Filter Senior High School by grade or strand">
+        <div class="programs-grid is-shs-grades">
+          <a class="program-card is-shs-featured" href="/programs/${escapeHtml(shsSlug)}?grade=11" data-local-href="${escapeHtml(shsSlug)}.html?grade=11">
+            <div class="course-card-top">
+              <span class="program-degree-tag">SHS · GRADE 11</span>
+              <span class="course-count-pill is-unverified-pill">Coming Soon · ${g11Count.toLocaleString()} subjects</span>
+            </div>
+            <h3>Senior High School — Grade 11</h3>
+            <p>Core, Applied, and Grade 11 strand subjects across STEM, ABM, HUMSS, GAS, TVL-ICT, TVL-HE, Arts &amp; Design, and Sports.</p>
+            <div class="program-meta-row">
+              <span>${(shsCatalog.tracks || []).length} tracks · ${allStrands.length} strands</span>
+              <span>Open Grade 11 subjects</span>
+            </div>
+          </a>
+          <a class="program-card is-shs-featured" href="/programs/${escapeHtml(shsSlug)}?grade=12" data-local-href="${escapeHtml(shsSlug)}.html?grade=12">
+            <div class="course-card-top">
+              <span class="program-degree-tag">SHS · GRADE 12</span>
+              <span class="course-count-pill is-unverified-pill">Coming Soon · ${g12Count.toLocaleString()} subjects</span>
+            </div>
+            <h3>Senior High School — Grade 12</h3>
+            <p>Core, Applied, and Grade 12 specialized subjects across STEM, ABM, HUMSS, GAS, TVL-ICT, TVL-HE, Arts &amp; Design, and Sports (${sharedAcrossBoth} shared across Grades 11–12).</p>
+            <div class="program-meta-row">
+              <span>${(shsCatalog.tracks || []).length} tracks · ${allStrands.length} strands</span>
+              <span>Open Grade 12 subjects</span>
+            </div>
+          </a>
+        </div>
+        <div class="shs-quick-links" aria-label="Filter Senior High School by strand">
           ${quickLinksHtml}
         </div>
       </div>

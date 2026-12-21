@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T04:52:08.840Z",
+  "updatedAt": "2026-12-21T05:07:11.879Z",
   "lastSyncedMonth": "2026-12",
   "totals": {
-    "pageviews": 19,
+    "pageviews": 26,
     "courseViews": 6
   },
   "months": {
     "2026-12": {
-      "pageviews": 19,
+      "pageviews": 26,
       "pages": {
         "course": 6,
-        "courses": 2,
-        "dashboard": 2,
-        "home": 2,
-        "install": 1,
-        "program": 2,
-        "programs": 2,
-        "search": 2
+        "courses": 3,
+        "dashboard": 3,
+        "home": 3,
+        "install": 2,
+        "program": 3,
+        "programs": 3,
+        "search": 3
       },
       "subjects": {
         "ACTG6144": 1,

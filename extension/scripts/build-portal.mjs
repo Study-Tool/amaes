@@ -784,9 +784,15 @@ function buildPopularShowcaseHtml({ courses, subjectViewsMap, programsList, shsC
       </a>`;
     });
     if (shsCatalog && shsCatalog.slug && Array.isArray(shsCatalog.subjects) && shsCatalog.subjects.length > 0) {
-      progPills.push(`<a class="program-pill-card" href="/programs/${escapeHtml(shsCatalog.slug)}" data-local-href="programs/${escapeHtml(shsCatalog.slug)}.html">
-        <strong>${escapeHtml(shsCatalog.name || 'Senior High School (Grade 11 & Grade 12)')}</strong>
-        <span>${shsCatalog.subjects.length.toLocaleString()} subjects · Coming Soon</span>
+      const g11Count = shsCatalog.subjects.filter((s) => Array.isArray(s.grades) && s.grades.includes(11)).length;
+      const g12Count = shsCatalog.subjects.filter((s) => Array.isArray(s.grades) && s.grades.includes(12)).length;
+      progPills.push(`<a class="program-pill-card" href="/programs/${escapeHtml(shsCatalog.slug)}?grade=11" data-local-href="programs/${escapeHtml(shsCatalog.slug)}.html?grade=11">
+        <strong>Senior High School — Grade 11</strong>
+        <span>${g11Count.toLocaleString()} subjects · Coming Soon</span>
+      </a>`);
+      progPills.push(`<a class="program-pill-card" href="/programs/${escapeHtml(shsCatalog.slug)}?grade=12" data-local-href="programs/${escapeHtml(shsCatalog.slug)}.html?grade=12">
+        <strong>Senior High School — Grade 12</strong>
+        <span>${g12Count.toLocaleString()} subjects · Coming Soon</span>
       </a>`);
     }
     const progPillsHtml = progPills.join('\n');
