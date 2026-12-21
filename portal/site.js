@@ -1163,4 +1163,884 @@
         });
     }
   } catch (_) {}
+
+  // 14. Private "Contact Maintainer" Two-Way Ticket Chat (saved in localStorage)
+  try {
+    const pageIdForContact = (document.body && document.body.getAttribute('data-page')) || '';
+    if (pageIdForContact !== 'mod') {
+      const TICKETS_STORAGE_KEY = 'amaes_maintainer_tickets_v1';
+      const TURNSTILE_SITE_KEY = '0x4AAAAAAG58psp-37RA4wRk';
+      const CATEGORY_LABELS = {
+        general: 'General Question',
+        bug: 'Bug Report',
+        wrong_answer: 'Wrong Answer / Key',
+        takedown: 'Copyright / Privacy Takedown',
+        feedback: 'Feature Suggestion',
+        other: 'Other'
+      };
+
+      let contactTsPromise = null;
+      let contactModalEl = null;
+      let activeTicketId = null;
+      let activeModalMode = 'chat'; // 'chat' | 'new' | 'restore'
+      let loadedTicketsMap = Object.create(null);
+      let activeTsWidgetId = null;
+      let activeTsToken = '';
+
+      function readStoredTickets() {
+        let raw = null;
+        try { raw = localStorage.getItem(TICKETS_STORAGE_KEY); } catch (_) {}
+        if (!raw) {
+          try { raw = sessionStorage.getItem(TICKETS_STORAGE_KEY); } catch (_) {}
+        }
+        if (!raw) return [];
+        try {
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return [];
+          return parsed.filter(function (t) {
+            return t && typeof t.id === 'string' && typeof t.accessToken === 'string' && t.id.startsWith('tk_');
+          }).slice(0, 12);
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function writeStoredTickets(list) {
+        const trimmed = (Array.isArray(list) ? list : []).slice(0, 12);
+        const serialized = JSON.stringify(trimmed);
+        let savedLocal = false;
+        try {
+          localStorage.setItem(TICKETS_STORAGE_KEY, serialized);
+          savedLocal = true;
+        } catch (_) {}
+        if (!savedLocal) {
+          try { sessionStorage.setItem(TICKETS_STORAGE_KEY, serialized); } catch (_) {}
+        }
+        updateContactTriggerBadges();
+      }
+
+      function upsertStoredTicket(ticketEntry) {
+        const list = readStoredTickets().filter(function (t) { return t.id !== ticketEntry.id; });
+        list.unshift({
+          id: ticketEntry.id,
+          accessToken: ticketEntry.accessToken,
+          category: ticketEntry.category || 'general',
+          status: ticketEntry.status || 'unread',
+          lastSender: ticketEntry.lastSender || 'user',
+          lastMessageAt: ticketEntry.lastMessageAt || ticketEntry.createdAt || new Date().toISOString(),
+          createdAt: ticketEntry.createdAt || new Date().toISOString()
+        });
+        writeStoredTickets(list);
+      }
+
+      function removeStoredTicket(ticketId) {
+        const list = readStoredTickets().filter(function (t) { return t.id !== ticketId; });
+        writeStoredTickets(list);
+      }
+
+      function updateContactTriggerBadges() {
+        const list = readStoredTickets();
+        const openCount = list.filter(function (t) { return t.status !== 'archived' && t.status !== 'deleted'; }).length;
+        const hasReply = list.some(function (t) { return t.status === 'replied' || t.lastSender === 'maintainer'; });
+        document.querySelectorAll('footer a[data-open-contact]').forEach(function (a) {
+          a.textContent = openCount > 0
+            ? ('Contact Maintainer (' + openCount + (hasReply ? ' · Replied' : '') + ')')
+            : 'Contact Maintainer';
+        });
+      }
+
+      function getSavedGuestSession() {
+        const now = Date.now();
+        const stores = [];
+        try { stores.push(sessionStorage); } catch (_) {}
+        try { stores.push(localStorage); } catch (_) {}
+        for (let i = 0; i < stores.length; i += 1) {
+          try {
+            const st = stores[i];
+            const token = st.getItem('amaes_portal_guest_session') || '';
+            const exp = Number(st.getItem('amaes_portal_guest_exp') || 0);
+            const nick = st.getItem('amaes_portal_guest_nick') || '';
+            if (token && Number.isFinite(exp) && exp > now + 60000) {
+              return { sessionToken: token, nickname: nick };
+            }
+          } catch (_) {}
+        }
+        let fallbackNick = '';
+        try { fallbackNick = localStorage.getItem('amaes_portal_guest_nick') || sessionStorage.getItem('amaes_portal_guest_nick') || ''; } catch (_) {}
+        return { sessionToken: '', nickname: fallbackNick };
+      }
+
+      function loadContactTurnstile() {
+        if (window.turnstile && typeof window.turnstile.render === 'function') {
+          return Promise.resolve(window.turnstile);
+        }
+        if (contactTsPromise) return contactTsPromise;
+        contactTsPromise = new Promise(function (resolve, reject) {
+          const existing = document.querySelector('script[data-amaes-turnstile]');
+          if (existing) {
+            existing.addEventListener('load', function () {
+              if (window.turnstile) resolve(window.turnstile);
+              else { contactTsPromise = null; reject(new Error('Verification widget unavailable')); }
+            }, { once: true });
+            existing.addEventListener('error', function () {
+              contactTsPromise = null;
+              reject(new Error('Verification widget failed to load'));
+            }, { once: true });
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+          script.async = true;
+          script.defer = true;
+          script.setAttribute('data-amaes-turnstile', '1');
+          script.onload = function () {
+            if (window.turnstile && typeof window.turnstile.render === 'function') resolve(window.turnstile);
+            else { contactTsPromise = null; reject(new Error('Verification widget unavailable')); }
+          };
+          script.onerror = function () {
+            contactTsPromise = null;
+            reject(new Error('Verification widget failed to load'));
+          };
+          document.head.appendChild(script);
+        });
+        return contactTsPromise;
+      }
+
+      function formatTicketTime(iso) {
+        const ts = Date.parse(iso || '');
+        if (!Number.isFinite(ts)) return '';
+        const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+        if (diff < 60) return 'Just now';
+        if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+        if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+        return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      }
+
+      function clearContactTurnstile() {
+        if (activeTsWidgetId !== null && window.turnstile && typeof window.turnstile.remove === 'function') {
+          try { window.turnstile.remove(activeTsWidgetId); } catch (_) {}
+        }
+        activeTsWidgetId = null;
+        activeTsToken = '';
+      }
+
+      function closeContactModal() {
+        clearContactTurnstile();
+        if (contactModalEl) {
+          contactModalEl.remove();
+          contactModalEl = null;
+        }
+        document.body.style.overflow = '';
+        if (window.location.hash === '#contact-maintainer') {
+          try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) {}
+        }
+      }
+
+      function fetchTicketLive(ticketMeta) {
+        return fetch(`${RELAY_BASE_URL}/v1/contact/${encodeURIComponent(ticketMeta.id)}`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'X-AMAES-Ticket-Token': ticketMeta.accessToken
+          }
+        }).then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            return { ok: res.ok, status: res.status, data: data };
+          });
+        });
+      }
+
+      function renderContactModalBody() {
+        if (!contactModalEl) return;
+        const bodyHost = contactModalEl.querySelector('[data-contact-body]');
+        const navHost = contactModalEl.querySelector('[data-contact-nav]');
+        if (!bodyHost || !navHost) return;
+
+        clearContactTurnstile();
+        const stored = readStoredTickets();
+        if (activeModalMode === 'chat' && (!activeTicketId || !stored.some(function (t) { return t.id === activeTicketId; }))) {
+          if (stored.length > 0) activeTicketId = stored[0].id;
+          else activeModalMode = 'new';
+        }
+
+        // Top modal navigation strip
+        navHost.textContent = '';
+        if (stored.length > 0) {
+          const ticketSelect = document.createElement('select');
+          ticketSelect.className = 'contact-ticket-select';
+          ticketSelect.setAttribute('aria-label', 'Saved tickets');
+          stored.forEach(function (t) {
+            const opt = document.createElement('option');
+            opt.value = t.id;
+            const stLabel = t.status === 'archived' ? 'Closed' : (t.status === 'replied' ? 'Replied' : 'Open');
+            opt.textContent = t.id + ' · ' + (CATEGORY_LABELS[t.category] || 'General') + ' (' + stLabel + ')';
+            if (t.id === activeTicketId && activeModalMode === 'chat') opt.selected = true;
+            ticketSelect.appendChild(opt);
+          });
+          ticketSelect.addEventListener('change', function () {
+            activeTicketId = ticketSelect.value;
+            activeModalMode = 'chat';
+            renderContactModalBody();
+          });
+          navHost.appendChild(ticketSelect);
+        }
+
+        const btnGroup = document.createElement('div');
+        btnGroup.className = 'contact-nav-btns';
+        if (stored.length > 0 && activeModalMode !== 'chat') {
+          const backBtn = document.createElement('button');
+          backBtn.type = 'button';
+          backBtn.className = 'button outline compact-btn';
+          backBtn.textContent = 'My Tickets (' + stored.length + ')';
+          backBtn.addEventListener('click', function () {
+            activeModalMode = 'chat';
+            if (!activeTicketId && stored[0]) activeTicketId = stored[0].id;
+            renderContactModalBody();
+          });
+          btnGroup.appendChild(backBtn);
+        }
+        if (activeModalMode !== 'new') {
+          const newBtn = document.createElement('button');
+          newBtn.type = 'button';
+          newBtn.className = 'button outline compact-btn';
+          newBtn.textContent = '+ New Ticket';
+          newBtn.addEventListener('click', function () {
+            activeModalMode = 'new';
+            renderContactModalBody();
+          });
+          btnGroup.appendChild(newBtn);
+        }
+        if (activeModalMode !== 'restore') {
+          const restoreBtn = document.createElement('button');
+          restoreBtn.type = 'button';
+          restoreBtn.className = 'button outline compact-btn';
+          restoreBtn.textContent = 'Restore Key';
+          restoreBtn.addEventListener('click', function () {
+            activeModalMode = 'restore';
+            renderContactModalBody();
+          });
+          btnGroup.appendChild(restoreBtn);
+        }
+        navHost.appendChild(btnGroup);
+
+        bodyHost.textContent = '';
+
+        // MODE A: RESTORE TICKET KEY
+        if (activeModalMode === 'restore') {
+          const form = document.createElement('form');
+          form.className = 'contact-form';
+          const info = document.createElement('p');
+          info.className = 'contact-muted-note';
+          info.textContent = 'Paste a Ticket Key copied from another browser or device (format: tk_...:token) to reopen your private conversation here.';
+          const label = document.createElement('label');
+          label.className = 'request-field';
+          const span = document.createElement('span');
+          span.textContent = 'Ticket Key';
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.required = true;
+          input.placeholder = 'tk_xxxxxxxxxxxxxx:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+          input.autocomplete = 'off';
+          input.spellcheck = false;
+          label.appendChild(span);
+          label.appendChild(input);
+
+          const statusMsg = document.createElement('div');
+          statusMsg.className = 'comment-form-msg';
+          statusMsg.setAttribute('role', 'alert');
+
+          const foot = document.createElement('div');
+          foot.className = 'comment-composer-foot';
+          const submitBtn = document.createElement('button');
+          submitBtn.type = 'submit';
+          submitBtn.className = 'button primary';
+          submitBtn.textContent = 'Open Ticket';
+          foot.appendChild(submitBtn);
+
+          form.appendChild(info);
+          form.appendChild(label);
+          form.appendChild(statusMsg);
+          form.appendChild(foot);
+
+          form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const parts = input.value.trim().split(':');
+            if (parts.length !== 2 || !/^tk_[a-f0-9]{10,24}$/.test(parts[0]) || parts[1].length < 24) {
+              statusMsg.textContent = 'Enter a valid Ticket Key in the format tk_...:token.';
+              return;
+            }
+            submitBtn.disabled = true;
+            statusMsg.textContent = 'Verifying ticket...';
+            const candidate = { id: parts[0], accessToken: parts[1] };
+            fetchTicketLive(candidate)
+              .then(function (res) {
+                if (!res.ok || !res.data || !res.data.ticket) {
+                  statusMsg.textContent = (res.data && res.data.error) || 'Ticket not found or key invalid.';
+                  return;
+                }
+                const tk = res.data.ticket;
+                loadedTicketsMap[tk.id] = tk;
+                upsertStoredTicket({
+                  id: tk.id,
+                  accessToken: candidate.accessToken,
+                  category: tk.category,
+                  status: tk.status,
+                  lastSender: tk.lastSender,
+                  lastMessageAt: tk.lastMessageAt,
+                  createdAt: tk.createdAt
+                });
+                activeTicketId = tk.id;
+                activeModalMode = 'chat';
+                renderContactModalBody();
+              })
+              .catch(function () {
+                statusMsg.textContent = 'Network error. Please try again.';
+              })
+              .finally(function () {
+                submitBtn.disabled = false;
+              });
+          });
+
+          bodyHost.appendChild(form);
+          return;
+        }
+
+        // MODE B: NEW TICKET FORM
+        if (activeModalMode === 'new') {
+          const guestSession = getSavedGuestSession();
+          const form = document.createElement('form');
+          form.className = 'contact-form';
+
+          const intro = document.createElement('p');
+          intro.className = 'contact-muted-note';
+          intro.textContent = 'Opens a private support ticket sent directly to the maintainer console. Your ticket is saved automatically in this browser so you can check replies and continue chatting anytime.';
+          form.appendChild(intro);
+
+          const row = document.createElement('div');
+          row.className = 'contact-form-row';
+
+          const catField = document.createElement('label');
+          catField.className = 'request-field';
+          const catLbl = document.createElement('span');
+          catLbl.textContent = 'Topic';
+          const catSel = document.createElement('select');
+          Object.keys(CATEGORY_LABELS).forEach(function (k) {
+            const o = document.createElement('option');
+            o.value = k;
+            o.textContent = CATEGORY_LABELS[k];
+            catSel.appendChild(o);
+          });
+          catField.appendChild(catLbl);
+          catField.appendChild(catSel);
+
+          const nameField = document.createElement('label');
+          nameField.className = 'request-field';
+          const nameLbl = document.createElement('span');
+          nameLbl.textContent = 'Name / Handle (optional)';
+          const nameInput = document.createElement('input');
+          nameInput.type = 'text';
+          nameInput.maxLength = 60;
+          nameInput.placeholder = 'Anonymous';
+          if (guestSession.nickname) nameInput.value = guestSession.nickname;
+          nameField.appendChild(nameLbl);
+          nameField.appendChild(nameInput);
+
+          row.appendChild(catField);
+          row.appendChild(nameField);
+          form.appendChild(row);
+
+          const hintField = document.createElement('label');
+          hintField.className = 'request-field';
+          const hintLbl = document.createElement('span');
+          hintLbl.textContent = 'External Reply Contact (optional)';
+          const hintInput = document.createElement('input');
+          hintInput.type = 'text';
+          hintInput.maxLength = 120;
+          hintInput.placeholder = 'Optional email or Discord (not needed if you reply in this ticket)';
+          hintField.appendChild(hintLbl);
+          hintField.appendChild(hintInput);
+          form.appendChild(hintField);
+
+          const msgField = document.createElement('label');
+          msgField.className = 'request-field';
+          const msgLbl = document.createElement('span');
+          msgLbl.textContent = 'Message';
+          const msgArea = document.createElement('textarea');
+          msgArea.rows = 4;
+          msgArea.maxLength = 1500;
+          msgArea.minLength = 10;
+          msgArea.required = true;
+          msgArea.placeholder = 'Describe your question, bug, wrong answer, or takedown request...';
+          const counter = document.createElement('span');
+          counter.className = 'contact-char-count';
+          counter.textContent = '0 / 1500';
+          msgArea.addEventListener('input', function () {
+            counter.textContent = msgArea.value.length + ' / 1500';
+          });
+          msgField.appendChild(msgLbl);
+          msgField.appendChild(msgArea);
+          msgField.appendChild(counter);
+          form.appendChild(msgField);
+
+          // Hidden honeypot
+          const hp = document.createElement('input');
+          hp.type = 'text';
+          hp.name = 'website';
+          hp.tabIndex = -1;
+          hp.autocomplete = 'off';
+          hp.style.display = 'none';
+          form.appendChild(hp);
+
+          const disclaimer = document.createElement('p');
+          disclaimer.className = 'contact-disclaimer';
+          disclaimer.textContent = 'Private to the maintainer — not shown publicly. Do not include passwords or sensitive student credentials.';
+          form.appendChild(disclaimer);
+
+          const tsWrap = document.createElement('div');
+          tsWrap.className = 'contact-turnstile-wrap';
+          if (guestSession.sessionToken) {
+            const okBadge = document.createElement('span');
+            okBadge.className = 'contact-verified-note';
+            okBadge.textContent = 'Verified session active — ready to send.';
+            tsWrap.appendChild(okBadge);
+          } else {
+            const loadingNote = document.createElement('span');
+            loadingNote.className = 'contact-muted-note';
+            loadingNote.textContent = 'Loading human check...';
+            tsWrap.appendChild(loadingNote);
+            loadContactTurnstile()
+              .then(function (ts) {
+                if (!tsWrap.isConnected) return;
+                tsWrap.textContent = '';
+                activeTsWidgetId = ts.render(tsWrap, {
+                  sitekey: TURNSTILE_SITE_KEY,
+                  theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+                  callback: function (tok) { activeTsToken = tok || ''; },
+                  'expired-callback': function () { activeTsToken = ''; },
+                  'error-callback': function () { activeTsToken = ''; }
+                });
+              })
+              .catch(function () {
+                if (tsWrap.isConnected) {
+                  tsWrap.textContent = 'Could not load human check. Disable script blockers or refresh and try again.';
+                }
+              });
+          }
+          form.appendChild(tsWrap);
+
+          const errEl = document.createElement('div');
+          errEl.className = 'comment-form-msg';
+          errEl.setAttribute('role', 'alert');
+          form.appendChild(errEl);
+
+          const foot = document.createElement('div');
+          foot.className = 'comment-composer-foot';
+          const sendBtn = document.createElement('button');
+          sendBtn.type = 'submit';
+          sendBtn.className = 'button primary';
+          sendBtn.textContent = 'Create Private Ticket';
+          foot.appendChild(sendBtn);
+          form.appendChild(foot);
+
+          form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            errEl.textContent = '';
+            const msgVal = msgArea.value.trim();
+            if (msgVal.length < 10) {
+              errEl.textContent = 'Please enter at least 10 characters.';
+              return;
+            }
+            const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+            const payload = {
+              category: catSel.value,
+              senderLabel: nameInput.value.trim(),
+              contactHint: hintInput.value.trim(),
+              pagePath: (window.location.pathname || '/') + (window.location.hash && window.location.hash !== '#contact-maintainer' ? window.location.hash : ''),
+              message: msgVal,
+              website: hp.value
+            };
+            if (guestSession.sessionToken) {
+              headers['X-AMAES-Guest-Session'] = guestSession.sessionToken;
+            } else {
+              if (!activeTsToken) {
+                errEl.textContent = 'Please complete the human check first.';
+                return;
+              }
+              payload.turnstileToken = activeTsToken;
+            }
+
+            sendBtn.disabled = true;
+            sendBtn.textContent = 'Sending...';
+            fetch(`${RELAY_BASE_URL}/v1/contact`, {
+              method: 'POST',
+              headers: headers,
+              body: JSON.stringify(payload)
+            })
+              .then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                  return { ok: res.ok, status: res.status, data: data };
+                });
+              })
+              .then(function (res) {
+                if (!res.ok || !res.data || !res.data.ticket) {
+                  errEl.textContent = (res.data && res.data.error) || 'Could not send message. Please try again.';
+                  if (activeTsWidgetId !== null && window.turnstile && window.turnstile.reset) {
+                    try { window.turnstile.reset(activeTsWidgetId); } catch (_) {}
+                    activeTsToken = '';
+                  }
+                  return;
+                }
+                const tk = res.data.ticket;
+                loadedTicketsMap[tk.id] = tk;
+                upsertStoredTicket({
+                  id: tk.id,
+                  accessToken: tk.accessToken,
+                  category: tk.category,
+                  status: tk.status,
+                  lastSender: tk.lastSender,
+                  lastMessageAt: tk.lastMessageAt,
+                  createdAt: tk.createdAt
+                });
+                activeTicketId = tk.id;
+                activeModalMode = 'chat';
+                renderContactModalBody();
+              })
+              .catch(function () {
+                errEl.textContent = 'Network error. Please try again.';
+              })
+              .finally(function () {
+                sendBtn.disabled = false;
+                sendBtn.textContent = 'Create Private Ticket';
+              });
+          });
+
+          bodyHost.appendChild(form);
+          return;
+        }
+
+        // MODE C: ACTIVE TICKET CHAT VIEW
+        const meta = stored.find(function (t) { return t.id === activeTicketId; }) || stored[0];
+        if (!meta) {
+          activeModalMode = 'new';
+          renderContactModalBody();
+          return;
+        }
+
+        const headerBar = document.createElement('div');
+        headerBar.className = 'contact-chat-meta';
+
+        const metaLeft = document.createElement('div');
+        metaLeft.className = 'contact-chat-meta-left';
+        const idTag = document.createElement('code');
+        idTag.textContent = meta.id;
+        const catTag = document.createElement('span');
+        catTag.className = 'qa-badge';
+        catTag.textContent = CATEGORY_LABELS[meta.category] || 'General';
+        const statusTag = document.createElement('span');
+        statusTag.className = 'comment-guest-tag';
+        metaLeft.appendChild(idTag);
+        metaLeft.appendChild(catTag);
+        metaLeft.appendChild(statusTag);
+
+        const metaActions = document.createElement('div');
+        metaActions.className = 'contact-chat-meta-actions';
+        const refreshBtn = document.createElement('button');
+        refreshBtn.type = 'button';
+        refreshBtn.className = 'button outline compact-btn';
+        refreshBtn.textContent = 'Refresh';
+        const copyKeyBtn = document.createElement('button');
+        copyKeyBtn.type = 'button';
+        copyKeyBtn.className = 'button outline compact-btn';
+        copyKeyBtn.textContent = 'Copy Key';
+        copyKeyBtn.title = 'Copy backup key to reopen this ticket on another browser or device';
+        copyKeyBtn.addEventListener('click', function () {
+          const fullKey = meta.id + ':' + meta.accessToken;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(fullKey).then(function () {
+              copyKeyBtn.textContent = 'Key Copied';
+              setTimeout(function () { if (copyKeyBtn.isConnected) copyKeyBtn.textContent = 'Copy Key'; }, 2000);
+            }).catch(function () {});
+          }
+        });
+        metaActions.appendChild(refreshBtn);
+        metaActions.appendChild(copyKeyBtn);
+
+        headerBar.appendChild(metaLeft);
+        headerBar.appendChild(metaActions);
+        bodyHost.appendChild(headerBar);
+
+        const feedEl = document.createElement('div');
+        feedEl.className = 'contact-chat-feed';
+        bodyHost.appendChild(feedEl);
+
+        const replyHost = document.createElement('div');
+        replyHost.className = 'contact-reply-host';
+        bodyHost.appendChild(replyHost);
+
+        function paintTicketConversation(tk) {
+          if (!feedEl.isConnected) return;
+          const stText = tk.status === 'archived'
+            ? 'Closed'
+            : (tk.status === 'replied' ? 'Maintainer Replied' : 'Open · Waiting for Reply');
+          statusTag.textContent = stText;
+          statusTag.className = 'comment-guest-tag' + (tk.status === 'replied' ? ' is-maintainer' : '');
+
+          upsertStoredTicket({
+            id: tk.id,
+            accessToken: meta.accessToken,
+            category: tk.category,
+            status: tk.status,
+            lastSender: tk.lastSender,
+            lastMessageAt: tk.lastMessageAt,
+            createdAt: tk.createdAt
+          });
+
+          feedEl.textContent = '';
+          const msgs = Array.isArray(tk.messages) ? tk.messages : [];
+          msgs.forEach(function (m) {
+            const isMaint = m.senderRole === 'maintainer';
+            const bubble = document.createElement('div');
+            bubble.className = 'contact-bubble ' + (isMaint ? 'is-maintainer' : 'is-user');
+
+            const bHead = document.createElement('div');
+            bHead.className = 'contact-bubble-head';
+            const who = document.createElement('strong');
+            who.textContent = isMaint ? 'AMAES Maintainer' : (m.senderLabel || 'You');
+            const time = document.createElement('span');
+            time.textContent = formatTicketTime(m.createdAt);
+            bHead.appendChild(who);
+            bHead.appendChild(time);
+
+            const bBody = document.createElement('div');
+            bBody.className = 'contact-bubble-body';
+            bBody.textContent = m.body || '';
+
+            bubble.appendChild(bHead);
+            bubble.appendChild(bBody);
+            feedEl.appendChild(bubble);
+          });
+          feedEl.scrollTop = feedEl.scrollHeight;
+
+          replyHost.textContent = '';
+          if (tk.status === 'archived') {
+            const closedBox = document.createElement('div');
+            closedBox.className = 'contact-closed-banner';
+            closedBox.textContent = 'This ticket has been closed by the maintainer. Start a new ticket if you need further help.';
+            replyHost.appendChild(closedBox);
+            return;
+          }
+
+          const replyForm = document.createElement('form');
+          replyForm.className = 'contact-reply-form';
+          const rInput = document.createElement('textarea');
+          rInput.rows = 2;
+          rInput.maxLength = 1500;
+          rInput.required = true;
+          rInput.placeholder = 'Write a follow-up message...';
+          const rErr = document.createElement('div');
+          rErr.className = 'comment-form-msg';
+          rErr.setAttribute('role', 'alert');
+          const rFoot = document.createElement('div');
+          rFoot.className = 'contact-reply-foot';
+          const rNote = document.createElement('span');
+          rNote.className = 'contact-muted-note';
+          rNote.textContent = 'Saved in this browser. Copy Key to access on another device.';
+          const rBtn = document.createElement('button');
+          rBtn.type = 'submit';
+          rBtn.className = 'button primary compact-btn';
+          rBtn.textContent = 'Send Reply';
+          rFoot.appendChild(rNote);
+          rFoot.appendChild(rBtn);
+          replyForm.appendChild(rInput);
+          replyForm.appendChild(rErr);
+          replyForm.appendChild(rFoot);
+
+          replyForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            rErr.textContent = '';
+            const val = rInput.value.trim();
+            if (val.length < 2) {
+              rErr.textContent = 'Enter a message before sending.';
+              return;
+            }
+            rBtn.disabled = true;
+            rBtn.textContent = 'Sending...';
+            fetch(`${RELAY_BASE_URL}/v1/contact/${encodeURIComponent(tk.id)}/reply`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-AMAES-Ticket-Token': meta.accessToken
+              },
+              body: JSON.stringify({ message: val })
+            })
+              .then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                  return { ok: res.ok, status: res.status, data: data };
+                });
+              })
+              .then(function (res) {
+                if (!res.ok || !res.data || !res.data.reply) {
+                  rErr.textContent = (res.data && res.data.error) || 'Failed to send reply.';
+                  return;
+                }
+                tk.messages = (tk.messages || []).concat([res.data.reply]);
+                tk.status = res.data.status || 'unread';
+                tk.lastSender = 'user';
+                tk.lastMessageAt = res.data.reply.createdAt;
+                loadedTicketsMap[tk.id] = tk;
+                rInput.value = '';
+                paintTicketConversation(tk);
+              })
+              .catch(function () {
+                rErr.textContent = 'Network error. Please try again.';
+              })
+              .finally(function () {
+                rBtn.disabled = false;
+                rBtn.textContent = 'Send Reply';
+              });
+          });
+
+          replyHost.appendChild(replyForm);
+        }
+
+        function syncTicket() {
+          refreshBtn.disabled = true;
+          if (!loadedTicketsMap[meta.id]) {
+            feedEl.textContent = '';
+            const loading = document.createElement('div');
+            loading.className = 'contact-muted-note';
+            loading.textContent = 'Loading ticket conversation...';
+            feedEl.appendChild(loading);
+          }
+          fetchTicketLive(meta)
+            .then(function (res) {
+              if (!res.ok || !res.data || !res.data.ticket) {
+                if (res.status === 404) {
+                  feedEl.textContent = '';
+                  const gone = document.createElement('div');
+                  gone.className = 'contact-closed-banner';
+                  gone.textContent = 'This ticket is no longer available (it may have been deleted).';
+                  const removeBtn = document.createElement('button');
+                  removeBtn.type = 'button';
+                  removeBtn.className = 'button outline compact-btn';
+                  removeBtn.style.marginTop = '8px';
+                  removeBtn.textContent = 'Remove from browser';
+                  removeBtn.addEventListener('click', function () {
+                    removeStoredTicket(meta.id);
+                    delete loadedTicketsMap[meta.id];
+                    activeTicketId = null;
+                    renderContactModalBody();
+                  });
+                  feedEl.appendChild(gone);
+                  feedEl.appendChild(removeBtn);
+                }
+                return;
+              }
+              loadedTicketsMap[meta.id] = res.data.ticket;
+              paintTicketConversation(res.data.ticket);
+            })
+            .catch(function () {
+              if (!loadedTicketsMap[meta.id] && feedEl.isConnected) {
+                feedEl.textContent = 'Could not reach server. Click Refresh to retry.';
+              }
+            })
+            .finally(function () {
+              if (refreshBtn.isConnected) refreshBtn.disabled = false;
+            });
+        }
+
+        refreshBtn.addEventListener('click', syncTicket);
+        if (loadedTicketsMap[meta.id]) {
+          paintTicketConversation(loadedTicketsMap[meta.id]);
+        }
+        syncTicket();
+      }
+
+      function openContactModal() {
+        if (window.location.protocol === 'file:') return;
+        if (contactModalEl) return;
+
+        const stored = readStoredTickets();
+        if (stored.length > 0) {
+          activeTicketId = activeTicketId || stored[0].id;
+          activeModalMode = 'chat';
+        } else {
+          activeModalMode = 'new';
+        }
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'amaesContactModal';
+        backdrop.className = 'contact-modal-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-labelledby', 'amaesContactModalTitle');
+
+        const card = document.createElement('div');
+        card.className = 'contact-modal-card';
+
+        const head = document.createElement('div');
+        head.className = 'contact-modal-head';
+        const titleWrap = document.createElement('div');
+        const kicker = document.createElement('span');
+        kicker.className = 'eyebrow';
+        kicker.textContent = 'PRIVATE SUPPORT TICKET';
+        const h2 = document.createElement('h2');
+        h2.id = 'amaesContactModalTitle';
+        h2.textContent = 'Contact Maintainer';
+        titleWrap.appendChild(kicker);
+        titleWrap.appendChild(h2);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'button outline compact-btn';
+        closeBtn.textContent = 'Close';
+        closeBtn.addEventListener('click', closeContactModal);
+
+        head.appendChild(titleWrap);
+        head.appendChild(closeBtn);
+
+        const navHost = document.createElement('div');
+        navHost.className = 'contact-modal-nav';
+        navHost.setAttribute('data-contact-nav', '1');
+
+        const bodyHost = document.createElement('div');
+        bodyHost.className = 'contact-modal-body';
+        bodyHost.setAttribute('data-contact-body', '1');
+
+        card.appendChild(head);
+        card.appendChild(navHost);
+        card.appendChild(bodyHost);
+        backdrop.appendChild(card);
+
+        backdrop.addEventListener('click', function (e) {
+          if (e.target === backdrop) closeContactModal();
+        });
+        document.addEventListener('keydown', function onEsc(e) {
+          if (e.key === 'Escape' && contactModalEl) {
+            document.removeEventListener('keydown', onEsc);
+            closeContactModal();
+          }
+        });
+
+        contactModalEl = backdrop;
+        document.body.style.overflow = 'hidden';
+        document.body.appendChild(backdrop);
+        renderContactModalBody();
+      }
+
+      document.addEventListener('click', function (e) {
+        const trigger = e.target && e.target.closest ? e.target.closest('[data-open-contact]') : null;
+        if (!trigger) return;
+        e.preventDefault();
+        openContactModal();
+      });
+
+      updateContactTriggerBadges();
+      if (window.location.hash === '#contact-maintainer') {
+        openContactModal();
+      }
+    }
+  } catch (_) {}
 }());

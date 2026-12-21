@@ -188,6 +188,7 @@ const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
     <div class="site-footer-col">
       <h3>Legal &amp; Policies</h3>
       <ul>
+        <li><a href="#contact-maintainer" data-open-contact>Contact Maintainer</a></li>
         <li><a href="/about" data-local-href="{{ROOT_REL}}about.html">About &amp; Contact</a></li>
         <li><a href="/privacy" data-local-href="{{ROOT_REL}}privacy.html">Privacy Policy</a></li>
         <li><a href="/terms" data-local-href="{{ROOT_REL}}terms.html">Terms of Use</a></li>

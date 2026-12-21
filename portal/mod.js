@@ -61,6 +61,7 @@
   const subjectDatalist = document.getElementById('modSubjectDatalist');
 
   const countPendingEl = document.getElementById('modCountPending');
+  const countMessagesEl = document.getElementById('modCountMessages');
   const countMediaEl = document.getElementById('modCountMedia');
   const countFlaggedEl = document.getElementById('modCountFlagged');
   const countSubsEl = document.getElementById('modCountSubs');
@@ -627,6 +628,7 @@
 
   function resolveLiveUrlForItem(item) {
     if (!item || item.itemType === 'submission') return '';
+    if (item.itemType === 'message') return item.pagePath || '';
     const code = String(item.subjectCode || '').toUpperCase();
     if (item.itemType === 'request') return '/community#requests';
     const hash = '#comment-' + encodeURIComponent(item.id);
@@ -691,8 +693,9 @@
     }
     if (snapshot.counts) {
       const c = snapshot.counts;
-      const totalQueue = Number(c.unreviewedComments || 0) + Number(c.unreviewedRequests || 0) + Number(c.pendingSubmissions || 0);
+      const totalQueue = Number(c.unreviewedComments || 0) + Number(c.unreviewedRequests || 0) + Number(c.pendingSubmissions || 0) + Number(c.unreadMessages || 0);
       countPendingEl.textContent = totalQueue > 0 ? (' (' + totalQueue + ')') : '';
+      if (countMessagesEl) countMessagesEl.textContent = Number(c.unreadMessages || 0) > 0 ? (' (' + c.unreadMessages + ')') : '';
       countMediaEl.textContent = Number(c.pendingMedia || 0) > 0 ? (' (' + c.pendingMedia + ')') : '';
       countFlaggedEl.textContent = Number(c.flagged || 0) > 0 ? (' (' + c.flagged + ')') : '';
       countSubsEl.textContent = Number(c.pendingSubmissions || 0) > 0 ? (' (' + c.pendingSubmissions + ')') : '';
@@ -951,6 +954,10 @@
     card.setAttribute('data-card-index', String(idx));
     card.setAttribute('data-item-id', item.id);
     card.setAttribute('data-search', [
+      item.id || '',
+      item.category || '',
+      item.contactHint || '',
+      item.pagePath || '',
       item.subjectCode || '',
       item.subjectTitle || '',
       item.title || '',
@@ -970,16 +977,34 @@
     const metaRow = document.createElement('div');
     metaRow.className = 'mod-card-meta';
 
+    const DM_CATEGORIES = {
+      general: 'General',
+      bug: 'Bug Report',
+      wrong_answer: 'Wrong Answer',
+      takedown: 'Takedown',
+      feedback: 'Feedback',
+      other: 'Other'
+    };
+
     const typePill = document.createElement('span');
-    typePill.className = 'qa-badge';
+    typePill.className = 'qa-badge' + (item.itemType === 'message' && item.category === 'takedown' ? ' is-danger-badge' : '');
     if (item.itemType === 'comment') {
       typePill.textContent = (item.subjectCode || 'FORUM') + (item.parentId ? ' · Reply' : ' · Thread');
     } else if (item.itemType === 'request') {
       typePill.textContent = 'Request · ' + item.subjectCode;
+    } else if (item.itemType === 'message') {
+      typePill.textContent = 'Ticket · ' + (DM_CATEGORIES[item.category] || 'General');
     } else {
       typePill.textContent = 'Contribution · ' + item.subjectCode;
     }
     metaRow.appendChild(typePill);
+
+    if (item.itemType === 'message') {
+      const idPill = document.createElement('span');
+      idPill.className = 'comment-guest-tag';
+      idPill.textContent = item.id;
+      metaRow.appendChild(idPill);
+    }
 
     if (item.isPinned) {
       const pinPill = document.createElement('span');
@@ -1024,7 +1049,7 @@
       openLive.href = liveHref;
       openLive.target = '_blank';
       openLive.rel = 'noopener noreferrer';
-      openLive.textContent = 'Open live';
+      openLive.textContent = item.itemType === 'message' ? ('From: ' + liveHref) : 'Open live';
       metaRow.appendChild(openLive);
     }
 
@@ -1063,7 +1088,7 @@
       mainCol.appendChild(titleH);
     }
 
-    if (item.body) {
+    if (item.body && item.itemType !== 'message') {
       const bodyP = document.createElement('p');
       bodyP.className = 'mod-card-body';
       const modQHost = document.createElement('div');
@@ -1071,6 +1096,133 @@
       renderModRichText(bodyP, item.body, item.subjectCode, modQHost);
       mainCol.appendChild(bodyP);
       mainCol.appendChild(modQHost);
+    }
+
+    // Two-way private support ticket conversation view
+    let ticketReplyForm = null;
+    let ticketReplyInput = null;
+    if (item.itemType === 'message') {
+      if (item.contactHint) {
+        const infoRow = document.createElement('div');
+        infoRow.className = 'mod-ticket-info-row';
+        const hintChip = document.createElement('span');
+        hintChip.className = 'mod-ticket-chip';
+        hintChip.textContent = 'Reply contact: ' + item.contactHint;
+        const copyContactBtn = document.createElement('button');
+        copyContactBtn.type = 'button';
+        copyContactBtn.className = 'button outline compact-btn';
+        copyContactBtn.textContent = 'Copy';
+        copyContactBtn.addEventListener('click', function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(item.contactHint).then(function () {
+              showToast('Contact copied');
+            }).catch(function () {});
+          }
+        });
+        infoRow.appendChild(hintChip);
+        infoRow.appendChild(copyContactBtn);
+        mainCol.appendChild(infoRow);
+      }
+
+      const threadBox = document.createElement('div');
+      threadBox.className = 'mod-ticket-thread';
+
+      function appendTicketBubble(senderRole, senderLabel, bodyText, createdAtIso) {
+        const isMaint = senderRole === 'maintainer';
+        const bubble = document.createElement('div');
+        bubble.className = 'contact-bubble ' + (isMaint ? 'is-maintainer' : 'is-user');
+        const bHead = document.createElement('div');
+        bHead.className = 'contact-bubble-head';
+        const whoEl = document.createElement('strong');
+        whoEl.textContent = isMaint ? 'AMAES Maintainer' : (senderLabel || 'Anonymous');
+        const tEl = document.createElement('span');
+        tEl.textContent = formatRelTime(createdAtIso);
+        bHead.appendChild(whoEl);
+        bHead.appendChild(tEl);
+        const bBody = document.createElement('div');
+        bBody.className = 'contact-bubble-body';
+        bBody.textContent = bodyText || '';
+        bubble.appendChild(bHead);
+        bubble.appendChild(bBody);
+        threadBox.appendChild(bubble);
+      }
+
+      appendTicketBubble('user', item.nickname, item.body, item.openedAt || item.createdAt);
+      if (Array.isArray(item.replies)) {
+        item.replies.forEach(function (rep) {
+          appendTicketBubble(rep.senderRole, rep.senderLabel, rep.body, rep.createdAt);
+        });
+      }
+      mainCol.appendChild(threadBox);
+
+      ticketReplyForm = document.createElement('form');
+      ticketReplyForm.className = 'mod-maintainer-reply';
+      ticketReplyForm.hidden = item.status === 'archived' || item.status === 'deleted';
+      ticketReplyInput = document.createElement('textarea');
+      ticketReplyInput.rows = 2;
+      ticketReplyInput.maxLength = 2000;
+      ticketReplyInput.placeholder = 'Reply privately to this ticket as AMAES Maintainer...';
+      const closeChkRow = document.createElement('label');
+      closeChkRow.className = 'guest-remember-row';
+      const closeChk = document.createElement('input');
+      closeChk.type = 'checkbox';
+      const closeSpan = document.createElement('span');
+      closeSpan.textContent = 'Close ticket after sending reply';
+      closeChkRow.appendChild(closeChk);
+      closeChkRow.appendChild(closeSpan);
+
+      const tFoot = document.createElement('div');
+      tFoot.className = 'comment-composer-foot';
+      const tCancel = document.createElement('button');
+      tCancel.type = 'button';
+      tCancel.className = 'button outline compact-btn';
+      tCancel.textContent = 'Hide Reply';
+      tCancel.addEventListener('click', function () { ticketReplyForm.hidden = true; });
+      const tSend = document.createElement('button');
+      tSend.type = 'submit';
+      tSend.className = 'button primary compact-btn';
+      tSend.textContent = 'Send Ticket Reply';
+      tFoot.appendChild(tCancel);
+      tFoot.appendChild(tSend);
+
+      ticketReplyForm.appendChild(ticketReplyInput);
+      ticketReplyForm.appendChild(closeChkRow);
+      ticketReplyForm.appendChild(tFoot);
+
+      ticketReplyForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const bodyVal = ticketReplyInput.value.trim();
+        if (!bodyVal) {
+          showToast('Enter a reply message.');
+          return;
+        }
+        tSend.disabled = true;
+        modFetch('/admin/community/messages/' + encodeURIComponent(item.id) + '/reply', {
+          method: 'POST',
+          body: { body: bodyVal, closeTicket: closeChk.checked }
+        }).then(function (res) {
+          if (res.ok && res.data && res.data.reply) {
+            appendTicketBubble('maintainer', 'AMAES Maintainer', res.data.reply.body, res.data.reply.createdAt);
+            threadBox.scrollTop = threadBox.scrollHeight;
+            ticketReplyInput.value = '';
+            item.status = res.data.status || 'replied';
+            if (closeChk.checked) {
+              ticketReplyForm.hidden = true;
+              card.classList.add('is-handled');
+              handledPill.hidden = false;
+              handledPill.textContent = 'Closed';
+            } else {
+              handledPill.hidden = false;
+              handledPill.textContent = 'Replied';
+            }
+            showToast(closeChk.checked ? 'Replied & closed ticket' : 'Private reply sent to ticket');
+          } else {
+            showToast((res.data && res.data.error) || 'Failed to send reply');
+          }
+        }).finally(function () { tSend.disabled = false; });
+      });
+
+      mainCol.appendChild(ticketReplyForm);
     }
 
     // Media preview area (comment GIF / uploaded WebP / image link)
@@ -1550,6 +1702,119 @@
           rollbackHandled(prevHandled);
         });
       }));
+    } else if (item.itemType === 'message') {
+      if (item.status !== 'deleted' && ticketReplyForm) {
+        rail.appendChild(makeActionBtn('Reply', 'is-approve', 'r', function () {
+          ticketReplyForm.hidden = !ticketReplyForm.hidden;
+          if (!ticketReplyForm.hidden && ticketReplyInput) ticketReplyInput.focus();
+        }));
+      }
+
+      if (item.status !== 'deleted') {
+        const isClosed = item.status === 'archived';
+        rail.appendChild(makeActionBtn(isClosed ? 'Reopen' : 'Close Ticket', '', 'n', function (btn) {
+          const prevStatus = item.status;
+          const prevHandled = card.classList.contains('is-handled');
+          const willReopen = item.status === 'archived';
+          const act = willReopen ? 'unarchive' : 'archive';
+          item.status = willReopen ? 'unread' : 'archived';
+          setRailBtnLabel(btn, willReopen ? 'Close Ticket' : 'Reopen', 'n');
+          if (ticketReplyForm) ticketReplyForm.hidden = !willReopen;
+          const logRec = recordAction({
+            itemType: 'message',
+            targetId: item.id,
+            subjectCode: 'TICKET',
+            nickname: item.nickname,
+            snippet: snippetText,
+            actionLabel: willReopen ? 'Reopened Ticket' : 'Closed Ticket',
+            undoLabel: willReopen ? 'Close Ticket' : 'Reopen',
+            undoEndpoint: '/admin/community/moderate',
+            undoBody: { targetType: 'message', targetId: item.id, action: willReopen ? 'archive' : 'unarchive' }
+          });
+          showToast(willReopen ? 'Ticket reopened' : 'Ticket closed', logRec);
+          markHandledAndAdvance(willReopen ? 'Reopened' : 'Closed');
+          runInBackground(function () {
+            return modFetch('/admin/community/moderate', {
+              method: 'POST',
+              body: { targetType: 'message', targetId: item.id, action: act }
+            });
+          }, function () {
+            item.status = prevStatus;
+            setRailBtnLabel(btn, prevStatus === 'archived' ? 'Reopen' : 'Close Ticket', 'n');
+            rollbackHandled(prevHandled);
+          });
+        }));
+      } else {
+        rail.appendChild(makeActionBtn('Restore', 'is-approve', 'h', function () {
+          const prevStatus = item.status;
+          const prevHandled = card.classList.contains('is-handled');
+          item.status = 'unread';
+          const logRec = recordAction({
+            itemType: 'message',
+            targetId: item.id,
+            subjectCode: 'TICKET',
+            nickname: item.nickname,
+            snippet: snippetText,
+            actionLabel: 'Restored Ticket',
+            undoLabel: 'Delete',
+            undoEndpoint: '/admin/community/moderate',
+            undoBody: { targetType: 'message', targetId: item.id, action: 'delete' }
+          });
+          showToast('Ticket restored to Messages', logRec);
+          markHandledAndAdvance('Restored');
+          runInBackground(function () {
+            return modFetch('/admin/community/moderate', {
+              method: 'POST',
+              body: { targetType: 'message', targetId: item.id, action: 'restore' }
+            });
+          }, function () {
+            item.status = prevStatus;
+            rollbackHandled(prevHandled);
+          });
+        }));
+      }
+
+      if (item.status !== 'deleted') {
+        rail.appendChild(makeActionBtn('Delete', 'is-danger', 'd', function (btn) {
+          if (!pendingDeleteConfirm.get(item.id)) {
+            pendingDeleteConfirm.set(item.id, true);
+            setRailBtnLabel(btn, 'Confirm Delete', 'd');
+            showToast('Press D or click Delete again to confirm');
+            setTimeout(function () {
+              pendingDeleteConfirm.delete(item.id);
+              if (btn.isConnected) setRailBtnLabel(btn, 'Delete', 'd');
+            }, 3500);
+            return;
+          }
+          pendingDeleteConfirm.delete(item.id);
+          setRailBtnLabel(btn, 'Delete', 'd');
+          const prevStatus = item.status;
+          const prevHandled = card.classList.contains('is-handled');
+          item.status = 'deleted';
+          const logRec = recordAction({
+            itemType: 'message',
+            targetId: item.id,
+            subjectCode: 'TICKET',
+            nickname: item.nickname,
+            snippet: snippetText,
+            actionLabel: 'Deleted Ticket',
+            undoLabel: 'Restore',
+            undoEndpoint: '/admin/community/moderate',
+            undoBody: { targetType: 'message', targetId: item.id, action: 'restore' }
+          });
+          showToast('Ticket deleted (recoverable in Deleted tab)', logRec);
+          markHandledAndAdvance('Deleted');
+          runInBackground(function () {
+            return modFetch('/admin/community/moderate', {
+              method: 'POST',
+              body: { targetType: 'message', targetId: item.id, action: 'delete' }
+            });
+          }, function () {
+            item.status = prevStatus;
+            rollbackHandled(prevHandled);
+          });
+        }));
+      }
     } else if (item.itemType === 'submission') {
       rail.appendChild(makeActionBtn('Merged + Purge', 'is-approve', 'a', function () {
         const prevHandled = card.classList.contains('is-handled');
