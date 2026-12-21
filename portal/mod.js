@@ -595,8 +595,8 @@
     maintainerReplyBox.addEventListener('submit', function (e) {
       e.preventDefault();
       const body = mText.value.trim();
-      if (body.length < 5) {
-        showToast('Reply must be at least 5 characters.');
+      if (body.length < 1) {
+        showToast('Enter a reply message.');
         return;
       }
       mSend.disabled = true;

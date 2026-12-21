@@ -1549,8 +1549,8 @@
 
   function submitComment(opts) {
     const cleanText = String(opts.body || '').trim();
-    if (!opts.media && cleanText.length < 5) {
-      opts.msgEl.textContent = 'Comment must be at least 5 characters (or attach an image/GIF).';
+    if (!opts.media && cleanText.length < 1) {
+      opts.msgEl.textContent = 'Enter a message or attach an image/GIF.';
       return;
     }
     if (isCommunityPaused) {
