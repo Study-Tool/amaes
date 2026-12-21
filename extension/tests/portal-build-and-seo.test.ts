@@ -652,7 +652,7 @@ function createUpgradedPortalFixture(
       <h3>Tools &amp; Project</h3>
       <a href="/search" data-local-href="{{ROOT_REL}}search.html">Search All Questions</a>
       <a href="/install" data-local-href="{{ROOT_REL}}install.html">Get the Extension</a>
-      <a href="/dashboard" data-local-href="{{ROOT_REL}}dashboard.html">Service Status</a>
+      <a href="/dashboard" data-local-href="{{ROOT_REL}}dashboard.html">Dashboard</a>
       <a id="footer-db-link" href="{{RAW_DB_HREF}}" target="_blank" rel="noreferrer">Raw Database</a>
       <a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a>
       <a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a>

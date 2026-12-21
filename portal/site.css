@@ -2865,6 +2865,103 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   transform: translateY(-1px);
 }
 
+.hero-visits-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 10px;
+}
+
+.hero-visits-head {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.hero-visits-kicker {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.hero-visits-link {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hero-visits-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.hero-line-chart-wrap {
+  color: var(--text);
+  min-height: 112px;
+  width: 100%;
+}
+
+.hero-line-svg {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.hero-line-grid {
+  stroke: var(--line);
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+}
+
+.hero-line-stroke {
+  stroke: var(--text);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.hero-line-dot {
+  fill: var(--panel);
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+}
+
+.hero-line-dot.is-current {
+  fill: var(--text);
+  stroke: var(--text);
+}
+
+.hero-line-val {
+  fill: var(--text-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.hero-line-val.is-current {
+  fill: var(--text);
+  font-weight: 700;
+}
+
+.hero-line-lbl {
+  fill: var(--muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.hero-line-lbl.is-current {
+  fill: var(--text);
+}
+
 .traffic-metrics-card {
   background: var(--panel);
   border: 1px solid var(--line);

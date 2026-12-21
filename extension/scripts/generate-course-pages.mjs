@@ -157,7 +157,7 @@ const DEFAULT_FOOTER_TEMPLATE = `<footer class="site-footer">
       <ul>
         <li><a href="/search" data-local-href="{{ROOT_REL}}search.html">Search All Questions</a></li>
         <li><a href="/install" data-local-href="{{ROOT_REL}}install.html">Get the Extension</a></li>
-        <li><a href="/dashboard" data-local-href="{{ROOT_REL}}dashboard.html">Service Status</a></li>
+        <li><a href="/dashboard" data-local-href="{{ROOT_REL}}dashboard.html">Dashboard</a></li>
         <li><a id="footer-db-link" href="{{RAW_DB_HREF}}" target="_blank" rel="noreferrer">Raw Database</a></li>
         <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
         <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
@@ -223,7 +223,7 @@ export function renderUnifiedHeader({ rootRel, coursesRel, programsRel, activeSe
       <a class="github-link${isPrograms ? ' active' : ''}" href="/programs/" data-local-href="${resolvedProgramsRel}"${isPrograms ? ' aria-current="page"' : ''}>Programs</a>
       <a class="github-link${isSearch ? ' active' : ''}" href="/search" data-local-href="${rootRel}search.html"${isSearch ? ' aria-current="page"' : ''}>Search All</a>
       <a class="github-link${isInstall ? ' active' : ''}" href="/install" data-local-href="${rootRel}install.html"${isInstall ? ' aria-current="page"' : ''}>Get Extension</a>
-      <a class="github-link${isDashboard ? ' active' : ''}" href="/dashboard" data-local-href="${rootRel}dashboard.html"${isDashboard ? ' aria-current="page"' : ''}>Service Status</a>
+      <a class="github-link${isDashboard ? ' active' : ''}" href="/dashboard" data-local-href="${rootRel}dashboard.html"${isDashboard ? ' aria-current="page"' : ''}>Dashboard</a>
       <a class="github-link" href="/#terms" data-local-href="${rootRel}index.html#terms">Terms of Use</a>
     </nav>
     <div class="topbar-actions">

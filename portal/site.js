@@ -693,11 +693,119 @@
     }
   });
 
-  // 11. Deferred cookieless aggregate pageview beacon + hybrid Site Visits refresh
+  // 11. Deferred cookieless aggregate pageview beacon + hybrid Site Visits refresh & Home 6-month line graph
   try {
     const pvEls = document.querySelectorAll('[data-live-pageviews]');
+    const heroLineHost = document.getElementById('heroVisitsLineChart');
+    const HERO_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    const renderHeroLineChart = function (monthsMap) {
+      if (!heroLineHost) return;
+      const now = new Date();
+      const curY = now.getUTCFullYear();
+      const curM = now.getUTCMonth();
+      const series = [];
+      for (let offset = 5; offset >= 0; offset -= 1) {
+        const d = new Date(Date.UTC(curY, curM - offset, 1));
+        const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        const rawV = Number(monthsMap && monthsMap[ym] && monthsMap[ym].pageviews);
+        const views = Number.isFinite(rawV) && rawV > 0 ? Math.floor(rawV) : 0;
+        const mName = HERO_MONTHS[d.getUTCMonth()];
+        const showYr = offset === 5 || offset === 0 || d.getUTCMonth() === 0;
+        series.push({
+          ym,
+          views,
+          label: showYr ? `${mName} '${String(d.getUTCFullYear()).slice(2)}` : mName,
+          fullLabel: `${mName} ${d.getUTCFullYear()}`,
+          isCurrent: offset === 0
+        });
+      }
+
+      const maxVal = series.reduce(function (acc, p) { return Math.max(acc, p.views); }, 0);
+      const scaleMax = maxVal > 0 ? maxVal : 10;
+      const svgW = 540;
+      const svgH = 128;
+      const padL = 26;
+      const padR = 26;
+      const padT = 24;
+      const padB = 26;
+      const plotW = svgW - padL - padR;
+      const plotH = svgH - padT - padB;
+      const stepX = plotW / (series.length - 1);
+      const baseY = padT + plotH;
+
+      const pts = series.map(function (p, i) {
+        const x = padL + stepX * i;
+        const y = p.views > 0 ? (baseY - Math.max(4, (p.views / scaleMax) * plotH)) : baseY;
+        return { ...p, x, y };
+      });
+
+      const linePoints = pts.map(function (p) { return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(' ');
+      const areaPath =
+        `M ${pts[0].x.toFixed(1)} ${baseY.toFixed(1)} ` +
+        pts.map(function (p) { return `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`; }).join(' ') +
+        ` L ${pts[pts.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} Z`;
+
+      const gridHtml = [0, 0.5, 1].map(function (frac) {
+        const gy = (padT + plotH * (1 - frac)).toFixed(1);
+        return `<line class="hero-line-grid" x1="${padL}" y1="${gy}" x2="${svgW - padR}" y2="${gy}"></line>`;
+      }).join('');
+
+      const nodesHtml = pts.map(function (p) {
+        const exact = p.views.toLocaleString('en-US');
+        const tip = `${p.fullLabel}: ${exact} visits`;
+        const cls = p.isCurrent ? ' is-current' : '';
+        return (
+          `<g class="hero-line-pt">` +
+            `<title>${tip}</title>` +
+            `<circle class="hero-line-dot${cls}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.isCurrent ? '4.2' : '3.2'}"></circle>` +
+            `<text class="hero-line-val${cls}" x="${p.x.toFixed(1)}" y="${Math.max(13, p.y - 9).toFixed(1)}" text-anchor="middle">${exact}</text>` +
+            `<text class="hero-line-lbl${cls}" x="${p.x.toFixed(1)}" y="${svgH - 7}" text-anchor="middle">${p.label}</text>` +
+          `</g>`
+        );
+      }).join('');
+
+      heroLineHost.innerHTML =
+        `<svg class="hero-line-svg" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">` +
+          `<defs><linearGradient id="heroVisitsAreaGrad" x1="0" y1="0" x2="0" y2="1">` +
+            `<stop offset="0%" stop-color="currentColor" stop-opacity="0.22"></stop>` +
+            `<stop offset="100%" stop-color="currentColor" stop-opacity="0.01"></stop>` +
+          `</linearGradient></defs>` +
+          gridHtml +
+          `<path class="hero-line-area" d="${areaPath}" fill="url(#heroVisitsAreaGrad)"></path>` +
+          `<polyline class="hero-line-stroke" points="${linePoints}" fill="none"></polyline>` +
+          nodesHtml +
+        `</svg>`;
+      heroLineHost.setAttribute(
+        'aria-label',
+        'Last 6 months site visits: ' + pts.map(function (p) { return `${p.fullLabel} ${p.views.toLocaleString('en-US')}`; }).join(', ')
+      );
+    };
+
+    let heroMergedMonths = {};
+    const mergeHeroMonths = function (incoming) {
+      if (!incoming || typeof incoming !== 'object') return heroMergedMonths;
+      Object.keys(incoming).forEach(function (ym) {
+        const v = Number(incoming[ym] && incoming[ym].pageviews);
+        if (!Number.isFinite(v) || v < 0) return;
+        const prev = Number(heroMergedMonths[ym] && heroMergedMonths[ym].pageviews) || 0;
+        heroMergedMonths[ym] = { pageviews: Math.max(prev, Math.floor(v)) };
+      });
+      return heroMergedMonths;
+    };
+
+    if (heroLineHost) {
+      renderHeroLineChart(heroMergedMonths);
+      fetch(resolvePortalPath('data/portal-stats.json'), { cache: 'no-cache', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (localStats) {
+          if (localStats && localStats.months) renderHeroLineChart(mergeHeroMonths(localStats.months));
+        })
+        .catch(function () {});
+    }
+
     const refreshPageviews = function (bypassCache) {
-      if (pvEls.length === 0 || window.location.protocol === 'file:') return;
+      if ((pvEls.length === 0 && !heroLineHost) || window.location.protocol === 'file:') return;
       fetch(`${RELAY_BASE_URL}/v1/portal-stats`, {
         cache: bypassCache ? 'no-store' : 'default',
         headers: { Accept: 'application/json' }
@@ -705,9 +813,10 @@
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (data) {
           if (!data || !data.months || typeof data.months !== 'object') return;
+          const merged = mergeHeroMonths(data.months);
           let remoteTotal = 0;
-          Object.keys(data.months).forEach(function (m) {
-            const v = Number(data.months[m] && data.months[m].pageviews);
+          Object.keys(merged).forEach(function (m) {
+            const v = Number(merged[m] && merged[m].pageviews);
             if (Number.isFinite(v) && v > 0) remoteTotal += Math.floor(v);
           });
           pvEls.forEach(function (el) {
@@ -720,6 +829,7 @@
               el.textContent = exact;
             }
           });
+          if (heroLineHost) renderHeroLineChart(merged);
           try { document.dispatchEvent(new CustomEvent('amaes-portal-stats-updated', { detail: data })); } catch (_) {}
         })
         .catch(function () {});
