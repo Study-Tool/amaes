@@ -1681,6 +1681,8 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
     ].join(' ').toLowerCase();
 
     const reqQuery = `?reqCode=${encodeURIComponent(subj.code)}&reqTitle=${encodeURIComponent(subj.title)}#requests`;
+    const subLevel = grades.includes(11) ? 'shs11' : 'shs12';
+    const contribQuery = `?subCode=${encodeURIComponent(subj.code)}&subTitle=${encodeURIComponent(subj.title)}&subLevel=${subLevel}#contribute`;
     const campusMetaPill = subj.oedAvailable === false
       ? '<span class="shs-meta-pill is-campus">Campus-Dependent</span>'
       : '';
@@ -1698,7 +1700,10 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
       </div>
       <div class="shs-card-foot">
         <span class="comment-time">0 answers yet</span>
-        <a class="button outline compact-btn" href="/community${reqQuery}" data-local-href="../community.html${reqQuery}">Request Answers</a>
+        <div class="shs-card-actions">
+          <a class="button outline compact-btn" href="/community${contribQuery}" data-local-href="../community.html${contribQuery}">Contribute</a>
+          <a class="button outline compact-btn" href="/community${reqQuery}" data-local-href="../community.html${reqQuery}">Request</a>
+        </div>
       </div>
     </article>`;
   }).join('\n');

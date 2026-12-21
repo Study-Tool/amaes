@@ -20,7 +20,7 @@
   <meta name="twitter:description" content="Active AMAOEd &amp; AMAES course discussions and missing course requests.">
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.b4a72d45.css">
+  <link rel="stylesheet" href="assets/site.0e1882dd.css">
 </head>
 <body data-page="community">
   <header class="topbar">
@@ -47,11 +47,12 @@
 
   <main>
     <section class="courses-hero requests-hero">
-      <div class="eyebrow courses-kicker">Community · <span data-live-courses>134</span> Courses · Guest Discussions &amp; Requests</div>
-      <h1>Community Discussions &amp; Requests</h1>
+      <div class="eyebrow courses-kicker">Community · <span data-live-courses>134</span> Courses · Discussions, Requests &amp; Contributions</div>
+      <h1>Community Hub</h1>
       <div class="course-view-tabs" id="communityHubTabs" role="tablist" aria-label="Community sections">
         <button type="button" class="course-view-tab active" data-hub-tab="discussions" role="tab" aria-selected="true">Discussions <span id="hubDiscussionsCount"></span></button>
         <button type="button" class="course-view-tab" data-hub-tab="requests" role="tab" aria-selected="false">Open Requests <span id="hubRequestsCount"></span></button>
+        <button type="button" class="course-view-tab" data-hub-tab="contribute" role="tab" aria-selected="false">Contribute Answers</button>
       </div>
     </section>
 
@@ -128,6 +129,67 @@
         </div>
       </div>
     </section>
+
+    <section id="hubContributePane" class="community-hub-pane" aria-label="Contribute quiz answers and study files" hidden>
+      <div class="request-form-card">
+        <div class="request-form-head">
+          <h2>Contribute Answers</h2>
+          <div class="discussion-guest-bar" id="contribGuestBar"></div>
+        </div>
+
+        <div id="contribCheckinHost"></div>
+
+        <form id="answerContribForm" class="request-form" novalidate>
+          <div class="request-form-row">
+            <div class="request-field">
+              <label for="contribCodeInput">Subject Code</label>
+              <input id="contribCodeInput" type="text" maxlength="16" placeholder="e.g. IT6205A or SHS1105" autocomplete="off" required>
+            </div>
+            <div class="request-field is-wide">
+              <label for="contribTitleInput">Subject Name</label>
+              <input id="contribTitleInput" type="text" maxlength="120" placeholder="e.g. General Mathematics" autocomplete="off" required>
+            </div>
+            <div class="request-field">
+              <label for="contribLevelSelect">Level</label>
+              <select id="contribLevelSelect">
+                <option value="college">College</option>
+                <option value="shs11">SHS — Grade 11</option>
+                <option value="shs12">SHS — Grade 12</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="request-field">
+            <label for="contribFileInput">Upload File(s) — Ctrl+S Moodle Review (.html), Screenshots, PDF, DOCX, or TXT</label>
+            <div id="contribDropzone" class="contrib-dropzone" tabindex="0" role="button" aria-label="Choose or drop files to upload">
+              <input id="contribFileInput" type="file" multiple accept=".html,.htm,.txt,.csv,.json,.md,.docx,.pdf,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp,application/pdf" hidden>
+              <strong>Drop files here or click to browse</strong>
+              <span class="comment-time">Moodle Ctrl+S .html/.htm &amp; .docx are parsed locally in your browser · Images auto-compress to WebP · PDF up to 1.5 MB · Max 5 attachments</span>
+            </div>
+            <div id="contribPreviewList" class="contrib-preview-list" hidden></div>
+            <p class="contrib-privacy-note">Privacy: Saved Moodle HTML pages are scrubbed inside your browser so your name, email, and student ID are never uploaded. Reviewed before publishing.</p>
+          </div>
+
+          <div class="request-field">
+            <label for="contribTextInput">Or Paste Q&amp;A / Study Notes Directly</label>
+            <textarea id="contribTextInput" rows="5" maxlength="50000" placeholder="Paste questions and answers here if you are on mobile or do not have a file..."></textarea>
+          </div>
+
+          <div class="request-field">
+            <label for="contribNotesInput">Optional Note (Term / Quiz / Module)</label>
+            <input id="contribNotesInput" type="text" maxlength="400" placeholder="e.g. Prelim Quiz 1-3, 100% score review">
+          </div>
+
+          <input type="text" name="website" id="contribHoneypot" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <div id="contribInlineCheckinSlot"></div>
+
+          <div class="comment-composer-foot">
+            <span class="comment-form-msg" id="contribFormMsg" role="status" aria-live="polite"></span>
+            <button type="submit" id="contribSubmitBtn" class="button primary compact-btn">Submit Contribution</button>
+          </div>
+        </form>
+      </div>
+    </section>
   </main>
 
   <!-- PORTAL:FOOTER:START -->
@@ -171,6 +233,6 @@
 
   <script src="assets/site.5be194ec.js" defer></script>
   <script src="assets/community.09dd1ab6.js" defer></script>
-  <script src="assets/requests.6473462a.js" defer></script>
+  <script src="assets/requests.9b2814bd.js" defer></script>
 </body>
 </html>

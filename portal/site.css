@@ -4096,6 +4096,86 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   padding-top: 10px;
 }
 
+.shs-card-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.request-field select {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  min-height: 43px;
+  padding: 9px 12px;
+  width: 100%;
+}
+
+.request-field select:focus {
+  border-color: var(--line-strong);
+  outline: none;
+}
+
+.contrib-dropzone {
+  align-items: center;
+  background: var(--bg-subtle);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 16px;
+  text-align: center;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.contrib-dropzone:hover,
+.contrib-dropzone.is-dragover {
+  background: var(--panel-elev);
+  border-color: var(--text);
+}
+
+.contrib-dropzone strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.contrib-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.contrib-chip {
+  align-items: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  display: flex;
+  font-size: 12.5px;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 6px 10px;
+}
+
+.contrib-chip.is-parsed {
+  border-color: var(--status-ok);
+}
+
+.contrib-privacy-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 6px 0 0;
+}
+
 .qa-badge.is-coming-soon {
   background: var(--disclaimer-pill-bg);
   border-color: var(--disclaimer-border);
