@@ -895,10 +895,14 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/amaes-toolkit-logo.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AMAES Toolkit — Course Answers and Discussions">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
+  <meta name="twitter:image" content="${SITE_BASE}/assets/og-courses.png">
   <link rel="icon" type="image/png" href="../../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../../${assets.siteCss}">
@@ -1173,10 +1177,14 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/amaes-toolkit-logo.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AMAES Toolkit — Course Answers and Discussions">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
+  <meta name="twitter:image" content="${SITE_BASE}/assets/og-courses.png">
   <link rel="icon" type="image/png" href="${rootRel}assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="${rootRel}${assets.siteCss}">
@@ -1390,10 +1398,14 @@ function renderCoursesIndex(
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/amaes-toolkit-logo.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AMAES Toolkit — Course Answers and Discussions">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
+  <meta name="twitter:image" content="${SITE_BASE}/assets/og-courses.png">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1577,10 +1589,14 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/amaes-toolkit-logo.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AMAES Toolkit — Academic Programs and Senior High School">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
+  <meta name="twitter:image" content="${SITE_BASE}/assets/og-programs.png">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1735,10 +1751,14 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/amaes-toolkit-logo.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AMAES Toolkit — Senior High School Grade 11 and Grade 12">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
+  <meta name="twitter:image" content="${SITE_BASE}/assets/og-programs.png">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1866,10 +1886,14 @@ function renderProgramDetail(
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/amaes-toolkit-logo.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="AMAES Toolkit — Academic Programs and Senior High School">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
+  <meta name="twitter:image" content="${SITE_BASE}/assets/og-programs.png">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">

@@ -233,7 +233,7 @@
 
     if (recentDiscEl) {
       recentDiscEl.textContent = '';
-      const comments = Array.isArray(summary.recentComments) ? summary.recentComments : [];
+      const comments = (Array.isArray(summary.recentComments) ? summary.recentComments : []).slice(0, 10);
       if (comments.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
