@@ -1033,7 +1033,7 @@
       if (!containerEl.isConnected) return;
       const frag = document.createDocumentFragment();
       const questionRefs = [];
-      const tokenRe = /(https:\/\/study-tool-amaes\.pages\.dev\/[^\s<>()]+)|(^|[\s(])@thread:([a-zA-Z0-9_-]{3,64})\b|(^|[\s(])@([A-Za-z0-9_-]{2,24})(?:#(U?\d{1,5}))?\b|(^|[\s(])#(U?\d{1,5})\b/gi;
+      const tokenRe = /(https:\/\/study-tool-amaes\.pages\.dev\/[^\s<>()]+)|(^|[\s(\["'])@thread:([a-zA-Z0-9_-]{3,64})\b|(^|[\s(\["'])@([A-Za-z0-9_-]{2,24})(?:#(U?\d{1,5}))?\b|(^|[\s(\["'])#(U?\d{1,5})\b/gi;
       let lastIdx = 0;
       let match;
 
@@ -1335,7 +1335,10 @@
           pinBtn.className = 'mention-suggest-pin-btn';
           pinBtn.textContent = '# Question';
           pinBtn.title = 'Pinpoint a specific question inside ' + item.pinpointCode;
-          pinBtn.addEventListener('pointerdown', function (ev) {
+          pinBtn.addEventListener('mousedown', function (ev) {
+            ev.preventDefault();
+          });
+          pinBtn.addEventListener('click', function (ev) {
             ev.preventDefault();
             ev.stopPropagation();
             insertToken('@' + item.pinpointCode + '#', true);
@@ -1343,7 +1346,10 @@
           main.appendChild(pinBtn);
         }
 
-        row.addEventListener('pointerdown', function (ev) {
+        row.addEventListener('mousedown', function (ev) {
+          ev.preventDefault();
+        });
+        row.addEventListener('click', function (ev) {
           ev.preventDefault();
           insertToken(item.insertText, false);
         });
@@ -1369,7 +1375,7 @@
       const caret = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
       const before = textarea.value.slice(0, caret);
 
-      const courseQMatch = before.match(/(^|[\s(])@([A-Za-z0-9_-]{2,20})#([^\n@#]{0,36})$/);
+      const courseQMatch = before.match(/(^|[\s(\["'])@([A-Za-z0-9_-]{2,20})#([^\n@#]{0,36})$/);
       if (courseQMatch) {
         const prefixLen = courseQMatch[1].length;
         return {
@@ -1382,7 +1388,7 @@
       }
 
       if (!isSiteForum && subjectCode) {
-        const localQMatch = before.match(/(^|[\s(])#([^\n@#]{0,36})$/);
+        const localQMatch = before.match(/(^|[\s(\["'])#([^\n@#]{0,36})$/);
         if (localQMatch) {
           const prefixLen = localQMatch[1].length;
           return {
@@ -1395,7 +1401,7 @@
         }
       }
 
-      const entityMatch = before.match(/(^|[\s(])@([^\n@#]{0,30})$/);
+      const entityMatch = before.match(/(^|[\s(\["'])@([^\n@#]{0,30})$/);
       if (entityMatch) {
         const prefixLen = entityMatch[1].length;
         return {
@@ -1625,8 +1631,18 @@
         closeMenu();
       }
     });
+    let menuPointerActive = false;
+    menu.addEventListener('touchstart', function () {
+      menuPointerActive = true;
+    }, { passive: true });
+    menu.addEventListener('touchend', function () {
+      setTimeout(function () { menuPointerActive = false; }, 260);
+    }, { passive: true });
     textarea.addEventListener('blur', function () {
-      setTimeout(closeMenu, 140);
+      setTimeout(function () {
+        if (menuPointerActive || menu.contains(document.activeElement)) return;
+        closeMenu();
+      }, 220);
     });
 
     wrap.appendChild(textarea);

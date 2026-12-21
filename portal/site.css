@@ -1627,6 +1627,10 @@ code {
   flex: 1 1 220px;
 }
 
+.qa-unanswered-foot .qa-discuss-btn {
+  margin-left: auto;
+}
+
 .qa-card.is-jump-highlight,
 .qa-unanswered-card.is-jump-highlight,
 .comment-card.is-jump-highlight {

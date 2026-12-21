@@ -121,6 +121,108 @@
 
   let modCourseMap = null;
   let modCourseMapPromise = null;
+  const modCourseQCache = new Map();
+  const modCourseQPromises = new Map();
+
+  function loadModCourseQuestions(code) {
+    const clean = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (!clean) return Promise.resolve(null);
+    if (modCourseQCache.has(clean)) return Promise.resolve(modCourseQCache.get(clean));
+    if (modCourseQPromises.has(clean)) return modCourseQPromises.get(clean);
+    const p = fetch('/data/courses/' + encodeURIComponent(clean) + '.json', { cache: 'force-cache', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        modCourseQCache.set(clean, d || null);
+        return d || null;
+      })
+      .catch(function () {
+        modCourseQCache.set(clean, null);
+        return null;
+      });
+    modCourseQPromises.set(clean, p);
+    return p;
+  }
+
+  function renderModQuestionPreviews(hostEl, qRefs) {
+    if (!hostEl || !Array.isArray(qRefs) || qRefs.length === 0) return;
+    const seen = new Set();
+    const uniq = [];
+    for (let i = 0; i < qRefs.length && uniq.length < 3; i += 1) {
+      const k = qRefs[i].code + '#' + qRefs[i].qRef;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      uniq.push(qRefs[i]);
+    }
+    if (uniq.length === 0) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'mention-q-cards';
+    hostEl.appendChild(wrap);
+    uniq.forEach(function (ref) {
+      loadModCourseQuestions(ref.code).then(function (data) {
+        if (!wrap.isConnected || !data) return;
+        const m = ref.qRef.match(/^(U?)(\d+)$/i);
+        if (!m) return;
+        const isU = Boolean(m[1]);
+        const idx = parseInt(m[2], 10) - 1;
+        const list = isU ? (data.unansweredQuestions || []) : (data.questions || []);
+        const item = list[idx];
+        if (!item) return;
+
+        const card = document.createElement('a');
+        card.className = 'mention-q-card';
+        card.href = (data.canonicalPath || ('/courses/?q=' + encodeURIComponent(ref.code))) + '#q-' + ref.qRef.toLowerCase();
+        card.target = '_blank';
+        card.rel = 'noopener noreferrer';
+
+        const top = document.createElement('div');
+        top.className = 'mention-q-card-top';
+        const refTag = document.createElement('strong');
+        refTag.className = 'mention-q-card-ref';
+        refTag.textContent = ref.code + ' · #' + ref.qRef;
+        const badge = document.createElement('span');
+        if (isU) {
+          badge.className = item.brokenKey ? 'qa-badge is-broken-key' : 'qa-badge is-known-wrong';
+          badge.textContent = item.brokenKey ? 'Broken Key' : 'Known Wrong';
+        } else {
+          badge.className = item.verified ? 'qa-badge is-verified' : 'qa-badge is-unverified';
+          badge.textContent = item.verified ? 'Verified' : 'Unverified';
+        }
+        const openLbl = document.createElement('span');
+        openLbl.className = 'mention-q-card-jump';
+        openLbl.textContent = 'Open question';
+        top.appendChild(refTag);
+        top.appendChild(badge);
+        top.appendChild(openLbl);
+
+        const qEl = document.createElement('div');
+        qEl.className = 'mention-q-card-q';
+        qEl.textContent = String(item.question || '').slice(0, 180);
+
+        const aEl = document.createElement('div');
+        aEl.className = 'mention-q-card-a';
+        if (!isU && item.answer) {
+          const lbl = document.createElement('span');
+          lbl.textContent = 'Stored Answer: ';
+          const st = document.createElement('strong');
+          st.textContent = String(item.answer).slice(0, 120);
+          aEl.appendChild(lbl);
+          aEl.appendChild(st);
+        } else if (Array.isArray(item.wrongAnswers) && item.wrongAnswers.length > 0) {
+          const lbl = document.createElement('span');
+          lbl.textContent = 'Known Wrong: ';
+          const st = document.createElement('strong');
+          st.textContent = item.wrongAnswers.join(' | ').slice(0, 120);
+          aEl.appendChild(lbl);
+          aEl.appendChild(st);
+        }
+
+        card.appendChild(top);
+        card.appendChild(qEl);
+        if (aEl.childNodes.length > 0) card.appendChild(aEl);
+        wrap.appendChild(card);
+      });
+    });
+  }
 
   function loadModCourseMap() {
     if (modCourseMap) return Promise.resolve(modCourseMap);
@@ -154,14 +256,15 @@
     return modCourseMapPromise;
   }
 
-  function renderModRichText(el, rawText, fallbackSubjectCode) {
+  function renderModRichText(el, rawText, fallbackSubjectCode, previewHostEl) {
     const text = String(rawText || '');
     el.textContent = text;
     if (!text || (!text.includes('@') && !text.includes('#') && !text.includes('study-tool-amaes.pages.dev'))) return;
     loadModCourseMap().then(function (map) {
       if (!el.isConnected) return;
       el.textContent = '';
-      const tokenRe = /(https:\/\/study-tool-amaes\.pages\.dev\/[^\s<>()]+)|(^|[\s(])@([A-Za-z0-9_-]{2,24})(?:#(U?\d{1,5}))?\b|(^|[\s(])#(U?\d{1,5})\b/gi;
+      const qRefs = [];
+      const tokenRe = /(https:\/\/study-tool-amaes\.pages\.dev\/[^\s<>()]+)|(^|[\s(\["'])@([A-Za-z0-9_-]{2,24})(?:#(U?\d{1,5}))?\b|(^|[\s(\["'])#(U?\d{1,5})\b/gi;
       let lastIdx = 0;
       let match;
       const ctxCode = String(fallbackSubjectCode || '').toUpperCase();
@@ -198,6 +301,9 @@
             a.href = qRef ? (entry.href + '#q-' + qRef.toLowerCase()) : entry.href;
             a.textContent = qRef ? (entry.code + ' #' + qRef) : (entry.code + ' · ' + entry.title);
             el.appendChild(a);
+            if (qRef && entry.code !== 'GENERAL' && entry.code !== 'TOOLKIT' && entry.code !== 'SHS') {
+              qRefs.push({ code: entry.code, qRef: qRef });
+            }
           } else {
             el.appendChild(document.createTextNode('@' + match[3] + (match[4] ? ('#' + match[4]) : '')));
           }
@@ -213,6 +319,7 @@
             a.href = entry.href + '#q-' + qRef.toLowerCase();
             a.textContent = entry.code + ' #' + qRef;
             el.appendChild(a);
+            qRefs.push({ code: entry.code, qRef: qRef });
           } else {
             el.appendChild(document.createTextNode('#' + match[6]));
           }
@@ -221,6 +328,9 @@
       }
       if (lastIdx < text.length) {
         el.appendChild(document.createTextNode(text.slice(lastIdx)));
+      }
+      if (previewHostEl && qRefs.length > 0) {
+        renderModQuestionPreviews(previewHostEl, qRefs);
       }
     });
   }
@@ -646,8 +756,11 @@
     if (item.body) {
       const bodyP = document.createElement('p');
       bodyP.className = 'mod-card-body';
-      renderModRichText(bodyP, item.body, item.subjectCode);
+      const modQHost = document.createElement('div');
+      modQHost.className = 'mention-q-host';
+      renderModRichText(bodyP, item.body, item.subjectCode, modQHost);
       mainCol.appendChild(bodyP);
+      mainCol.appendChild(modQHost);
     }
 
     // Media preview area (comment GIF / uploaded WebP / image link)

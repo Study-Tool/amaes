@@ -572,6 +572,11 @@
       el.hidden = false;
       try {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(function () {
+          if (el.isConnected && !el.hidden) {
+            try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+          }
+        }, 220);
       } catch (_) {
         el.scrollIntoView();
       }
