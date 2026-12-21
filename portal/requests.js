@@ -271,13 +271,14 @@
 
           const body = document.createElement('p');
           body.className = 'comment-body';
-          body.textContent = c.body;
+          const fallbackMedia = c.media ? (c.media.type === 'gif' ? '[GIF]' : '[Image attachment]') : '';
+          body.textContent = c.body || fallbackMedia;
 
           const foot = document.createElement('div');
           foot.className = 'request-card-foot';
           const meta = document.createElement('span');
           meta.className = 'comment-time';
-          meta.textContent = Number(c.upvotes || 0).toLocaleString('en-US') + ' upvotes' + (c.isReply ? ' · Reply' : '');
+          meta.textContent = Number(c.upvotes || 0).toLocaleString('en-US') + ' upvotes' + (c.isPinned ? ' · Pinned' : '') + (c.isReply ? ' · Reply' : '');
           const openLbl = document.createElement('span');
           openLbl.className = 'inline-text-link';
           openLbl.textContent = 'Open Discussion';

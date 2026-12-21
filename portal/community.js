@@ -774,6 +774,100 @@
   let communityPauseReason = '';
   let gifPickerEnabled = false;
 
+  function createExpiredMediaPlaceholder(labelText) {
+    const box = document.createElement('div');
+    box.className = 'comment-media-expired';
+    box.setAttribute('role', 'note');
+
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNs, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('width', '16');
+    icon.setAttribute('height', '16');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '1.8');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    icon.setAttribute('aria-hidden', 'true');
+    const rect = document.createElementNS(svgNs, 'rect');
+    rect.setAttribute('x', '3');
+    rect.setAttribute('y', '5');
+    rect.setAttribute('width', '18');
+    rect.setAttribute('height', '14');
+    rect.setAttribute('rx', '2');
+    const slash = document.createElementNS(svgNs, 'line');
+    slash.setAttribute('x1', '3');
+    slash.setAttribute('y1', '19');
+    slash.setAttribute('x2', '21');
+    slash.setAttribute('y2', '5');
+    icon.appendChild(rect);
+    icon.appendChild(slash);
+
+    const text = document.createElement('span');
+    text.textContent = labelText || 'Image link expired or unavailable';
+    box.appendChild(icon);
+    box.appendChild(text);
+    return box;
+  }
+
+  function testExternalImageUrl(rawUrl) {
+    return new Promise(function (resolve, reject) {
+      let parsed;
+      try {
+        parsed = new URL(rawUrl);
+      } catch (_) {
+        reject(new Error('Enter a valid HTTPS image URL.'));
+        return;
+      }
+      if (parsed.protocol !== 'https:') {
+        reject(new Error('Image link must start with https://'));
+        return;
+      }
+      if (/\.(?:svgz?|html?|php|js|css|pdf|zip)$/i.test(parsed.pathname || '')) {
+        reject(new Error('Only direct static image links (PNG, JPG, WebP, GIF) are allowed — not SVG or webpage links.'));
+        return;
+      }
+      const host = parsed.hostname.toLowerCase();
+      if (/^(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|rb\.gy|is\.gd|cutt\.ly|grabify\.link|iplogger\.)/i.test(host)) {
+        reject(new Error('Shortened or redirect links are not allowed. Paste the direct image URL instead.'));
+        return;
+      }
+      const isExpiringHost = host === 'cdn.discordapp.com' || host === 'media.discordapp.net';
+      const probe = new Image();
+      let settled = false;
+      const timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        probe.src = '';
+        reject(new Error('Timed out loading that image URL. Check that it is a public direct image link, or use Add Image instead.'));
+      }, 6500);
+      probe.referrerPolicy = 'no-referrer';
+      probe.onload = function () {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (!probe.naturalWidth || !probe.naturalHeight) {
+          reject(new Error('That URL did not return a valid image.'));
+          return;
+        }
+        resolve({
+          url: rawUrl,
+          width: probe.naturalWidth,
+          height: probe.naturalHeight,
+          isExpiringHost: isExpiringHost
+        });
+      };
+      probe.onerror = function () {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error('Could not load that image URL (it may be a webpage link, expired, or hotlink-blocked). Use Add Image to upload directly instead.'));
+      };
+      probe.src = rawUrl;
+    });
+  }
+
   function openMediaLightbox(imgUrl, caption) {
     const existing = document.getElementById('amaesMediaLightbox');
     if (existing) existing.remove();
@@ -1170,16 +1264,31 @@
           msgEl.textContent = 'Enter a valid HTTPS image URL.';
           return;
         }
-        msgEl.textContent = '';
-        pendingComposerMedia = {
-          type: 'image_link',
-          url: raw,
-          previewUrl: raw,
-          alt: ''
-        };
-        mediaPanel.hidden = true;
-        mediaPanel.removeAttribute('data-panel-mode');
-        renderMediaPreview();
+        attachBtn.disabled = true;
+        msgEl.textContent = 'Checking image link...';
+        testExternalImageUrl(raw)
+          .then(function (info) {
+            msgEl.textContent = info.isExpiringHost
+              ? 'Note: Discord links usually expire within 24 hours. Use "Add Image" instead if you want it saved permanently.'
+              : '';
+            pendingComposerMedia = {
+              type: 'image_link',
+              url: info.url,
+              previewUrl: info.url,
+              width: info.width,
+              height: info.height,
+              alt: ''
+            };
+            mediaPanel.hidden = true;
+            mediaPanel.removeAttribute('data-panel-mode');
+            renderMediaPreview();
+          })
+          .catch(function (err) {
+            msgEl.textContent = (err && err.message) ? err.message : 'Could not load that image URL.';
+          })
+          .finally(function () {
+            attachBtn.disabled = false;
+          });
       });
       row.appendChild(urlInput);
       row.appendChild(attachBtn);
@@ -1570,6 +1679,14 @@
         imgEl.addEventListener('click', function () {
           openMediaLightbox(resolvedUrl, imgEl.alt);
         });
+        imgEl.addEventListener('error', function () {
+          mediaWrap.textContent = '';
+          mediaWrap.appendChild(createExpiredMediaPlaceholder(
+            node.media.type === 'gif'
+              ? 'GIF unavailable'
+              : 'Image link expired or unavailable'
+          ));
+        });
         mediaWrap.appendChild(imgEl);
         card.appendChild(mediaWrap);
       } else if (node.media.status === 'pending') {
@@ -1577,6 +1694,11 @@
         pendingNote.className = 'comment-media-pending';
         pendingNote.textContent = 'Image attached · pending moderator approval before public display.';
         card.appendChild(pendingNote);
+      } else if (node.media.status === 'expired') {
+        const mediaWrap = document.createElement('div');
+        mediaWrap.className = 'comment-media-wrap';
+        mediaWrap.appendChild(createExpiredMediaPlaceholder('Archived image expired after 120-day retention window'));
+        card.appendChild(mediaWrap);
       }
     }
 

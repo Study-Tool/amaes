@@ -510,8 +510,14 @@
         mediaBox.appendChild(mediaStatus);
         loadProtectedMediaInto(item.media.mediaId, img, mediaStatus);
       } else if (item.media.url) {
+        let hostLabel = '';
+        try { hostLabel = new URL(item.media.url).hostname; } catch (_) {}
         img.src = item.media.url;
-        mediaStatus.textContent = item.media.type + ' · ' + item.media.url;
+        mediaStatus.textContent = item.media.type + (hostLabel ? (' · Host: ' + hostLabel) : '') + ' · ' + item.media.url;
+        img.addEventListener('error', function () {
+          img.hidden = true;
+          mediaStatus.textContent = 'External image failed to load or expired (' + (hostLabel || 'invalid URL') + ') — safe to Reject Image.';
+        });
         mediaBox.appendChild(img);
         mediaBox.appendChild(mediaStatus);
       } else {
