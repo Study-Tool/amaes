@@ -19,10 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Study-Tool/amaes
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout Study-Tool/database
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Study-Tool/database
           path: database
