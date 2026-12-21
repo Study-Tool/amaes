@@ -935,6 +935,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   <link rel="icon" type="image/png" href="../../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
+  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../../${assets.siteCss}">
@@ -1227,6 +1228,7 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <link rel="icon" type="image/png" href="${rootRel}assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
+  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="${rootRel}${assets.siteCss}">
@@ -1453,6 +1455,7 @@ function renderCoursesIndex(
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
+  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1651,6 +1654,7 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
+  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1818,6 +1822,7 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
+  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1958,6 +1963,7 @@ function renderProgramDetail(
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
+  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">

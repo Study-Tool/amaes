@@ -899,12 +899,18 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
   if (!isModPage && !/<link rel="manifest"/.test(html) && /<link rel="icon"/.test(html)) {
     html = html.replace(
       /(<link rel="icon"[^>]*>)/,
-      `$1\n  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">\n  <link rel="manifest" href="/site.webmanifest">\n  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">\n  <meta name="theme-color" content="#0c0d10">`
+      `$1\n  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">\n  <link rel="manifest" href="/site.webmanifest">\n  <meta name="theme-color" content="#0c0d10">`
     );
   } else if (isModPage && !/<meta name="theme-color"/.test(html) && /<link rel="icon"/.test(html)) {
     html = html.replace(
       /(<link rel="icon"[^>]*>)/,
       `$1\n  <meta name="theme-color" content="#0c0d10">`
+    );
+  }
+  if (!isModPage && !/opensearch\.xml/.test(html) && /<link rel="manifest"[^>]*>/.test(html)) {
+    html = html.replace(
+      /(<link rel="manifest"[^>]*>)/,
+      `$1\n  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">`
     );
   }
 
