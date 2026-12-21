@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T04:41:21.444Z",
+  "updatedAt": "2026-12-21T04:52:08.840Z",
   "lastSyncedMonth": "2026-12",
   "totals": {
-    "pageviews": 18,
-    "courseViews": 5
+    "pageviews": 19,
+    "courseViews": 6
   },
   "months": {
     "2026-12": {
-      "pageviews": 18,
+      "pageviews": 19,
       "pages": {
-        "course": 5,
+        "course": 6,
         "courses": 2,
         "dashboard": 2,
         "home": 2,
@@ -22,6 +22,7 @@
       "subjects": {
         "ACTG6144": 1,
         "CS6105": 1,
+        "CS6205": 1,
         "CS6301": 1,
         "ITE6200": 1,
         "TAX6148": 1
@@ -39,6 +40,12 @@
       "code": "CS6105",
       "title": "Discrete Mathematics",
       "canonicalPath": "/courses/cs/discrete-mathematics-cs6105",
+      "views": 1
+    },
+    {
+      "code": "CS6205",
+      "title": "Automata Theory and Formal Languages",
+      "canonicalPath": "/courses/cs/automata-theory-and-formal-languages-cs6205",
       "views": 1
     },
     {

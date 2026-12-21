@@ -3891,6 +3891,60 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   margin: 4px 0 0;
 }
 
+.guest-verified-bar {
+  align-items: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  margin: 4px 0 0;
+  padding: 9px 12px;
+}
+
+.guest-verified-left,
+.guest-verified-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guest-verified-icon {
+  color: var(--status-ok);
+  flex: 0 0 auto;
+}
+
+.guest-verified-label {
+  color: var(--status-ok);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.guest-verified-sep {
+  color: var(--muted);
+}
+
+.guest-locked-tag {
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+}
+
+.empty-state.is-retryable {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  justify-content: center;
+}
+
 @media (max-width: 720px) {
   .home-community-grid {
     grid-template-columns: 1fr;

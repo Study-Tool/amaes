@@ -7,6 +7,7 @@
   const STORAGE_GUEST_SESSION = 'amaes_portal_guest_session';
   const STORAGE_GUEST_NICK = 'amaes_portal_guest_nick';
   const STORAGE_GUEST_EXP = 'amaes_portal_guest_exp';
+  const STORAGE_GUEST_LOCKED = 'amaes_portal_guest_locked';
   const STORAGE_REMEMBER = 'amaes_portal_guest_remember';
 
   const ADJECTIVES = [
@@ -22,7 +23,8 @@
     guestToken: '',
     sessionToken: '',
     nickname: '',
-    expiresAt: 0
+    expiresAt: 0,
+    locked: false
   };
   let activeSiteKey = DEFAULT_TURNSTILE_SITE_KEY;
   let turnstileLoadPromise = null;
@@ -96,12 +98,18 @@
       const nick = readStorage(store, STORAGE_GUEST_NICK);
       const exp = Number(readStorage(store, STORAGE_GUEST_EXP) || 0);
       const gTok = readStorage(store, STORAGE_GUEST_TOKEN) || '';
+      const locked = readStorage(store, STORAGE_GUEST_LOCKED) === '1';
       if (tok && nick && Number.isFinite(exp) && exp > now + 30000) {
-        memoryState = { guestToken: gTok, sessionToken: tok, nickname: nick, expiresAt: exp };
+        memoryState = { guestToken: gTok, sessionToken: tok, nickname: nick, expiresAt: exp, locked: locked };
         return { ...memoryState };
       }
     }
     return null;
+  }
+
+  function isPersistentGuestRemembered() {
+    const ls = typeof localStorage !== 'undefined' ? localStorage : null;
+    return readStorage(ls, STORAGE_REMEMBER) === '1';
   }
 
   function getOrCreateGuestToken(persistLocal) {
@@ -117,32 +125,50 @@
     return tok;
   }
 
-  function saveGuestSession({ guestToken, sessionToken, nickname, expiresAt }, persistLocal) {
+  function saveGuestSession({ guestToken, sessionToken, nickname, expiresAt, locked }, persistLocal) {
     const expMs = typeof expiresAt === 'number' ? expiresAt : Date.parse(expiresAt || '') || (Date.now() + 24 * 60 * 60 * 1000);
-    memoryState = { guestToken, sessionToken, nickname, expiresAt: expMs };
+    const isLocked = Boolean(locked);
+    memoryState = { guestToken, sessionToken, nickname, expiresAt: expMs, locked: isLocked };
     const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
     const ls = typeof localStorage !== 'undefined' ? localStorage : null;
     writeStorage(ss, STORAGE_GUEST_TOKEN, guestToken);
     writeStorage(ss, STORAGE_GUEST_SESSION, sessionToken);
     writeStorage(ss, STORAGE_GUEST_NICK, nickname);
     writeStorage(ss, STORAGE_GUEST_EXP, String(expMs));
+    writeStorage(ss, STORAGE_GUEST_LOCKED, isLocked ? '1' : '0');
     if (persistLocal) {
       writeStorage(ls, STORAGE_REMEMBER, '1');
       writeStorage(ls, STORAGE_GUEST_TOKEN, guestToken);
       writeStorage(ls, STORAGE_GUEST_SESSION, sessionToken);
       writeStorage(ls, STORAGE_GUEST_NICK, nickname);
       writeStorage(ls, STORAGE_GUEST_EXP, String(expMs));
+      writeStorage(ls, STORAGE_GUEST_LOCKED, isLocked ? '1' : '0');
     } else {
       removeStorage(ls, STORAGE_REMEMBER);
       removeStorage(ls, STORAGE_GUEST_TOKEN);
       removeStorage(ls, STORAGE_GUEST_SESSION);
       removeStorage(ls, STORAGE_GUEST_NICK);
       removeStorage(ls, STORAGE_GUEST_EXP);
+      removeStorage(ls, STORAGE_GUEST_LOCKED);
     }
   }
 
+  function updateGuestSession(patch) {
+    const current = loadGuestSession();
+    if (!current || !patch) return current;
+    const persistLocal = isPersistentGuestRemembered();
+    saveGuestSession({
+      guestToken: current.guestToken || getOrCreateGuestToken(persistLocal),
+      sessionToken: patch.sessionToken || current.sessionToken,
+      nickname: patch.nickname || current.nickname,
+      expiresAt: patch.expiresAt || current.expiresAt,
+      locked: typeof patch.locked === 'boolean' ? patch.locked : current.locked
+    }, persistLocal);
+    return loadGuestSession();
+  }
+
   function clearGuestSession() {
-    memoryState = { guestToken: '', sessionToken: '', nickname: '', expiresAt: 0 };
+    memoryState = { guestToken: '', sessionToken: '', nickname: '', expiresAt: 0, locked: false };
     const stores = [
       typeof sessionStorage !== 'undefined' ? sessionStorage : null,
       typeof localStorage !== 'undefined' ? localStorage : null
@@ -152,8 +178,131 @@
       removeStorage(st, STORAGE_GUEST_SESSION);
       removeStorage(st, STORAGE_GUEST_NICK);
       removeStorage(st, STORAGE_GUEST_EXP);
+      removeStorage(st, STORAGE_GUEST_LOCKED);
       removeStorage(st, STORAGE_REMEMBER);
     });
+  }
+
+  function rerollGuestNickname() {
+    const current = loadGuestSession();
+    if (!current || current.locked) {
+      return Promise.resolve({ ok: false, locked: Boolean(current && current.locked), session: current });
+    }
+    return apiFetch('/v1/guest/reroll', {
+      method: 'POST',
+      body: { preferredNickname: generateNickname() }
+    }).then(function (res) {
+      if (res.ok && res.data && res.data.sessionToken) {
+        const updated = updateGuestSession({
+          sessionToken: res.data.sessionToken,
+          nickname: res.data.nickname,
+          expiresAt: res.data.expiresAt,
+          locked: Boolean(res.data.locked)
+        });
+        return { ok: true, locked: Boolean(updated && updated.locked), session: updated };
+      }
+      if (res.status === 409 && res.data && res.data.locked) {
+        const updated = updateGuestSession({
+          sessionToken: res.data.sessionToken || current.sessionToken,
+          nickname: res.data.nickname || current.nickname,
+          expiresAt: res.data.expiresAt || current.expiresAt,
+          locked: true
+        });
+        return { ok: false, locked: true, session: updated, error: res.data.error };
+      }
+      return { ok: false, locked: false, session: loadGuestSession(), error: (res.data && res.data.error) || 'Could not change name right now.' };
+    }).catch(function () {
+      return { ok: false, locked: false, session: loadGuestSession(), error: 'Network error while changing name.' };
+    });
+  }
+
+  function renderVerifiedInlineBar(hostEl, sess, options) {
+    if (!hostEl || !sess) return;
+    const opts = options || {};
+    hostEl.textContent = '';
+
+    const bar = document.createElement('div');
+    bar.className = 'guest-verified-bar';
+    bar.setAttribute('role', 'status');
+
+    const left = document.createElement('div');
+    left.className = 'guest-verified-left';
+
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNs, 'svg');
+    icon.setAttribute('viewBox', '0 0 16 16');
+    icon.setAttribute('width', '15');
+    icon.setAttribute('height', '15');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('class', 'guest-verified-icon');
+    const circle = document.createElementNS(svgNs, 'circle');
+    circle.setAttribute('cx', '8');
+    circle.setAttribute('cy', '8');
+    circle.setAttribute('r', '7');
+    circle.setAttribute('fill', 'none');
+    circle.setAttribute('stroke', 'currentColor');
+    circle.setAttribute('stroke-width', '1.6');
+    const path = document.createElementNS(svgNs, 'path');
+    path.setAttribute('d', 'M4.8 8.2L7 10.4L11.4 5.8');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.7');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    icon.appendChild(circle);
+    icon.appendChild(path);
+
+    const verifiedText = document.createElement('span');
+    verifiedText.className = 'guest-verified-label';
+    verifiedText.textContent = 'Verified';
+
+    const sep = document.createElement('span');
+    sep.className = 'guest-verified-sep';
+    sep.textContent = '·';
+
+    const nickBadge = document.createElement('span');
+    nickBadge.className = 'guest-nick-badge';
+    nickBadge.textContent = sess.nickname;
+
+    left.appendChild(icon);
+    left.appendChild(verifiedText);
+    left.appendChild(sep);
+    left.appendChild(nickBadge);
+
+    const right = document.createElement('div');
+    right.className = 'guest-verified-actions';
+
+    if (sess.locked) {
+      const lockedTag = document.createElement('span');
+      lockedTag.className = 'guest-locked-tag';
+      lockedTag.title = 'Handle locks after your first post so replies stay consistent';
+      lockedTag.textContent = 'Handle locked';
+      right.appendChild(lockedTag);
+    } else {
+      const rerollBtn = document.createElement('button');
+      rerollBtn.type = 'button';
+      rerollBtn.className = 'button outline compact-btn guest-reroll-btn';
+      rerollBtn.textContent = 'New Name';
+      rerollBtn.addEventListener('click', function () {
+        rerollBtn.disabled = true;
+        rerollGuestNickname()
+          .then(function (result) {
+            const updated = loadGuestSession();
+            if (updated) {
+              renderVerifiedInlineBar(hostEl, updated, opts);
+            }
+            if (typeof opts.onUpdated === 'function') opts.onUpdated(updated, result);
+          })
+          .finally(function () {
+            rerollBtn.disabled = false;
+          });
+      });
+      right.appendChild(rerollBtn);
+    }
+
+    bar.appendChild(left);
+    bar.appendChild(right);
+    hostEl.appendChild(bar);
   }
 
   function setSiteKey(key) {
@@ -209,7 +358,7 @@
     const existing = loadGuestSession();
     hostEl.textContent = '';
     if (existing) {
-      if (typeof opts.onVerified === 'function') opts.onVerified(existing);
+      renderVerifiedInlineBar(hostEl, existing, opts);
       return null;
     }
 
@@ -266,6 +415,18 @@
     let widgetId = null;
     let active = true;
 
+    function showRetryButton(message) {
+      statusEl.textContent = message + ' ';
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'button outline compact-btn';
+      retryBtn.textContent = 'Retry';
+      retryBtn.addEventListener('click', function () {
+        mountInlineCheckin(hostEl, opts);
+      });
+      statusEl.appendChild(retryBtn);
+    }
+
     if (!activeSiteKey) {
       statusEl.textContent = 'Verification is not configured.';
       return null;
@@ -309,21 +470,29 @@
                   guestToken: guestToken,
                   sessionToken: result.data.sessionToken,
                   nickname: result.data.nickname,
-                  expiresAt: result.data.expiresAt
+                  expiresAt: result.data.expiresAt,
+                  locked: Boolean(result.data.locked)
                 }, persistLocal);
                 active = false;
-                if (widgetId !== null && turnstile.remove) {
-                  try { turnstile.remove(widgetId); } catch (_) {}
-                }
-                hostEl.textContent = '';
-                if (typeof opts.onVerified === 'function') opts.onVerified(loadGuestSession());
+                const verifiedSession = loadGuestSession();
+                statusEl.textContent = 'Verified as ' + verifiedSession.nickname + '.';
+                if (typeof opts.onVerified === 'function') opts.onVerified(verifiedSession);
+                setTimeout(function () {
+                  if (widgetId !== null && turnstile.remove) {
+                    try { turnstile.remove(widgetId); } catch (_) {}
+                  }
+                  const latest = loadGuestSession();
+                  if (latest && hostEl.isConnected) {
+                    renderVerifiedInlineBar(hostEl, latest, opts);
+                  }
+                }, 900);
               })
               .catch(function () {
-                if (active) statusEl.textContent = 'Network error during verification. Please retry.';
+                if (active) showRetryButton('Network error during verification.');
               });
           },
           'error-callback': function () {
-            if (active) statusEl.textContent = 'Verification check errored. Refresh or retry.';
+            if (active) showRetryButton('Verification check errored.');
           },
           'expired-callback': function () {
             if (active) statusEl.textContent = 'Verification expired. Please verify again.';
@@ -332,7 +501,7 @@
       })
       .catch(function (err) {
         if (active) {
-          statusEl.textContent = err && err.message ? err.message : 'Verification widget could not load.';
+          showRetryButton((err && err.message) ? err.message : 'Verification widget could not load.');
         }
       });
 
@@ -476,7 +645,8 @@
                     guestToken: guestToken,
                     sessionToken: result.data.sessionToken,
                     nickname: result.data.nickname,
-                    expiresAt: result.data.expiresAt
+                    expiresAt: result.data.expiresAt,
+                    locked: Boolean(result.data.locked)
                   };
                   saveGuestSession(saved, persistLocal);
                   settled = true;
@@ -545,7 +715,10 @@
     globalThis.AMAESCommunity = {
       RELAY_BASE_URL: RELAY_BASE_URL,
       loadGuestSession: loadGuestSession,
+      updateGuestSession: updateGuestSession,
       clearGuestSession: clearGuestSession,
+      rerollGuestNickname: rerollGuestNickname,
+      renderVerifiedInlineBar: renderVerifiedInlineBar,
       mountInlineCheckin: mountInlineCheckin,
       ensureGuestSession: ensureGuestSession,
       setSiteKey: setSiteKey,
@@ -602,28 +775,28 @@
     const sess = loadGuestSession();
     if (!sess) return;
     const badge = document.createElement('span');
-    badge.className = 'guest-session-pill';
-    badge.textContent = 'Guest: ' + sess.nickname;
-    const resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'comment-action-btn';
-    resetBtn.textContent = 'Reset ID';
-    resetBtn.addEventListener('click', function () {
-      clearGuestSession();
-      renderGuestBar(guestBarEl);
-      const inlineHost = document.getElementById('rootCommentCheckinSlot');
-      if (inlineHost) {
-        mountInlineCheckin(inlineHost, {
-          onVerified: function () {
-            renderGuestBar(guestBarEl);
-            fetchComments();
-          }
-        });
-      }
-      fetchComments();
-    });
+    badge.className = 'guest-session-pill' + (sess.locked ? ' is-locked' : '');
+    badge.textContent = 'Guest: ' + sess.nickname + (sess.locked ? ' · Locked' : '');
+    if (sess.locked) {
+      badge.title = 'Handle locks after your first post so replies stay consistent';
+    }
     guestBarEl.appendChild(badge);
-    guestBarEl.appendChild(resetBtn);
+  }
+
+  function syncRootInlineBar() {
+    const inlineHost = document.getElementById('rootCommentCheckinSlot');
+    const guestBar = document.getElementById('discussionGuestBar');
+    if (guestBar) renderGuestBar(guestBar);
+    if (!inlineHost || window.location.protocol === 'file:') return;
+    mountInlineCheckin(inlineHost, {
+      onVerified: function () {
+        if (guestBar) renderGuestBar(guestBar);
+        fetchComments();
+      },
+      onUpdated: function () {
+        if (guestBar) renderGuestBar(guestBar);
+      }
+    });
   }
 
   function renderSectionShell() {
@@ -751,15 +924,7 @@
     section.appendChild(form);
     section.appendChild(listEl);
 
-    renderGuestBar(guestBar);
-    if (!loadGuestSession() && window.location.protocol !== 'file:') {
-      mountInlineCheckin(inlineCheckinSlot, {
-        onVerified: function () {
-          renderGuestBar(guestBar);
-          fetchComments();
-        }
-      });
-    }
+    syncRootInlineBar();
   }
 
   function submitComment(opts) {
@@ -773,8 +938,7 @@
 
     ensureGuestSession(opts.checkinHost)
       .then(function () {
-        const gb = document.getElementById('discussionGuestBar');
-        if (gb) renderGuestBar(gb);
+        syncRootInlineBar();
         return apiFetch('/v1/comments', {
           method: 'POST',
           body: {
@@ -789,6 +953,10 @@
         if (!res.ok || !res.data || !res.data.comment) {
           opts.msgEl.textContent = (res.data && res.data.error) || 'Could not post comment.';
           return;
+        }
+        if (res.data.guestSession) {
+          updateGuestSession(res.data.guestSession);
+          syncRootInlineBar();
         }
         loadedComments.push(res.data.comment);
         if (opts.onSuccess) opts.onSuccess();
@@ -870,8 +1038,7 @@
         voteBtn.disabled = true;
         ensureGuestSession(checkinHost)
           .then(function () {
-            const gb = document.getElementById('discussionGuestBar');
-            if (gb) renderGuestBar(gb);
+            syncRootInlineBar();
             return apiFetch('/v1/comments/' + encodeURIComponent(node.id) + '/vote', { method: 'POST' });
           })
           .then(function (res) {
@@ -975,6 +1142,7 @@
           reportBtn.disabled = true;
           ensureGuestSession(checkinHost)
             .then(function () {
+              syncRootInlineBar();
               return apiFetch('/v1/community/flag', {
                 method: 'POST',
                 body: { targetType: 'comment', targetId: node.id, reason: 'spam' }
@@ -1079,8 +1247,20 @@
         if (listEl) {
           listEl.textContent = '';
           const err = document.createElement('div');
-          err.className = 'empty-state';
-          err.textContent = 'Could not load discussion right now.';
+          err.className = 'empty-state is-retryable';
+          const txt = document.createElement('span');
+          txt.textContent = 'Could not load discussion right now.';
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'button outline compact-btn';
+          retryBtn.textContent = 'Retry';
+          retryBtn.addEventListener('click', function () {
+            retryBtn.disabled = true;
+            if (!loadGuestSession()) syncRootInlineBar();
+            fetchComments();
+          });
+          err.appendChild(txt);
+          err.appendChild(retryBtn);
           listEl.appendChild(err);
         }
       });

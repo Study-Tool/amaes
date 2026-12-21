@@ -37,21 +37,28 @@
     return typeof globalThis !== 'undefined' ? globalThis.AMAESCommunity : null;
   }
 
-  function mountRequestTurnstileIfNeeded() {
+  function mountRequestTurnstileIfNeeded(forceRemount) {
     const comm = getCommunity();
     if (!comm || !inlineCheckinSlot || window.location.protocol === 'file:') return;
     if (comm.loadGuestSession()) {
-      inlineCheckinSlot.textContent = '';
       inlineMounted = false;
+      comm.mountInlineCheckin(inlineCheckinSlot, {
+        onUpdated: function () {
+          renderGuestBar();
+        }
+      });
       return;
     }
-    if (inlineMounted) return;
+    if (inlineMounted && !forceRemount) return;
     inlineMounted = true;
     comm.mountInlineCheckin(inlineCheckinSlot, {
       onVerified: function () {
         inlineMounted = false;
         renderGuestBar();
         fetchRequests();
+      },
+      onUpdated: function () {
+        renderGuestBar();
       }
     });
   }
@@ -94,21 +101,12 @@
     const sess = comm.loadGuestSession();
     if (!sess) return;
     const badge = document.createElement('span');
-    badge.className = 'guest-session-pill';
-    badge.textContent = 'Guest: ' + sess.nickname;
-    const resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'comment-action-btn';
-    resetBtn.textContent = 'Reset ID';
-    resetBtn.addEventListener('click', function () {
-      comm.clearGuestSession();
-      inlineMounted = false;
-      renderGuestBar();
-      mountRequestTurnstileIfNeeded();
-      fetchRequests();
-    });
+    badge.className = 'guest-session-pill' + (sess.locked ? ' is-locked' : '');
+    badge.textContent = 'Guest: ' + sess.nickname + (sess.locked ? ' · Locked' : '');
+    if (sess.locked) {
+      badge.title = 'Handle locks after your first post so replies stay consistent';
+    }
     guestBarEl.appendChild(badge);
-    guestBarEl.appendChild(resetBtn);
   }
 
   function normalizeCode(raw) {
@@ -291,8 +289,7 @@
         comm.ensureGuestSession(checkinHostEl)
           .then(function () {
             renderGuestBar();
-            inlineMounted = false;
-            if (inlineCheckinSlot) inlineCheckinSlot.textContent = '';
+            mountRequestTurnstileIfNeeded(true);
             return comm.apiFetch('/v1/requests/' + encodeURIComponent(item.id) + '/vote', { method: 'POST' });
           })
           .then(function (res) {
@@ -410,8 +407,20 @@
       .catch(function () {
         listEl.textContent = '';
         const err = document.createElement('div');
-        err.className = 'empty-state';
-        err.textContent = 'Could not load requests right now.';
+        err.className = 'empty-state is-retryable';
+        const txt = document.createElement('span');
+        txt.textContent = 'Could not load requests right now.';
+        const retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'button outline compact-btn';
+        retryBtn.textContent = 'Retry';
+        retryBtn.addEventListener('click', function () {
+          retryBtn.disabled = true;
+          mountRequestTurnstileIfNeeded(true);
+          fetchRequests();
+        });
+        err.appendChild(txt);
+        err.appendChild(retryBtn);
         listEl.appendChild(err);
       });
   }
@@ -490,6 +499,11 @@
         if (!res.ok || !res.data || !res.data.request) {
           msgEl.textContent = (res.data && res.data.error) || 'Could not submit request.';
           return;
+        }
+        if (res.data.guestSession && comm.updateGuestSession) {
+          comm.updateGuestSession(res.data.guestSession);
+          renderGuestBar();
+          mountRequestTurnstileIfNeeded(true);
         }
         codeInput.value = '';
         titleInput.value = '';
