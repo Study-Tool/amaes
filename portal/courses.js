@@ -36,6 +36,7 @@
   function renderPaginatedCard(q, absoluteIndex) {
     const card = document.createElement('article');
     card.className = 'qa-card';
+    card.id = 'q-' + (absoluteIndex + 1);
 
     const top = document.createElement('div');
     top.className = 'qa-card-top';
@@ -92,14 +93,26 @@
     ansBox.appendChild(ansLabel);
     ansBox.appendChild(ansStrong);
 
+    const rowActions = document.createElement('div');
+    rowActions.className = 'qa-row-actions';
+
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'qa-copy-btn';
     copyBtn.setAttribute('data-copy', ansText);
     copyBtn.textContent = 'Copy';
 
+    const discussBtn = document.createElement('button');
+    discussBtn.type = 'button';
+    discussBtn.className = 'qa-discuss-btn';
+    discussBtn.setAttribute('data-discuss-ref', 'UNCATEGORIZED#' + (absoluteIndex + 1));
+    discussBtn.title = 'Discuss or report this question';
+    discussBtn.textContent = 'Discuss';
+
+    rowActions.appendChild(copyBtn);
+    rowActions.appendChild(discussBtn);
     ansRow.appendChild(ansBox);
-    ansRow.appendChild(copyBtn);
+    ansRow.appendChild(rowActions);
 
     card.appendChild(top);
     card.appendChild(qEl);
@@ -254,12 +267,27 @@
       return null;
     }
 
+    function jumpToNumber(num) {
+      const targetNum = Math.floor(Number(num));
+      if (!Number.isFinite(targetNum) || targetNum < 1 || targetNum > allItems.length) return null;
+      if (currentQuery) {
+        currentQuery = '';
+        filteredIndices = [];
+        for (let i = 0; i < allItems.length; i += 1) filteredIndices.push(i);
+      }
+      currentPage = Math.ceil(targetNum / pageSize);
+      visibleCount = pageSize;
+      renderSlice();
+      return qaList ? qaList.querySelector('#q-' + targetNum) : null;
+    }
+
     return {
       setItems: setItems,
       applyFilter: applyFilter,
       nextPage: nextPage,
       prevPage: prevPage,
       showMore: showMore,
+      jumpToNumber: jumpToNumber,
       getState: function () {
         return {
           totalItems: allItems.length,
@@ -508,8 +536,18 @@
 
     const paginatedCode = document.body.getAttribute('data-paginated-course');
 
-    // Copy answer button delegation (works for both static and paginated cards)
-    qaList.addEventListener('click', function (e) {
+    // Copy answer & 1-click Discuss button delegation (works for both static, unanswered, and paginated cards)
+    function handleQaActionClick(e) {
+      const discussBtn = e.target.closest('.qa-discuss-btn');
+      if (discussBtn) {
+        const ref = discussBtn.getAttribute('data-discuss-ref') || '';
+        if (ref) {
+          try {
+            window.dispatchEvent(new CustomEvent('amaes:discuss-question', { detail: { ref: ref } }));
+          } catch (_) {}
+        }
+        return;
+      }
       const btn = e.target.closest('.qa-copy-btn');
       if (!btn) return;
       let text = btn.getAttribute('data-copy') || '';
@@ -522,7 +560,28 @@
         btn.textContent = 'Copied';
         setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
       });
-    });
+    }
+    qaList.addEventListener('click', handleQaActionClick);
+    const qaUnansweredHost = document.getElementById('qaUnansweredList');
+    if (qaUnansweredHost) {
+      qaUnansweredHost.addEventListener('click', handleQaActionClick);
+    }
+
+    function flashAndScrollCard(el) {
+      if (!el) return;
+      el.hidden = false;
+      try {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (_) {
+        el.scrollIntoView();
+      }
+      el.classList.remove('is-jump-highlight');
+      void el.offsetWidth;
+      el.classList.add('is-jump-highlight');
+      setTimeout(function () {
+        el.classList.remove('is-jump-highlight');
+      }, 2800);
+    }
 
     const copyPageBtn = document.getElementById('copyPageLinkBtn');
     const canonicalUrl = document.body.getAttribute('data-canonical-url') || window.location.href;
@@ -624,6 +683,51 @@
         if (clearBtn) clearBtn.hidden = false;
       }
 
+      function jumpPaginatedHash(rawHash) {
+        const m = String(rawHash || '').match(/^#q-(u?)(\d+)$/i);
+        if (!m) return false;
+        const isUnanswered = Boolean(m[1]);
+        const num = parseInt(m[2], 10);
+        if (!Number.isFinite(num) || num < 1) return false;
+        try { window.dispatchEvent(new CustomEvent('amaes:show-questions')); } catch (_) {}
+        if (isUnanswered) {
+          const el = document.getElementById('q-u' + num);
+          if (el) {
+            flashAndScrollCard(el);
+            return true;
+          }
+          return false;
+        }
+        const existing = document.getElementById('q-' + num);
+        if (existing) {
+          flashAndScrollCard(existing);
+          return true;
+        }
+        if (loadedFullJson) {
+          if (searchInput.value) {
+            searchInput.value = '';
+            if (clearBtn) clearBtn.hidden = true;
+          }
+          const card = controller.jumpToNumber(num);
+          if (card) {
+            flashAndScrollCard(card);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      window.addEventListener('hashchange', function () {
+        jumpPaginatedHash(window.location.hash);
+      });
+      window.addEventListener('amaes:jump-question', function (ev) {
+        const h = ev && ev.detail && ev.detail.hash ? ev.detail.hash : '';
+        if (h) {
+          try { window.history.replaceState(null, '', h); } catch (_) {}
+          jumpPaginatedHash(h);
+        }
+      });
+
       fetch(jsonUrl, { cache: 'no-cache', headers: { Accept: 'application/json' } })
         .then(function (res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -635,6 +739,9 @@
           controller.setItems(items);
           if (searchInput.value.trim()) {
             controller.applyFilter(searchInput.value);
+          }
+          if (/^#q-u?\d+$/i.test(window.location.hash || '')) {
+            jumpPaginatedHash(window.location.hash);
           }
         })
         .catch(function () {
@@ -808,6 +915,51 @@
     }
     if (shouldApplyInitial) {
       applyFilter();
+    }
+
+    function jumpStaticHash(rawHash) {
+      const m = String(rawHash || '').match(/^#q-(u?)(\d+)$/i);
+      if (!m) return false;
+      const targetId = 'q-' + (m[1] ? 'u' : '') + parseInt(m[2], 10);
+      const targetEl = document.getElementById(targetId);
+      if (!targetEl) return false;
+      try { window.dispatchEvent(new CustomEvent('amaes:show-questions')); } catch (_) {}
+      if (targetEl.hidden || qaList.hidden || (unansweredSection && unansweredSection.hidden && m[1])) {
+        searchInput.value = '';
+        activeStatus = 'all';
+        activeQType = 'all';
+        if (statusFiltersEl) {
+          statusFiltersEl.querySelectorAll('[data-qa-status]').forEach(function (b) {
+            const on = b.getAttribute('data-qa-status') === 'all';
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+        }
+        if (typeFiltersEl) {
+          typeFiltersEl.querySelectorAll('[data-qa-type]').forEach(function (b) {
+            const on = b.getAttribute('data-qa-type') === 'all';
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+        }
+        applyFilter();
+      }
+      setTimeout(function () { flashAndScrollCard(targetEl); }, 40);
+      return true;
+    }
+
+    window.addEventListener('hashchange', function () {
+      jumpStaticHash(window.location.hash);
+    });
+    window.addEventListener('amaes:jump-question', function (ev) {
+      const h = ev && ev.detail && ev.detail.hash ? ev.detail.hash : '';
+      if (h) {
+        try { window.history.replaceState(null, '', h); } catch (_) {}
+        jumpStaticHash(h);
+      }
+    });
+    if (/^#q-u?\d+$/i.test(window.location.hash || '')) {
+      jumpStaticHash(window.location.hash);
     }
   }
 }());

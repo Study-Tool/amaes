@@ -710,6 +710,474 @@
     });
   }
 
+  // --- Smart @ Mentions, # Question Pinpoints & Internal Portal Link Beautifier ---
+  const PORTAL_ORIGIN = 'https://study-tool-amaes.pages.dev';
+  let mentionCatalog = null;
+  let mentionCatalogPromise = null;
+  const courseQuestionCache = new Map();
+  const courseQuestionPromises = new Map();
+
+  function loadMentionCatalog() {
+    if (mentionCatalog) return Promise.resolve(mentionCatalog);
+    if (mentionCatalogPromise) return mentionCatalogPromise;
+    if (typeof window === 'undefined' || window.location.protocol === 'file:') {
+      mentionCatalog = { byCode: new Map(), byPath: new Map(), entries: [] };
+      return Promise.resolve(mentionCatalog);
+    }
+    mentionCatalogPromise = Promise.all([
+      fetch('/data/manifest.json', { cache: 'force-cache', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; }),
+      fetch('/data/shs-catalog.json', { cache: 'force-cache', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; })
+    ]).then(function (results) {
+      const manifest = results[0];
+      const shs = results[1];
+      const byCode = new Map();
+      const byPath = new Map();
+      const entries = [];
+
+      const courses = manifest && Array.isArray(manifest.courses) ? manifest.courses : [];
+      courses.forEach(function (c) {
+        if (!c || !c.code) return;
+        const code = String(c.code).trim().toUpperCase();
+        const title = String(c.title || code).trim();
+        const aliases = Array.isArray(c.aliases) ? c.aliases.map(String) : [];
+        const href = String(c.canonicalPath || ('/courses/?q=' + encodeURIComponent(code)));
+        const item = {
+          kind: 'course',
+          code: code,
+          title: title,
+          aliases: aliases,
+          href: href,
+          verifiedCount: Number(c.verifiedCount || 0),
+          totalEntries: Number(c.totalEntries || 0),
+          unansweredCount: Number(c.unansweredKnownWrongCount || 0),
+          searchBlob: (code + ' ' + title + ' ' + aliases.join(' ')).toLowerCase()
+        };
+        byCode.set(code, item);
+        byPath.set(href.replace(/\/+$/, ''), item);
+        entries.push(item);
+      });
+
+      const uncatItem = {
+        kind: 'course',
+        code: 'UNCATEGORIZED',
+        title: 'Uncategorized Archive',
+        aliases: ['Uncategorized', 'Unverified Bank'],
+        href: '/courses/uncategorized/',
+        verifiedCount: 0,
+        totalEntries: Number(manifest && manifest.uncategorized ? manifest.uncategorized.totalEntries : 0),
+        unansweredCount: 0,
+        searchBlob: 'uncategorized archive unverified bank'
+      };
+      byCode.set('UNCATEGORIZED', uncatItem);
+      byPath.set('/courses/uncategorized', uncatItem);
+      entries.push(uncatItem);
+
+      const shsSubjects = shs && Array.isArray(shs.subjects) ? shs.subjects : [];
+      shsSubjects.forEach(function (s) {
+        if (!s || !s.code) return;
+        const code = String(s.code).trim().toUpperCase();
+        if (byCode.has(code)) return;
+        const title = String(s.title || code).trim();
+        const grades = Array.isArray(s.grades) ? s.grades.map(function (g) { return 'Grade ' + g; }).join(' / ') : 'SHS';
+        const href = '/programs/senior-high-school?q=' + encodeURIComponent(code);
+        const item = {
+          kind: 'shs',
+          code: code,
+          title: title,
+          aliases: [],
+          subtitle: grades,
+          href: href,
+          searchBlob: (code + ' ' + title + ' shs senior high ' + grades).toLowerCase()
+        };
+        byCode.set(code, item);
+        entries.push(item);
+      });
+
+      const channelDefs = [
+        { code: 'GENERAL', handle: 'General', title: 'General Forum', href: '/community?channel=GENERAL#siteForumSection', aliases: ['forum', 'general'] },
+        { code: 'TOOLKIT', handle: 'Help', title: 'Help & Feedback Forum', href: '/community?channel=TOOLKIT#siteForumSection', aliases: ['toolkit', 'feedback', 'support', 'bug'] },
+        { code: 'SHS', handle: 'SHS', title: 'Senior High (SHS) Forum', href: '/community?channel=SHS#siteForumSection', aliases: ['senior high', 'grade 11', 'grade 12'] }
+      ];
+      channelDefs.forEach(function (ch) {
+        const item = {
+          kind: 'channel',
+          code: ch.code,
+          handle: ch.handle,
+          title: ch.title,
+          href: ch.href,
+          searchBlob: (ch.code + ' ' + ch.handle + ' ' + ch.title + ' ' + ch.aliases.join(' ')).toLowerCase()
+        };
+        byCode.set(ch.code, item);
+        if (ch.handle.toUpperCase() !== ch.code) byCode.set(ch.handle.toUpperCase(), item);
+        entries.push(item);
+      });
+
+      mentionCatalog = { byCode: byCode, byPath: byPath, entries: entries };
+      return mentionCatalog;
+    });
+    return mentionCatalogPromise;
+  }
+
+  function loadCourseQuestions(rawCode) {
+    const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (!code) return Promise.resolve(null);
+    if (courseQuestionCache.has(code)) return Promise.resolve(courseQuestionCache.get(code));
+    if (courseQuestionPromises.has(code)) return courseQuestionPromises.get(code);
+    if (typeof window === 'undefined' || window.location.protocol === 'file:') return Promise.resolve(null);
+    const p = fetch('/data/courses/' + encodeURIComponent(code) + '.json', { cache: 'force-cache', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || (!Array.isArray(data.questions) && !Array.isArray(data.unansweredQuestions))) {
+          courseQuestionCache.set(code, null);
+          return null;
+        }
+        const normalized = {
+          subjectCode: String(data.subjectCode || code).toUpperCase(),
+          subjectName: String(data.subjectName || code),
+          canonicalPath: String(data.canonicalPath || ('/courses/?q=' + encodeURIComponent(code))),
+          questions: Array.isArray(data.questions) ? data.questions : [],
+          unansweredQuestions: Array.isArray(data.unansweredQuestions) ? data.unansweredQuestions : []
+        };
+        courseQuestionCache.set(code, normalized);
+        return normalized;
+      })
+      .catch(function () {
+        courseQuestionCache.set(code, null);
+        return null;
+      });
+    courseQuestionPromises.set(code, p);
+    return p;
+  }
+
+  function resolveQuestionItem(courseData, qRef) {
+    if (!courseData || !qRef) return null;
+    const clean = String(qRef).trim().toUpperCase();
+    const m = clean.match(/^(U?)(\d+)$/);
+    if (!m) return null;
+    const isUnanswered = Boolean(m[1]);
+    const idx = parseInt(m[2], 10) - 1;
+    if (!Number.isFinite(idx) || idx < 0) return null;
+    if (isUnanswered) {
+      const u = courseData.unansweredQuestions[idx];
+      if (!u) return null;
+      return {
+        refLabel: 'U' + (idx + 1),
+        hash: '#q-u' + (idx + 1),
+        question: String(u.question || ''),
+        answer: '',
+        wrongAnswers: Array.isArray(u.wrongAnswers) ? u.wrongAnswers : [],
+        brokenKey: Boolean(u.brokenKey),
+        status: u.brokenKey ? 'broken' : 'unanswered'
+      };
+    }
+    const q = courseData.questions[idx];
+    if (!q) return null;
+    return {
+      refLabel: String(idx + 1),
+      hash: '#q-' + (idx + 1),
+      question: String(q.question || ''),
+      answer: String(q.answer || ''),
+      wrongAnswers: [],
+      brokenKey: false,
+      status: q.verified ? 'verified' : 'unverified'
+    };
+  }
+
+  function truncateSnippet(str, maxLen) {
+    const clean = String(str || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLen) return clean;
+    return clean.slice(0, Math.max(1, maxLen - 1)).trimEnd() + '…';
+  }
+
+  function createMentionPill(label, href, extraClass, nonInteractive, onSamePageClick) {
+    const el = document.createElement(nonInteractive ? 'span' : 'a');
+    el.className = 'mention-chip' + (extraClass ? (' ' + extraClass) : '');
+    el.textContent = label;
+    if (!nonInteractive && href) {
+      el.href = href;
+      if (typeof onSamePageClick === 'function') {
+        el.addEventListener('click', function (ev) {
+          if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+          ev.preventDefault();
+          onSamePageClick();
+        });
+      }
+    }
+    return el;
+  }
+
+  function renderQuestionContextCards(hostEl, questionRefs, currentSubjectCode) {
+    if (!hostEl || !Array.isArray(questionRefs) || questionRefs.length === 0) return;
+    const seen = new Set();
+    const uniqueRefs = [];
+    for (let i = 0; i < questionRefs.length && uniqueRefs.length < 3; i += 1) {
+      const r = questionRefs[i];
+      const key = r.code + '#' + r.qRef;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniqueRefs.push(r);
+    }
+    if (uniqueRefs.length === 0) return;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'mention-q-cards';
+    hostEl.appendChild(wrap);
+
+    uniqueRefs.forEach(function (ref) {
+      loadCourseQuestions(ref.code).then(function (courseData) {
+        if (!wrap.isConnected || !courseData) return;
+        const item = resolveQuestionItem(courseData, ref.qRef);
+        if (!item) return;
+
+        const targetHref = courseData.canonicalPath + item.hash;
+        const isSameCourse = String(currentSubjectCode || '').toUpperCase() === courseData.subjectCode;
+
+        const card = document.createElement('a');
+        card.className = 'mention-q-card';
+        card.href = targetHref;
+        if (isSameCourse) {
+          card.addEventListener('click', function (ev) {
+            if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+            ev.preventDefault();
+            try {
+              window.dispatchEvent(new CustomEvent('amaes:jump-question', { detail: { hash: item.hash } }));
+            } catch (_) {}
+          });
+        }
+
+        const top = document.createElement('div');
+        top.className = 'mention-q-card-top';
+        const refTag = document.createElement('strong');
+        refTag.className = 'mention-q-card-ref';
+        refTag.textContent = courseData.subjectCode + ' · #' + item.refLabel;
+        const badge = document.createElement('span');
+        if (item.status === 'verified') {
+          badge.className = 'qa-badge is-verified';
+          badge.textContent = 'Verified';
+        } else if (item.status === 'broken') {
+          badge.className = 'qa-badge is-broken-key';
+          badge.textContent = 'Broken Key';
+        } else if (item.status === 'unanswered') {
+          badge.className = 'qa-badge is-known-wrong';
+          badge.textContent = 'Known Wrong';
+        } else {
+          badge.className = 'qa-badge is-unverified';
+          badge.textContent = 'Unverified';
+        }
+        const jumpLbl = document.createElement('span');
+        jumpLbl.className = 'mention-q-card-jump';
+        jumpLbl.textContent = 'Jump to question';
+        top.appendChild(refTag);
+        top.appendChild(badge);
+        top.appendChild(jumpLbl);
+
+        const qLine = document.createElement('div');
+        qLine.className = 'mention-q-card-q';
+        qLine.textContent = truncateSnippet(item.question, 160);
+
+        const aLine = document.createElement('div');
+        aLine.className = 'mention-q-card-a';
+        if (item.answer) {
+          const aLbl = document.createElement('span');
+          aLbl.textContent = 'Stored Answer: ';
+          const aStrong = document.createElement('strong');
+          aStrong.textContent = truncateSnippet(item.answer, 110);
+          aLine.appendChild(aLbl);
+          aLine.appendChild(aStrong);
+        } else if (item.wrongAnswers.length > 0) {
+          const wLbl = document.createElement('span');
+          wLbl.textContent = 'Known Wrong: ';
+          const wStrong = document.createElement('strong');
+          wStrong.textContent = truncateSnippet(item.wrongAnswers.join(' | '), 110);
+          aLine.appendChild(wLbl);
+          aLine.appendChild(wStrong);
+        } else {
+          aLine.textContent = 'No verified answer recorded yet.';
+        }
+
+        card.appendChild(top);
+        card.appendChild(qLine);
+        card.appendChild(aLine);
+        wrap.appendChild(card);
+      });
+    });
+  }
+
+  function renderMentionBody(containerEl, rawText, options) {
+    const opts = options || {};
+    const text = String(rawText || '');
+    const nonInteractive = Boolean(opts.nonInteractive);
+    const ctxCode = String(opts.subjectCode || '').trim().toUpperCase();
+    const isForumCtx = Boolean(opts.isSiteForum || ctxCode === 'GENERAL' || ctxCode === 'TOOLKIT' || ctxCode === 'SHS');
+    const threadsById = opts.threadsById || null;
+    const onThreadJump = typeof opts.onThreadJump === 'function' ? opts.onThreadJump : null;
+    const contextHostEl = opts.contextHostEl || null;
+
+    const hasCandidate = text.indexOf('@') !== -1 ||
+      text.indexOf('#') !== -1 ||
+      text.indexOf('study-tool-amaes.pages.dev') !== -1;
+
+    if (!hasCandidate) {
+      containerEl.appendChild(document.createTextNode(text));
+      return;
+    }
+
+    const placeholder = document.createTextNode(text);
+    containerEl.appendChild(placeholder);
+
+    loadMentionCatalog().then(function (catalog) {
+      if (!containerEl.isConnected) return;
+      const frag = document.createDocumentFragment();
+      const questionRefs = [];
+      const tokenRe = /(https:\/\/study-tool-amaes\.pages\.dev\/[^\s<>()]+)|(^|[\s(])@thread:([a-zA-Z0-9_-]{3,64})\b|(^|[\s(])@([A-Za-z0-9_-]{2,24})(?:#(U?\d{1,5}))?\b|(^|[\s(])#(U?\d{1,5})\b/gi;
+      let lastIdx = 0;
+      let match;
+
+      while ((match = tokenRe.exec(text)) !== null) {
+        if (match.index > lastIdx) {
+          frag.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
+        }
+
+        if (match[1]) {
+          const cleanUrl = match[1].replace(/[.,!?;:]+$/, '');
+          const trail = match[1].slice(cleanUrl.length);
+          let parsed = null;
+          try { parsed = new URL(cleanUrl); } catch (_) {}
+          if (parsed && parsed.origin === PORTAL_ORIGIN) {
+            const normPath = parsed.pathname.replace(/\/+$/, '');
+            const courseEntry = catalog.byPath.get(normPath);
+            const qHashMatch = (parsed.hash || '').match(/^#q-(u?)(\d+)$/i);
+            let label = 'Portal · ' + (parsed.pathname || '/');
+            let chipCls = 'is-portal-link';
+            let samePageFn = null;
+            if (courseEntry) {
+              if (qHashMatch) {
+                const qRef = (qHashMatch[1] ? 'U' : '') + qHashMatch[2];
+                label = courseEntry.code + ' #' + qRef;
+                chipCls = 'is-question';
+                questionRefs.push({ code: courseEntry.code, qRef: qRef });
+                if (!isForumCtx && ctxCode === courseEntry.code) {
+                  samePageFn = function () {
+                    try { window.dispatchEvent(new CustomEvent('amaes:jump-question', { detail: { hash: '#q-' + qRef.toLowerCase() } })); } catch (_) {}
+                  };
+                }
+              } else if (parsed.hash === '#discussion') {
+                label = courseEntry.code + ' · Discussion';
+                chipCls = 'is-subject';
+              } else {
+                label = courseEntry.code + ' · ' + truncateSnippet(courseEntry.title, 34);
+                chipCls = 'is-subject';
+              }
+            } else if (normPath === '/community') {
+              const chParam = (parsed.searchParams.get('channel') || '').toUpperCase();
+              const chEntry = catalog.byCode.get(chParam);
+              label = chEntry ? ('Forum · ' + chEntry.title) : 'Community Forum';
+              chipCls = 'is-thread';
+            } else if (normPath === '/programs/senior-high-school') {
+              label = 'Senior High (SHS)';
+              chipCls = 'is-subject';
+            }
+            frag.appendChild(createMentionPill(label, cleanUrl, chipCls, nonInteractive, samePageFn));
+          } else {
+            frag.appendChild(document.createTextNode(cleanUrl));
+          }
+          if (trail) frag.appendChild(document.createTextNode(trail));
+        } else if (match[3]) {
+          if (match[2]) frag.appendChild(document.createTextNode(match[2]));
+          const threadId = match[3];
+          const foundThread = threadsById ? threadsById.get(threadId) : null;
+          const tLabel = foundThread
+            ? ('Thread: ' + truncateSnippet(foundThread.title || foundThread.body || threadId, 38))
+            : ('Thread #' + threadId.slice(-6));
+          const tHref = '#comment-' + encodeURIComponent(threadId);
+          frag.appendChild(createMentionPill(
+            tLabel,
+            tHref,
+            'is-thread',
+            nonInteractive,
+            onThreadJump ? function () { onThreadJump(threadId); } : null
+          ));
+        } else if (match[5]) {
+          if (match[4]) frag.appendChild(document.createTextNode(match[4]));
+          const code = match[5].toUpperCase();
+          const qRef = match[6] ? match[6].toUpperCase() : '';
+          const entry = catalog.byCode.get(code);
+          if (entry) {
+            if (qRef && entry.kind === 'course') {
+              const qHash = '#q-' + qRef.toLowerCase();
+              questionRefs.push({ code: entry.code, qRef: qRef });
+              const samePageFn = (!isForumCtx && ctxCode === entry.code)
+                ? function () {
+                  try { window.dispatchEvent(new CustomEvent('amaes:jump-question', { detail: { hash: qHash } })); } catch (_) {}
+                }
+                : null;
+              frag.appendChild(createMentionPill(
+                entry.code + ' #' + qRef,
+                entry.href + qHash,
+                'is-question',
+                nonInteractive,
+                samePageFn
+              ));
+            } else if (entry.kind === 'channel') {
+              frag.appendChild(createMentionPill(
+                '@' + entry.handle,
+                entry.href,
+                'is-thread',
+                nonInteractive,
+                null
+              ));
+            } else {
+              frag.appendChild(createMentionPill(
+                entry.code + ' · ' + truncateSnippet(entry.title, 34),
+                entry.href,
+                'is-subject',
+                nonInteractive,
+                null
+              ));
+            }
+          } else {
+            frag.appendChild(document.createTextNode('@' + match[5] + (match[6] ? ('#' + match[6]) : '')));
+          }
+        } else if (match[8]) {
+          if (match[7]) frag.appendChild(document.createTextNode(match[7]));
+          const qRef = match[8].toUpperCase();
+          const courseEntry = !isForumCtx ? catalog.byCode.get(ctxCode) : null;
+          if (courseEntry && courseEntry.kind === 'course') {
+            const qHash = '#q-' + qRef.toLowerCase();
+            questionRefs.push({ code: courseEntry.code, qRef: qRef });
+            frag.appendChild(createMentionPill(
+              courseEntry.code + ' #' + qRef,
+              courseEntry.href + qHash,
+              'is-question',
+              nonInteractive,
+              function () {
+                try { window.dispatchEvent(new CustomEvent('amaes:jump-question', { detail: { hash: qHash } })); } catch (_) {}
+              }
+            ));
+          } else {
+            frag.appendChild(document.createTextNode('#' + match[8]));
+          }
+        }
+        lastIdx = tokenRe.lastIndex;
+      }
+
+      if (lastIdx < text.length) {
+        frag.appendChild(document.createTextNode(text.slice(lastIdx)));
+      }
+
+      if (placeholder.parentNode === containerEl) {
+        containerEl.replaceChild(frag, placeholder);
+      }
+      if (contextHostEl && !nonInteractive && questionRefs.length > 0) {
+        renderQuestionContextCards(contextHostEl, questionRefs, ctxCode);
+      }
+    });
+  }
+
   // Export shared client API for portal/requests.js
   if (typeof globalThis !== 'undefined') {
     globalThis.AMAESCommunity = {
@@ -723,7 +1191,10 @@
       ensureGuestSession: ensureGuestSession,
       setSiteKey: setSiteKey,
       formatRelativeTime: formatRelativeTime,
-      apiFetch: apiFetch
+      apiFetch: apiFetch,
+      loadMentionCatalog: loadMentionCatalog,
+      loadCourseQuestions: loadCourseQuestions,
+      renderMentionBody: renderMentionBody
     };
   }
 
@@ -778,6 +1249,420 @@
   let communityPauseReason = '';
   let requireImagePreApproval = false;
   let gifPickerEnabled = false;
+
+  function attachMentionAutocomplete(textarea) {
+    const wrap = document.createElement('div');
+    wrap.className = 'mention-composer-wrap';
+
+    const menu = document.createElement('div');
+    menu.className = 'mention-suggest-menu';
+    menu.setAttribute('role', 'listbox');
+    menu.setAttribute('aria-label', 'Mention suggestions');
+    menu.hidden = true;
+
+    let suggestions = [];
+    let activeIdx = 0;
+    let activeRange = null;
+    let queryToken = 0;
+
+    function closeMenu() {
+      suggestions = [];
+      activeRange = null;
+      activeIdx = 0;
+      menu.hidden = true;
+      menu.textContent = '';
+    }
+
+    function insertToken(replacement, keepOpenForHash) {
+      if (!activeRange) return;
+      const val = textarea.value;
+      const before = val.slice(0, activeRange.start);
+      const after = val.slice(activeRange.end);
+      const nextVal = before + replacement + after;
+      const nextCaret = before.length + replacement.length;
+      textarea.value = nextVal;
+      textarea.focus();
+      try { textarea.setSelectionRange(nextCaret, nextCaret); } catch (_) {}
+      try { textarea.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+      if (keepOpenForHash) {
+        updateMenu();
+      } else {
+        closeMenu();
+      }
+    }
+
+    function renderMenu(items, hintText) {
+      menu.textContent = '';
+      suggestions = items;
+      if (items.length === 0) {
+        closeMenu();
+        return;
+      }
+      if (activeIdx >= items.length) activeIdx = 0;
+      menu.hidden = false;
+
+      items.forEach(function (item, idx) {
+        const row = document.createElement('div');
+        row.className = 'mention-suggest-item' + (idx === activeIdx ? ' is-active' : '');
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', idx === activeIdx ? 'true' : 'false');
+
+        const main = document.createElement('div');
+        main.className = 'mention-suggest-main';
+
+        const codeEl = document.createElement('span');
+        codeEl.className = 'mention-suggest-code' + (item.badgeClass ? (' ' + item.badgeClass) : '');
+        codeEl.textContent = item.badge;
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'mention-suggest-title';
+        titleEl.textContent = item.label;
+
+        main.appendChild(codeEl);
+        main.appendChild(titleEl);
+        row.appendChild(main);
+
+        if (item.sub) {
+          const subEl = document.createElement('div');
+          subEl.className = 'mention-suggest-sub';
+          subEl.textContent = item.sub;
+          row.appendChild(subEl);
+        }
+
+        if (item.pinpointCode) {
+          const pinBtn = document.createElement('button');
+          pinBtn.type = 'button';
+          pinBtn.className = 'mention-suggest-pin-btn';
+          pinBtn.textContent = '# Question';
+          pinBtn.title = 'Pinpoint a specific question inside ' + item.pinpointCode;
+          pinBtn.addEventListener('pointerdown', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            insertToken('@' + item.pinpointCode + '#', true);
+          });
+          main.appendChild(pinBtn);
+        }
+
+        row.addEventListener('pointerdown', function (ev) {
+          ev.preventDefault();
+          insertToken(item.insertText, false);
+        });
+        row.addEventListener('mouseenter', function () {
+          activeIdx = idx;
+          menu.querySelectorAll('.mention-suggest-item').forEach(function (el, i) {
+            el.classList.toggle('is-active', i === activeIdx);
+            el.setAttribute('aria-selected', i === activeIdx ? 'true' : 'false');
+          });
+        });
+        menu.appendChild(row);
+      });
+
+      if (hintText) {
+        const hint = document.createElement('div');
+        hint.className = 'mention-suggest-hint';
+        hint.textContent = hintText;
+        menu.appendChild(hint);
+      }
+    }
+
+    function detectTrigger() {
+      const caret = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
+      const before = textarea.value.slice(0, caret);
+
+      const courseQMatch = before.match(/(^|[\s(])@([A-Za-z0-9_-]{2,20})#([^\n@#]{0,36})$/);
+      if (courseQMatch) {
+        const prefixLen = courseQMatch[1].length;
+        return {
+          mode: 'question',
+          code: courseQMatch[2].toUpperCase(),
+          query: courseQMatch[3],
+          start: caret - courseQMatch[0].length + prefixLen,
+          end: caret
+        };
+      }
+
+      if (!isSiteForum && subjectCode) {
+        const localQMatch = before.match(/(^|[\s(])#([^\n@#]{0,36})$/);
+        if (localQMatch) {
+          const prefixLen = localQMatch[1].length;
+          return {
+            mode: 'question',
+            code: subjectCode,
+            query: localQMatch[2],
+            start: caret - localQMatch[0].length + prefixLen,
+            end: caret
+          };
+        }
+      }
+
+      const entityMatch = before.match(/(^|[\s(])@([^\n@#]{0,30})$/);
+      if (entityMatch) {
+        const prefixLen = entityMatch[1].length;
+        return {
+          mode: 'entity',
+          query: entityMatch[2],
+          start: caret - entityMatch[0].length + prefixLen,
+          end: caret
+        };
+      }
+      return null;
+    }
+
+    function updateMenu() {
+      const trigger = detectTrigger();
+      if (!trigger) {
+        closeMenu();
+        return;
+      }
+      const myToken = ++queryToken;
+      activeRange = { start: trigger.start, end: trigger.end };
+
+      if (trigger.mode === 'question') {
+        loadMentionCatalog().then(function (catalog) {
+          if (myToken !== queryToken) return;
+          const entry = catalog.byCode.get(trigger.code);
+          if (!entry || entry.kind !== 'course') {
+            closeMenu();
+            return;
+          }
+          if (!courseQuestionCache.has(entry.code)) {
+            menu.hidden = false;
+            menu.textContent = '';
+            const loading = document.createElement('div');
+            loading.className = 'mention-suggest-hint';
+            loading.textContent = 'Loading ' + entry.code + ' questions...';
+            menu.appendChild(loading);
+          }
+          loadCourseQuestions(entry.code).then(function (courseData) {
+            if (myToken !== queryToken || !courseData) {
+              if (myToken === queryToken) closeMenu();
+              return;
+            }
+            const rawQ = trigger.query.trim().toLowerCase();
+            const scored = [];
+            const qs = courseData.questions;
+            const uqs = courseData.unansweredQuestions;
+            const isUQuery = rawQ.startsWith('u');
+            const numPrefix = isUQuery ? rawQ.slice(1) : rawQ;
+            const isDigitsOnly = /^\d+$/.test(rawQ);
+
+            if (!rawQ) {
+              for (let i = 0; i < Math.min(6, qs.length); i += 1) {
+                scored.push({
+                  score: 100 - i,
+                  badge: '#' + (i + 1),
+                  badgeClass: qs[i].verified ? 'is-verified' : '',
+                  label: truncateSnippet(qs[i].question, 88),
+                  sub: 'Answer: ' + truncateSnippet(qs[i].answer, 72),
+                  insertText: '@' + entry.code + '#' + (i + 1) + ' '
+                });
+              }
+              if (scored.length < 6) {
+                for (let j = 0; j < Math.min(6 - scored.length, uqs.length); j += 1) {
+                  scored.push({
+                    score: 50 - j,
+                    badge: '#U' + (j + 1),
+                    badgeClass: 'is-warn',
+                    label: truncateSnippet(uqs[j].question, 88),
+                    sub: uqs[j].brokenKey ? 'Broken Key Warning' : 'Unanswered (Known Wrong)',
+                    insertText: '@' + entry.code + '#U' + (j + 1) + ' '
+                  });
+                }
+              }
+            } else {
+              for (let i = 0; i < qs.length; i += 1) {
+                const numStr = String(i + 1);
+                const qLow = String(qs[i].question || '').toLowerCase();
+                const aLow = String(qs[i].answer || '').toLowerCase();
+                let sc = 0;
+                if (isDigitsOnly) {
+                  if (numStr === rawQ) sc = 200;
+                  else if (numStr.startsWith(rawQ)) sc = 120 - numStr.length;
+                } else if (!isUQuery || rawQ.length > 2) {
+                  if (qLow.indexOf(rawQ) !== -1) sc = 90 - Math.min(30, qLow.indexOf(rawQ));
+                  else if (aLow.indexOf(rawQ) !== -1) sc = 55;
+                }
+                if (sc > 0) {
+                  scored.push({
+                    score: sc,
+                    badge: '#' + numStr,
+                    badgeClass: qs[i].verified ? 'is-verified' : '',
+                    label: truncateSnippet(qs[i].question, 88),
+                    sub: 'Answer: ' + truncateSnippet(qs[i].answer, 72),
+                    insertText: '@' + entry.code + '#' + numStr + ' '
+                  });
+                }
+              }
+              for (let j = 0; j < uqs.length; j += 1) {
+                const uNumStr = String(j + 1);
+                const qLow = String(uqs[j].question || '').toLowerCase();
+                let sc = 0;
+                if (isUQuery) {
+                  if (!numPrefix) sc = 110 - j;
+                  else if (uNumStr === numPrefix) sc = 200;
+                  else if (uNumStr.startsWith(numPrefix)) sc = 120 - uNumStr.length;
+                } else if (!isDigitsOnly && qLow.indexOf(rawQ) !== -1) {
+                  sc = 80;
+                }
+                if (sc > 0) {
+                  scored.push({
+                    score: sc,
+                    badge: '#U' + uNumStr,
+                    badgeClass: 'is-warn',
+                    label: truncateSnippet(uqs[j].question, 88),
+                    sub: uqs[j].brokenKey ? 'Broken Key Warning' : 'Unanswered (Known Wrong)',
+                    insertText: '@' + entry.code + '#U' + uNumStr + ' '
+                  });
+                }
+              }
+            }
+
+            scored.sort(function (a, b) { return b.score - a.score; });
+            renderMenu(
+              scored.slice(0, 7),
+              entry.code + ': type a question # (e.g. 14 or U1) or keyword from the question'
+            );
+          });
+        });
+        return;
+      }
+
+      // Entity mode (@subject, @SHS, @channel, @thread)
+      loadMentionCatalog().then(function (catalog) {
+        if (myToken !== queryToken) return;
+        const q = trigger.query.trim().toLowerCase();
+        const scored = [];
+
+        // Match loaded root threads in the current view
+        const rootThreads = loadedComments.filter(function (c) { return !c.removed && !c.parentId; });
+        if (q && (q.startsWith('thread') || q.length >= 2)) {
+          const threadQ = q.replace(/^thread[:\s]*/i, '').trim();
+          rootThreads.forEach(function (t) {
+            const hay = (String(t.title || '') + ' ' + String(t.body || '') + ' ' + String(t.nickname || '')).toLowerCase();
+            if (!threadQ || hay.indexOf(threadQ) !== -1) {
+              scored.push({
+                score: q.startsWith('thread') ? 95 : 42,
+                badge: t.isPinned ? 'Megathread' : 'Thread',
+                badgeClass: 'is-thread',
+                label: truncateSnippet(t.title || t.body || 'Thread', 72),
+                sub: 'By ' + t.nickname,
+                insertText: '@thread:' + t.id + ' '
+              });
+            }
+          });
+        }
+
+        catalog.entries.forEach(function (entry) {
+          const codeLow = entry.code.toLowerCase();
+          const titleLow = entry.title.toLowerCase();
+          let sc = 0;
+          if (!q) {
+            if (!isSiteForum && entry.code === subjectCode) sc = 130;
+            else if (entry.kind === 'channel') sc = 85;
+            else if (entry.kind === 'course' && entry.verifiedCount > 0) sc = 60 + Math.min(20, Math.floor(entry.verifiedCount / 40));
+          } else {
+            if (codeLow === q || (entry.handle && entry.handle.toLowerCase() === q)) sc = 160;
+            else if (codeLow.startsWith(q) || (entry.handle && entry.handle.toLowerCase().startsWith(q))) sc = 125;
+            else if (codeLow.indexOf(q) !== -1) sc = 95;
+            else if (titleLow.startsWith(q)) sc = 88;
+            else if (entry.searchBlob.indexOf(q) !== -1) sc = 65;
+          }
+          if (sc > 0) {
+            const isCourse = entry.kind === 'course';
+            scored.push({
+              score: sc,
+              badge: entry.kind === 'channel' ? ('@' + entry.handle) : entry.code,
+              badgeClass: entry.kind === 'channel' ? 'is-thread' : (entry.kind === 'shs' ? 'is-shs' : ''),
+              label: entry.title,
+              sub: isCourse
+                ? ((entry.verifiedCount > 0 ? (entry.verifiedCount.toLocaleString('en-US') + ' verified · ') : '') + entry.totalEntries.toLocaleString('en-US') + ' items')
+                : (entry.subtitle || (entry.kind === 'channel' ? 'Forum Channel' : 'SHS Subject')),
+              pinpointCode: isCourse ? entry.code : '',
+              insertText: '@' + (entry.kind === 'channel' ? entry.handle : entry.code) + ' '
+            });
+          }
+        });
+
+        scored.sort(function (a, b) { return b.score - a.score; });
+        if (scored.length === 0) {
+          closeMenu();
+          return;
+        }
+        renderMenu(
+          scored.slice(0, 7),
+          'Tip: tap "# Question" or type # after a subject (e.g. @CS6205#14) to pinpoint an exam item'
+        );
+      });
+    }
+
+    textarea.addEventListener('focus', function () {
+      loadMentionCatalog();
+    });
+    textarea.addEventListener('input', updateMenu);
+    textarea.addEventListener('click', updateMenu);
+    textarea.addEventListener('keydown', function (ev) {
+      if (menu.hidden || suggestions.length === 0) return;
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        activeIdx = (activeIdx + 1) % suggestions.length;
+        menu.querySelectorAll('.mention-suggest-item').forEach(function (el, i) {
+          el.classList.toggle('is-active', i === activeIdx);
+          el.setAttribute('aria-selected', i === activeIdx ? 'true' : 'false');
+        });
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        activeIdx = (activeIdx - 1 + suggestions.length) % suggestions.length;
+        menu.querySelectorAll('.mention-suggest-item').forEach(function (el, i) {
+          el.classList.toggle('is-active', i === activeIdx);
+          el.setAttribute('aria-selected', i === activeIdx ? 'true' : 'false');
+        });
+      } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+        ev.preventDefault();
+        const chosen = suggestions[activeIdx];
+        if (chosen) insertToken(chosen.insertText, false);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeMenu();
+      }
+    });
+    textarea.addEventListener('blur', function () {
+      setTimeout(closeMenu, 140);
+    });
+
+    wrap.appendChild(textarea);
+    wrap.appendChild(menu);
+    return wrap;
+  }
+
+  function jumpToCommentId(commentId) {
+    if (!commentId) return false;
+    const byId = new Map();
+    loadedComments.forEach(function (c) { byId.set(c.id, c); });
+    let cur = byId.get(commentId);
+    let expanded = false;
+    while (cur && cur.parentId) {
+      if (collapsedSet.has(cur.parentId)) {
+        collapsedSet.delete(cur.parentId);
+        expanded = true;
+      }
+      cur = byId.get(cur.parentId);
+    }
+    if (expanded) renderCommentsList();
+    const target = document.getElementById('comment-' + commentId);
+    if (!target) return false;
+    try {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (_) {
+      target.scrollIntoView();
+    }
+    target.classList.remove('is-jump-highlight');
+    void target.offsetWidth;
+    target.classList.add('is-jump-highlight');
+    setTimeout(function () {
+      target.classList.remove('is-jump-highlight');
+    }, 2600);
+    return true;
+  }
 
   function buildMediaPayload(mediaObj) {
     if (!mediaObj) return undefined;
@@ -1480,9 +2365,10 @@
     textarea.rows = 3;
     textarea.maxLength = 600;
     textarea.placeholder = isSiteForum
-      ? getForumChannelMeta(subjectCode).placeholder
-      : ('Share a study tip, exam update, or note for ' + subjectCode + '...');
+      ? getForumChannelMeta(subjectCode).placeholder + ' (type @ to link a subject or @CODE# to pinpoint a question)'
+      : ('Share a study tip, exam update, or type # to pinpoint a ' + subjectCode + ' question...');
     textarea.setAttribute('aria-label', isSiteForum ? 'Post in Site Forum' : ('Add a comment for ' + subjectCode));
+    const textareaWrap = attachMentionAutocomplete(textarea);
 
     const honeypot = document.createElement('input');
     honeypot.type = 'text';
@@ -1518,7 +2404,7 @@
     foot.appendChild(submitBtn);
     if (titleInput) form.appendChild(titleInput);
     if (flairPickerEl) form.appendChild(flairPickerEl);
-    form.appendChild(textarea);
+    form.appendChild(textareaWrap);
     form.appendChild(rootMedia.bar);
     form.appendChild(rootMedia.panel);
     form.appendChild(rootMedia.preview);
@@ -1710,12 +2596,13 @@
     return n;
   }
 
-  function renderCommentNode(node, visualDepth) {
+  function renderCommentNode(node, visualDepth, threadsById) {
     const wrap = document.createElement('div');
     wrap.className = 'comment-node' + (visualDepth > 0 ? ' is-reply' : '');
     wrap.setAttribute('data-depth', String(Math.min(visualDepth, 4)));
 
     const card = document.createElement('article');
+    card.id = 'comment-' + node.id;
     card.className = 'comment-card' +
       (node.removed ? ' is-removed' : '') +
       (!node.removed && visualDepth === 0 && node.isPinned ? ' is-pinned-card' : '');
@@ -1777,8 +2664,21 @@
         replyRef.textContent = '@' + node.parentNickname + ' ';
         bodyEl.appendChild(replyRef);
       }
-      bodyEl.appendChild(document.createTextNode(node.body));
+      const qContextHost = document.createElement('div');
+      qContextHost.className = 'mention-q-host';
+      if (node.removed) {
+        bodyEl.appendChild(document.createTextNode(node.body));
+      } else {
+        renderMentionBody(bodyEl, node.body, {
+          subjectCode: subjectCode,
+          isSiteForum: isSiteForum,
+          threadsById: threadsById,
+          onThreadJump: jumpToCommentId,
+          contextHostEl: qContextHost
+        });
+      }
       card.appendChild(bodyEl);
+      card.appendChild(qContextHost);
     }
 
     if (!node.removed && node.media) {
@@ -1937,7 +2837,8 @@
         const rText = document.createElement('textarea');
         rText.rows = 2;
         rText.maxLength = 600;
-        rText.placeholder = 'Reply to ' + node.nickname + '...';
+        rText.placeholder = 'Reply to ' + node.nickname + '... (type @ to mention a subject or # to pinpoint a question)';
+        const rTextWrap = attachMentionAutocomplete(rText);
         const rHp = document.createElement('input');
         rHp.type = 'text';
         rHp.name = 'website';
@@ -1960,7 +2861,7 @@
         rFoot.appendChild(rMsg);
         rFoot.appendChild(rCancel);
         rFoot.appendChild(rSubmit);
-        rForm.appendChild(rText);
+        rForm.appendChild(rTextWrap);
         rForm.appendChild(rMedia.bar);
         rForm.appendChild(rMedia.panel);
         rForm.appendChild(rMedia.preview);
@@ -2059,7 +2960,7 @@
       const childBox = document.createElement('div');
       childBox.className = 'comment-children' + (visualDepth >= 3 ? ' is-clamped' : '');
       for (let i = 0; i < node.children.length; i += 1) {
-        childBox.appendChild(renderCommentNode(node.children[i], visualDepth + 1));
+        childBox.appendChild(renderCommentNode(node.children[i], visualDepth + 1, threadsById));
       }
       wrap.appendChild(childBox);
     }
@@ -2115,6 +3016,11 @@
       return;
     }
 
+    const threadsById = new Map();
+    loadedComments.forEach(function (c) {
+      if (!c.removed) threadsById.set(c.id, c);
+    });
+
     const frag = document.createDocumentFragment();
     if (pinnedRoots.length > 0) {
       const pinHeading = document.createElement('div');
@@ -2125,7 +3031,7 @@
       const pinGroup = document.createElement('div');
       pinGroup.className = 'forum-tier-group is-pinned-group';
       pinnedRoots.forEach(function (root) {
-        pinGroup.appendChild(renderCommentNode(root, 0));
+        pinGroup.appendChild(renderCommentNode(root, 0, threadsById));
       });
       frag.appendChild(pinGroup);
     }
@@ -2138,7 +3044,7 @@
         frag.appendChild(regHeading);
       }
       regularRoots.forEach(function (root) {
-        frag.appendChild(renderCommentNode(root, 0));
+        frag.appendChild(renderCommentNode(root, 0, threadsById));
       });
     } else if (pinnedRoots.length > 0 && isSiteForum && activeFlairFilter === 'all') {
       const regHeading = document.createElement('div');
@@ -2151,6 +3057,12 @@
       frag.appendChild(emptyReg);
     }
     listEl.appendChild(frag);
+
+    const hashMatch = String(window.location.hash || '').match(/^#comment-([a-zA-Z0-9_-]+)$/);
+    if (hashMatch && threadsById.has(hashMatch[1]) && !listEl.getAttribute('data-jumped-' + hashMatch[1])) {
+      listEl.setAttribute('data-jumped-' + hashMatch[1], '1');
+      setTimeout(function () { jumpToCommentId(hashMatch[1]); }, 60);
+    }
   }
 
   function fetchComments() {
@@ -2258,10 +3170,37 @@
       if (!btn) return;
       setCourseView(btn.getAttribute('data-course-view') || 'questions', true);
     });
-    if (window.location.hash === '#discussion' || window.location.hash === '#subjectCommentsSection') {
+    if (window.location.hash === '#discussion' || window.location.hash === '#subjectCommentsSection' || /^#comment-[a-zA-Z0-9_-]+$/.test(window.location.hash || '')) {
       setCourseView('discussion', false);
     }
   }
+
+  window.addEventListener('amaes:show-questions', function () {
+    if (courseViewTabs) setCourseView('questions', false);
+  });
+
+  window.addEventListener('amaes:discuss-question', function (ev) {
+    const ref = ev && ev.detail && ev.detail.ref ? String(ev.detail.ref).trim() : '';
+    if (!ref) return;
+    if (courseViewTabs) {
+      setCourseView('discussion', true);
+    } else {
+      mountDiscussion();
+    }
+    setTimeout(function () {
+      const rootForm = document.getElementById('rootCommentForm');
+      const ta = rootForm ? rootForm.querySelector('textarea') : null;
+      if (!ta) return;
+      const token = '@' + ref + ' ';
+      if (ta.value.indexOf('@' + ref) === -1) {
+        ta.value = ta.value ? (ta.value.trimEnd() + ' ' + token) : token;
+        try { ta.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+      }
+      try { section.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
+      ta.focus();
+      try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
+    }, 60);
+  });
 
   if (isSiteForum) {
     mountDiscussion();

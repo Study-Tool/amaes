@@ -285,7 +285,15 @@
           if (c.body) {
             const body = document.createElement('p');
             body.className = 'comment-body';
-            body.textContent = c.body;
+            if (comm && typeof comm.renderMentionBody === 'function') {
+              comm.renderMentionBody(body, c.body, {
+                subjectCode: c.subjectCode,
+                isSiteForum: isForumChannel,
+                nonInteractive: true
+              });
+            } else {
+              body.textContent = c.body;
+            }
             card.appendChild(body);
           }
 

@@ -119,6 +119,112 @@
     blobUrlCache.clear();
   }
 
+  let modCourseMap = null;
+  let modCourseMapPromise = null;
+
+  function loadModCourseMap() {
+    if (modCourseMap) return Promise.resolve(modCourseMap);
+    if (modCourseMapPromise) return modCourseMapPromise;
+    modCourseMapPromise = fetch('/data/manifest.json', { cache: 'force-cache', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        const map = new Map();
+        const courses = data && Array.isArray(data.courses) ? data.courses : [];
+        courses.forEach(function (c) {
+          if (c && c.code) {
+            map.set(String(c.code).toUpperCase(), {
+              code: String(c.code).toUpperCase(),
+              title: String(c.title || c.code),
+              href: String(c.canonicalPath || ('/courses/?q=' + encodeURIComponent(c.code)))
+            });
+          }
+        });
+        map.set('UNCATEGORIZED', { code: 'UNCATEGORIZED', title: 'Uncategorized Archive', href: '/courses/uncategorized/' });
+        map.set('GENERAL', { code: 'GENERAL', title: 'General Forum', href: '/community?channel=GENERAL#siteForumSection' });
+        map.set('TOOLKIT', { code: 'TOOLKIT', title: 'Help & Feedback', href: '/community?channel=TOOLKIT#siteForumSection' });
+        map.set('HELP', { code: 'TOOLKIT', title: 'Help & Feedback', href: '/community?channel=TOOLKIT#siteForumSection' });
+        map.set('SHS', { code: 'SHS', title: 'Senior High (SHS)', href: '/programs/senior-high-school' });
+        modCourseMap = map;
+        return map;
+      })
+      .catch(function () {
+        modCourseMap = new Map();
+        return modCourseMap;
+      });
+    return modCourseMapPromise;
+  }
+
+  function renderModRichText(el, rawText, fallbackSubjectCode) {
+    const text = String(rawText || '');
+    el.textContent = text;
+    if (!text || (!text.includes('@') && !text.includes('#') && !text.includes('study-tool-amaes.pages.dev'))) return;
+    loadModCourseMap().then(function (map) {
+      if (!el.isConnected) return;
+      el.textContent = '';
+      const tokenRe = /(https:\/\/study-tool-amaes\.pages\.dev\/[^\s<>()]+)|(^|[\s(])@([A-Za-z0-9_-]{2,24})(?:#(U?\d{1,5}))?\b|(^|[\s(])#(U?\d{1,5})\b/gi;
+      let lastIdx = 0;
+      let match;
+      const ctxCode = String(fallbackSubjectCode || '').toUpperCase();
+      while ((match = tokenRe.exec(text)) !== null) {
+        if (match.index > lastIdx) {
+          el.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
+        }
+        if (match[1]) {
+          const urlStr = match[1].replace(/[.,!?;:]+$/, '');
+          const trail = match[1].slice(urlStr.length);
+          const a = document.createElement('a');
+          a.className = 'mention-chip is-portal-link';
+          a.href = urlStr;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          try {
+            const u = new URL(urlStr);
+            a.textContent = 'Portal · ' + u.pathname + (u.hash || '');
+          } catch (_) {
+            a.textContent = urlStr;
+          }
+          el.appendChild(a);
+          if (trail) el.appendChild(document.createTextNode(trail));
+        } else if (match[3]) {
+          if (match[2]) el.appendChild(document.createTextNode(match[2]));
+          const code = match[3].toUpperCase();
+          const qRef = match[4] ? match[4].toUpperCase() : '';
+          const entry = map.get(code);
+          if (entry) {
+            const a = document.createElement('a');
+            a.className = 'mention-chip ' + (qRef ? 'is-question' : 'is-subject');
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.href = qRef ? (entry.href + '#q-' + qRef.toLowerCase()) : entry.href;
+            a.textContent = qRef ? (entry.code + ' #' + qRef) : (entry.code + ' · ' + entry.title);
+            el.appendChild(a);
+          } else {
+            el.appendChild(document.createTextNode('@' + match[3] + (match[4] ? ('#' + match[4]) : '')));
+          }
+        } else if (match[6]) {
+          if (match[5]) el.appendChild(document.createTextNode(match[5]));
+          const qRef = match[6].toUpperCase();
+          const entry = map.get(ctxCode);
+          if (entry && ctxCode !== 'GENERAL' && ctxCode !== 'TOOLKIT' && ctxCode !== 'SHS') {
+            const a = document.createElement('a');
+            a.className = 'mention-chip is-question';
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.href = entry.href + '#q-' + qRef.toLowerCase();
+            a.textContent = entry.code + ' #' + qRef;
+            el.appendChild(a);
+          } else {
+            el.appendChild(document.createTextNode('#' + match[6]));
+          }
+        }
+        lastIdx = tokenRe.lastIndex;
+      }
+      if (lastIdx < text.length) {
+        el.appendChild(document.createTextNode(text.slice(lastIdx)));
+      }
+    });
+  }
+
   function showToast(msg) {
     if (!toastEl) return;
     toastEl.textContent = msg;
@@ -402,7 +508,7 @@
 
           const body = document.createElement('p');
           body.className = 'mod-thread-reply-body';
-          body.textContent = c.body || (c.media ? '[Media attachment]' : '');
+          renderModRichText(body, c.body || (c.media ? '[Media attachment]' : ''), item.subjectCode);
 
           const acts = document.createElement('div');
           acts.className = 'mod-thread-reply-actions';
@@ -540,7 +646,7 @@
     if (item.body) {
       const bodyP = document.createElement('p');
       bodyP.className = 'mod-card-body';
-      bodyP.textContent = item.body;
+      renderModRichText(bodyP, item.body, item.subjectCode);
       mainCol.appendChild(bodyP);
     }
 

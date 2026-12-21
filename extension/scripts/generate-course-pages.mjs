@@ -741,7 +741,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
       choicesHtml = `<details class="qa-choices-details"><summary>Show choices (${q.choices.length})</summary><div class="qa-choices">${choicePills}</div></details>`;
     }
 
-    return `<article class="qa-card" data-status="${statusAttr}" data-qtype="${qType}">
+    return `<article class="qa-card" id="q-${index + 1}" data-status="${statusAttr}" data-qtype="${qType}">
       <div class="qa-card-top">
         <span class="qa-num">#${index + 1}</span>
         <div class="qa-badges"><span class="${badgeClass}">${badgeLabel}</span></div>
@@ -749,7 +749,10 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
       <div class="qa-question">${qText}</div>
       <div class="qa-answer-row">
         <div class="qa-answer-text"><span class="qa-answer-label">Answer</span><strong>${ansText}</strong></div>
-        <button type="button" class="qa-copy-btn" data-copy="${ansText}">Copy</button>
+        <div class="qa-row-actions">
+          <button type="button" class="qa-copy-btn" data-copy="${ansText}">Copy</button>
+          <button type="button" class="qa-discuss-btn" data-discuss-ref="${escapeHtml(course.code)}#${index + 1}" title="Discuss or report this question">Discuss</button>
+        </div>
       </div>
       ${choicesHtml}
     </article>`;
@@ -794,7 +797,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
       ? '<p class="qa-unanswered-note">No verified answer yet. Excluded options were marked incorrect in past Moodle reviews; check remaining choices carefully.</p>'
       : '';
 
-    return `<article class="qa-unanswered-card${isBrokenKey ? ' is-broken-key' : ''}" data-status="unanswered" data-broken="${isBrokenKey ? 'true' : 'false'}" data-qtype="${qType}">
+    return `<article class="qa-unanswered-card${isBrokenKey ? ' is-broken-key' : ''}" id="q-u${index + 1}" data-status="unanswered" data-broken="${isBrokenKey ? 'true' : 'false'}" data-qtype="${qType}">
       <div class="qa-card-top">
         <span class="qa-num">#U${index + 1}</span>
         <div class="qa-badges"><span class="qa-badge is-unanswered">Unanswered</span>${secondaryBadge}</div>
@@ -803,7 +806,10 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
       ${brokenCalloutHtml}
       ${wrongRowHtml}
       ${remainingHtml}
-      ${noteHtml}
+      <div class="qa-unanswered-foot">
+        ${noteHtml}
+        <button type="button" class="qa-discuss-btn" data-discuss-ref="${escapeHtml(course.code)}#U${index + 1}" title="Discuss or report this question">Discuss</button>
+      </div>
     </article>`;
   }).join('\n');
 
@@ -1093,7 +1099,7 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
     const altHtml = Array.isArray(q.alternateAnswers) && q.alternateAnswers.length > 0
       ? `<details class="qa-conflict-details"><summary>View alternate answer(s)</summary><p class="qa-conflict-note">Alternate: <strong>${escapeHtml(q.alternateAnswers.join(' | '))}</strong></p></details>`
       : '';
-    return `<article class="qa-card"><div class="qa-card-top"><span class="qa-num">#${startIdx + index + 1}</span><div class="qa-badges">${badges}</div></div><div class="qa-question">${qText}</div><div class="qa-answer-row"><div class="qa-answer-text"><span class="qa-answer-label">Answer</span><strong>${ansText}</strong></div><button type="button" class="qa-copy-btn">Copy</button></div>${altHtml}</article>`;
+    return `<article class="qa-card" id="q-${startIdx + index + 1}"><div class="qa-card-top"><span class="qa-num">#${startIdx + index + 1}</span><div class="qa-badges">${badges}</div></div><div class="qa-question">${qText}</div><div class="qa-answer-row"><div class="qa-answer-text"><span class="qa-answer-label">Answer</span><strong>${ansText}</strong></div><div class="qa-row-actions"><button type="button" class="qa-copy-btn">Copy</button><button type="button" class="qa-discuss-btn" data-discuss-ref="UNCATEGORIZED#${startIdx + index + 1}" title="Discuss or report this question">Discuss</button></div></div>${altHtml}</article>`;
   }).join('\n');
 
   const unansweredList = Array.isArray(course.unansweredQuestions) ? course.unansweredQuestions : [];
@@ -1131,7 +1137,7 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
       ? '<p class="qa-unanswered-note">No verified answer yet. Excluded options were marked incorrect in past Moodle reviews; check remaining choices carefully.</p>'
       : '';
 
-    return `<article class="qa-unanswered-card${isBrokenKey ? ' is-broken-key' : ''}">
+    return `<article class="qa-unanswered-card${isBrokenKey ? ' is-broken-key' : ''}" id="q-u${index + 1}">
       <div class="qa-card-top">
         <span class="qa-num">#U${index + 1}</span>
         <div class="qa-badges"><span class="qa-badge is-unanswered">Unanswered</span>${secondaryBadge}</div>
@@ -1140,7 +1146,10 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
       ${brokenCalloutHtml}
       ${wrongRowHtml}
       ${remainingHtml}
-      ${noteHtml}
+      <div class="qa-unanswered-foot">
+        ${noteHtml}
+        <button type="button" class="qa-discuss-btn" data-discuss-ref="UNCATEGORIZED#U${index + 1}" title="Discuss or report this question">Discuss</button>
+      </div>
     </article>`;
   }).join('\n');
 
