@@ -1681,22 +1681,20 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
     ].join(' ').toLowerCase();
 
     const reqQuery = `?reqCode=${encodeURIComponent(subj.code)}&reqTitle=${encodeURIComponent(subj.title)}#requests`;
-    const campusBadge = subj.oedAvailable === false
-      ? '<span class="qa-badge is-campus-only">Campus-Dependent</span>'
+    const campusMetaPill = subj.oedAvailable === false
+      ? '<span class="shs-meta-pill is-campus">Campus-Dependent</span>'
       : '';
 
     return `<article class="course-card is-shs-placeholder" data-code="${escapeHtml(subj.code)}" data-grades="${escapeHtml(grades.join(','))}" data-strands="${escapeHtml(strands.join(','))}" data-category="${escapeHtml(subj.category || 'Core')}" data-search="${escapeHtml(searchBlob)}">
       <div class="course-card-top">
         <span class="course-code-tag">${escapeHtml(subj.code)}</span>
-        <div class="shs-card-badges">
-          <span class="course-count-pill is-unverified-pill">Coming Soon</span>
-          ${campusBadge}
-        </div>
+        <span class="course-count-pill is-unverified-pill">Coming Soon</span>
       </div>
       <p class="course-card-title">${escapeHtml(subj.title)}</p>
       <div class="shs-card-meta">
         <span class="shs-meta-pill">${escapeHtml(gradeLabel)}</span>
         <span class="shs-meta-pill">${escapeHtml(subj.category || 'Core')} · ${escapeHtml(strandDisplay)}</span>
+        ${campusMetaPill}
       </div>
       <div class="shs-card-foot">
         <span class="comment-time">0 answers yet</span>
