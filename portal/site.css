@@ -4361,6 +4361,19 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   padding: 12px 14px;
 }
 
+.recent-discussion-media {
+  margin-top: 4px;
+}
+
+.recent-discussion-img {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: block;
+  max-height: 180px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
 .media-lightbox {
   align-items: center;
   background: rgba(8, 9, 12, .88);

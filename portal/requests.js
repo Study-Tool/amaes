@@ -269,10 +269,43 @@
           top.appendChild(codeTag);
           top.appendChild(titleSpan);
 
-          const body = document.createElement('p');
-          body.className = 'comment-body';
-          const fallbackMedia = c.media ? (c.media.type === 'gif' ? '[GIF]' : '[Image attachment]') : '';
-          body.textContent = c.body || fallbackMedia;
+          if (c.body) {
+            const body = document.createElement('p');
+            body.className = 'comment-body';
+            body.textContent = c.body;
+            card.appendChild(body);
+          }
+
+          if (c.media && c.media.status === 'approved' && c.media.url) {
+            const resolvedUrl = c.media.url.startsWith('/v1/media/') && comm
+              ? (comm.RELAY_BASE_URL + c.media.url)
+              : c.media.url;
+            const thumbWrap = document.createElement('div');
+            thumbWrap.className = 'recent-discussion-media';
+            const img = document.createElement('img');
+            img.src = resolvedUrl;
+            img.alt = c.media.alt || (c.media.type === 'gif' ? 'GIF' : 'Attached image');
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.referrerPolicy = 'no-referrer';
+            img.className = 'recent-discussion-img';
+            img.addEventListener('error', function () {
+              thumbWrap.textContent = '';
+              const ph = document.createElement('span');
+              ph.className = 'comment-media-pending';
+              ph.textContent = c.media.type === 'gif' ? 'GIF unavailable' : 'Image expired or unavailable';
+              thumbWrap.appendChild(ph);
+            });
+            thumbWrap.appendChild(img);
+            card.appendChild(thumbWrap);
+          } else if (!c.body) {
+            const body = document.createElement('p');
+            body.className = 'comment-body';
+            body.textContent = c.media && c.media.status === 'pending'
+              ? 'Image pending approval'
+              : '[Attachment]';
+            card.appendChild(body);
+          }
 
           const foot = document.createElement('div');
           foot.className = 'request-card-foot';
@@ -285,8 +318,7 @@
           foot.appendChild(meta);
           foot.appendChild(openLbl);
 
-          card.appendChild(top);
-          card.appendChild(body);
+          card.prepend(top);
           card.appendChild(foot);
           frag.appendChild(card);
         });
