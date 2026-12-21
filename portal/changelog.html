@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Changelog &amp; Status | AMAES Toolkit</title>
+  <meta name="description" content="Release history for the AMAES Toolkit web portal and browser extension, plus live system status.">
+  <meta name="robots" content="index, follow">
+  <meta name="amaes-version" content="0.1.12">
+  <meta name="amaes-root" content=".">
+  <link rel="canonical" href="https://study-tool-amaes.pages.dev/changelog">
+  <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
+  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
+  <meta name="theme-color" content="#0c0d10">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AMAES Toolkit">
+  <meta property="og:title" content="Changelog &amp; Status | AMAES Toolkit">
+  <meta property="og:description" content="Web portal and browser extension updates plus live service status for AMAES Toolkit.">
+  <meta property="og:url" content="https://study-tool-amaes.pages.dev/changelog">
+  <meta property="og:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=home">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Changelog &amp; Status | AMAES Toolkit">
+  <meta name="twitter:description" content="Web portal and browser extension updates plus live service status for AMAES Toolkit.">
+  <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=home">
+  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
+  <link rel="stylesheet" href="assets/site.222c7d95.css">
+</head>
+<body data-page="changelog">
+  <header class="topbar">
+    <a class="brand" href="/" data-local-href="index.html" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <nav class="top-links" id="site-nav" aria-label="Primary navigation">
+      <a class="github-link" href="/" data-local-href="index.html">Home</a>
+      <a class="github-link" href="/courses/" data-local-href="courses/index.html">Courses</a>
+      <a class="github-link" href="/programs/" data-local-href="programs/index.html">Programs</a>
+      <a class="github-link" href="/search" data-local-href="search.html">Search</a>
+      <a class="github-link" href="/community" data-local-href="community.html">Forum</a>
+      <a class="github-link" href="/community#contribute" data-local-href="community.html#contribute">Contribute</a>
+      <a class="github-link" href="/install" data-local-href="install.html">Get Extension</a>
+      <a class="github-link" href="/dashboard" data-local-href="dashboard.html">Dashboard</a>
+    </nav>
+    <div class="topbar-actions">
+      <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light</button>
+      <button class="nav-toggle-btn" type="button" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation menu">
+        <svg class="nav-icon-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        <svg class="nav-icon-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+        <span class="nav-toggle-label">Menu</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="courses-hero">
+      <div class="eyebrow">Release Notes &amp; Service Health</div>
+      <h1>Changelog</h1>
+      <p>Updates across the AMAES Toolkit web portal and browser extension.</p>
+
+      <div class="status-strip" id="liveStatusStrip" aria-label="Live system status">
+        <div class="status-pill"><span class="status-dot is-ok"></span><strong>Portal</strong> <span id="stPortal">Operational</span></div>
+        <div class="status-pill"><span id="stRelayDot" class="status-dot"></span><strong>Relay API</strong> <span id="stRelay">Checking...</span></div>
+        <div class="status-pill"><span id="stDbDot" class="status-dot"></span><strong>Community DB</strong> <span id="stDb">Checking...</span></div>
+      </div>
+
+      <div class="qa-filter-bar" style="margin-top:14px;" aria-label="Filter changelog by component">
+        <div class="qa-filter-group" id="changelogFilterGroup" role="group">
+          <button type="button" class="qa-filter-pill active" data-cl-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="qa-filter-pill" data-cl-filter="web" aria-pressed="false">Web Portal</button>
+          <button type="button" class="qa-filter-pill" data-cl-filter="extension" aria-pressed="false">Extension</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="changelog-list" id="changelogList">
+      <article class="about-card changelog-entry" data-cl-scope="web">
+        <div class="changelog-head">
+          <span class="qa-badge is-verified">Web Portal</span>
+          <h2>December 21, 2026</h2>
+        </div>
+        <ul class="changelog-items">
+          <li><span class="cl-tag is-added">Added</span> Global Quick-Search palette (<code>Ctrl+K</code> or <code>/</code>), browser address-bar OpenSearch, and Back-to-Top button.</li>
+          <li><span class="cl-tag is-added">Added</span> 1-click <strong>Print / PDF</strong> study sheet export (matches Dark or Light theme) and local <strong>Save Course</strong> bookmarks.</li>
+          <li><span class="cl-tag is-added">Added</span> Private two-way <strong>Contact Maintainer</strong> support tickets saved in <code>localStorage</code> with optional email, image/document uploads, and anti-spam filtering.</li>
+          <li><span class="cl-tag is-added">Added</span> Custom full-page context-aware <code>404</code> page, root <code>favicon.ico</code>, PWA <code>site.webmanifest</code>, <code>security.txt</code>, and hardened security headers.</li>
+          <li><span class="cl-tag is-added">Added</span> Forum <code>@subject</code> and <code>#question</code> pinpointing with inline question preview cards, 1-click <strong>Discuss</strong> links, pinned megathreads, and topic flairs.</li>
+          <li><span class="cl-tag is-added">Added</span> Standalone <a class="inline-text-link" href="/about">About</a>, <a class="inline-text-link" href="/privacy">Privacy</a>, <a class="inline-text-link" href="/terms">Terms</a>, and dynamic Open Graph link previews.</li>
+          <li><span class="cl-tag is-added">Added</span> Senior High School (Grade 11 &amp; 12) program catalog and manual Contribute upload flow.</li>
+          <li><span class="cl-tag is-changed">Changed</span> Unified mobile spacing across course tabs, filter bars, and forum replies.</li>
+        </ul>
+      </article>
+
+      <article class="about-card changelog-entry" data-cl-scope="extension">
+        <div class="changelog-head">
+          <span class="qa-badge">Extension · v0.1.12</span>
+          <h2>December 17, 2026</h2>
+        </div>
+        <ul class="changelog-items">
+          <li><span class="cl-tag is-added">Added</span> Lazy IndexedDB display-only fallback for uncategorized archive questions when a course-specific match misses.</li>
+          <li><span class="cl-tag is-added">Added</span> Cross-source agreement and conflict detection across 134 courses and 7,233 uncategorized entries.</li>
+          <li><span class="cl-tag is-changed">Changed</span> Moved global search to lazy, gzipped content-hashed shards on <code>/search</code>.</li>
+        </ul>
+      </article>
+
+      <article class="about-card changelog-entry" data-cl-scope="extension">
+        <div class="changelog-head">
+          <span class="qa-badge">Extension · v0.1.11</span>
+          <h2>December 17, 2026</h2>
+        </div>
+        <ul class="changelog-items">
+          <li><span class="cl-tag is-added">Added</span> Sequential dashboard course sync queue, per-provider AI model hints, and abort cancellation guards.</li>
+          <li><span class="cl-tag is-added">Added</span> Unverified study-guide fallback selection while keeping review-verified answers highest priority.</li>
+          <li><span class="cl-tag is-fixed">Fixed</span> Gemini key auth error handling and 404 model fallback without unnecessary key cooldowns.</li>
+          <li><span class="cl-tag is-removed">Removed</span> Retired legacy Jev AI provider and unused host permissions.</li>
+        </ul>
+      </article>
+
+      <article class="about-card changelog-entry" data-cl-scope="extension">
+        <div class="changelog-head">
+          <span class="qa-badge">Extension · v0.1.10</span>
+          <h2>December 17, 2026</h2>
+        </div>
+        <ul class="changelog-items">
+          <li><span class="cl-tag is-changed">Changed</span> Hardened relay authentication with constant-time secret verification, strict CORS, and 90-day scheduled cleanup.</li>
+          <li><span class="cl-tag is-fixed">Fixed</span> Firefox MV3 manifest update handling and portal license/terms links.</li>
+          <li><span class="cl-tag is-removed">Removed</span> Deprecated legacy GitHub bot issue builders from relay worker.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <!-- PORTAL:FOOTER:START -->
+<!-- BEGIN AADS AD UNIT 2466709 -->
+<aside class="sponsor-banner-bar" aria-label="Sponsored">
+  <div id="frame" class="sponsor-banner-frame">
+    <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+  </div>
+</aside>
+<!-- END AADS AD UNIT 2466709 -->
+<footer class="site-footer">
+  <div class="site-footer-grid">
+    <div class="site-footer-col">
+      <h3>Browse</h3>
+      <ul>
+        <li><a href="/courses/" data-local-href="courses/index.html">Courses</a></li>
+        <li><a href="/programs/" data-local-href="programs/index.html">Academic Programs</a></li>
+        <li><a href="/community" data-local-href="community.html">Forum &amp; Requests</a></li>
+        <li><a href="/community#contribute" data-local-href="community.html#contribute">Contribute Answers</a></li>
+        <li><a href="/courses/other/uncategorized" data-local-href="courses/other/uncategorized.html">Uncategorized Archive</a></li>
+      </ul>
+    </div>
+    <div class="site-footer-col">
+      <h3>Tools &amp; Project</h3>
+      <ul>
+        <li><a href="/search" data-local-href="search.html">Search All Questions</a></li>
+        <li><a href="/install" data-local-href="install.html">Get the Extension</a></li>
+        <li><a href="/dashboard" data-local-href="dashboard.html">Dashboard</a></li>
+        <li><a href="/changelog" data-local-href="changelog.html">Changelog</a></li>
+        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+      </ul>
+    </div>
+    <div class="site-footer-col">
+      <h3>Legal &amp; Policies</h3>
+      <ul>
+        <li><a href="#contact-maintainer" data-open-contact>Contact Maintainer</a></li>
+        <li><a href="/about" data-local-href="about.html">About &amp; Contact</a></li>
+        <li><a href="/privacy" data-local-href="privacy.html">Privacy Policy</a></li>
+        <li><a href="/terms" data-local-href="terms.html">Terms of Use</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="site-footer-legal">
+    <p><strong>AMAES Toolkit</strong> — Independent, student-run study archive built from anonymous, community-contributed answers. Not affiliated with, endorsed by, sponsored by, or operated by AMA Education System (AMAES), AMA University, ACLC, or Moodle. Educational reference only; see <a href="/terms" data-local-href="terms.html">Terms of Use</a> and <a href="/privacy" data-local-href="privacy.html">Privacy Policy</a>.</p>
+  </div>
+</footer>
+<!-- PORTAL:FOOTER:END -->
+
+  <script>
+    (function () {
+      var group = document.getElementById('changelogFilterGroup');
+      var entries = document.querySelectorAll('.changelog-entry');
+      if (group) {
+        group.addEventListener('click', function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest('[data-cl-filter]') : null;
+          if (!btn) return;
+          var filter = btn.getAttribute('data-cl-filter') || 'all';
+          group.querySelectorAll('[data-cl-filter]').forEach(function (b) {
+            var active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+          entries.forEach(function (card) {
+            var scope = card.getAttribute('data-cl-scope') || '';
+            card.hidden = filter !== 'all' && scope !== filter;
+          });
+        });
+      }
+
+      if (window.location.protocol !== 'file:' && typeof fetch === 'function') {
+        var base = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
+        var stRelay = document.getElementById('stRelay');
+        var stRelayDot = document.getElementById('stRelayDot');
+        var stDb = document.getElementById('stDb');
+        var stDbDot = document.getElementById('stDbDot');
+
+        fetch(base + '/v1/config', { cache: 'no-store' })
+          .then(function (r) {
+            if (!r.ok) throw new Error('err');
+            if (stRelay) stRelay.textContent = 'Operational';
+            if (stRelayDot) stRelayDot.classList.add('is-ok');
+          })
+          .catch(function () {
+            if (stRelay) stRelay.textContent = 'Degraded';
+            if (stRelayDot) stRelayDot.classList.add('is-warn');
+          });
+
+        fetch(base + '/v1/community/summary', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+          .then(function () {
+            if (stDb) stDb.textContent = 'Operational';
+            if (stDbDot) stDbDot.classList.add('is-ok');
+          })
+          .catch(function () {
+            if (stDb) stDb.textContent = 'Degraded';
+            if (stDbDot) stDbDot.classList.add('is-warn');
+          });
+      }
+    }());
+  </script>
+  <script src="assets/site.eaa31229.js" defer></script>
+</body>
+</html>

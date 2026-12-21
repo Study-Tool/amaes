@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+  <ShortName>AMAES Toolkit</ShortName>
+  <Description>Search verified answers, courses, and study notes on AMAES Toolkit</Description>
+  <InputEncoding>UTF-8</InputEncoding>
+  <Image width="256" height="256" type="image/png">https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png</Image>
+  <Url type="text/html" method="get" template="https://study-tool-amaes.pages.dev/search?q={searchTerms}"/>
+</OpenSearchDescription>

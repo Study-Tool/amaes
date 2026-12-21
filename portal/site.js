@@ -98,6 +98,7 @@
         anchor.setAttribute('href', `${REL_ROOT}/programs/${slug}.html`);
       }
       else if (rawHref === '/dashboard') anchor.setAttribute('href', `${REL_ROOT}/dashboard.html`);
+      else if (rawHref === '/changelog') anchor.setAttribute('href', `${REL_ROOT}/changelog.html`);
       else if (rawHref && rawHref.startsWith('/#')) anchor.setAttribute('href', `${REL_ROOT}/index.html${rawHref.slice(1)}`);
     });
   }
@@ -2344,8 +2345,8 @@
       document.body.insertBefore(skip, document.body.firstChild);
     }
 
-    // 15b. Back-to-Top button on long public pages
-    if (pageIdUx !== 'mod' && pageIdUx !== 'not-found') {
+    // 15b. Back-to-Top button on long public pages (skip if page already provides #backToTopBtn)
+    if (pageIdUx !== 'mod' && pageIdUx !== 'not-found' && !document.getElementById('backToTopBtn')) {
       const topBtn = document.createElement('button');
       topBtn.type = 'button';
       topBtn.className = 'back-to-top-btn';
@@ -2381,6 +2382,7 @@
         { type: 'Page', title: 'Contribute Answers', subtitle: 'Upload graded Moodle reviews or notes', href: '/community#contribute' },
         { type: 'Page', title: 'Get Browser Extension', subtitle: 'Install AMAES Toolkit for Chrome, Edge, or Firefox', href: '/install' },
         { type: 'Page', title: 'Dashboard', subtitle: 'Archive coverage and live community stats', href: '/dashboard' },
+        { type: 'Page', title: 'Changelog & Status', subtitle: 'Web portal & extension release notes + live status', href: '/changelog' },
         { type: 'Page', title: 'About & Contact', subtitle: 'Project info, verification tiers, and takedowns', href: '/about' },
         { type: 'Page', title: 'Privacy Policy', subtitle: 'Zero accounts, retention, and static ads', href: '/privacy' },
         { type: 'Page', title: 'Terms of Use', subtitle: 'Educational reference and takedown policy', href: '/terms' },
@@ -2634,6 +2636,121 @@
           }
         }
       });
+    }
+
+    // 15d. 1-Click Print / PDF button + localStorage Saved Courses bookmarks
+    const printBtn = document.getElementById('printCourseBtn');
+    if (printBtn) {
+      printBtn.addEventListener('click', function () {
+        window.print();
+      });
+    }
+
+    const SAVED_COURSES_KEY = 'amaes_saved_courses_v1';
+    function readSavedCourses() {
+      try {
+        const raw = localStorage.getItem(SAVED_COURSES_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(function (c) {
+          return c && typeof c.code === 'string' && typeof c.href === 'string' && c.href.startsWith('/');
+        }).slice(0, 20);
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function writeSavedCourses(list) {
+      try {
+        localStorage.setItem(SAVED_COURSES_KEY, JSON.stringify((list || []).slice(0, 20)));
+      } catch (_) {}
+    }
+
+    const saveBtn = document.getElementById('saveCourseBtn');
+    if (saveBtn) {
+      const code = (saveBtn.getAttribute('data-course-code') || '').trim().toUpperCase();
+      const title = (saveBtn.getAttribute('data-course-title') || code).trim();
+      const href = (saveBtn.getAttribute('data-course-href') || window.location.pathname || '').trim();
+
+      function syncSaveBtn() {
+        const saved = readSavedCourses().some(function (c) { return c.code === code; });
+        saveBtn.textContent = saved ? 'Saved' : 'Save Course';
+        saveBtn.classList.toggle('is-saved', saved);
+        saveBtn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+      }
+
+      saveBtn.addEventListener('click', function () {
+        const list = readSavedCourses();
+        const exists = list.some(function (c) { return c.code === code; });
+        const next = exists
+          ? list.filter(function (c) { return c.code !== code; })
+          : [{ code: code, title: title, href: href }].concat(list);
+        writeSavedCourses(next);
+        syncSaveBtn();
+      });
+      syncSaveBtn();
+    }
+
+    const savedStrip = document.getElementById('savedCoursesSection');
+    if (savedStrip) {
+      function renderSavedCoursesStrip() {
+        const list = readSavedCourses();
+        savedStrip.textContent = '';
+        if (list.length === 0) {
+          savedStrip.hidden = true;
+          return;
+        }
+        savedStrip.hidden = false;
+
+        const head = document.createElement('div');
+        head.className = 'saved-courses-head';
+        const label = document.createElement('strong');
+        label.textContent = 'Saved Courses (' + list.length + ')';
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'saved-courses-clear';
+        clearBtn.textContent = 'Clear all';
+        clearBtn.addEventListener('click', function () {
+          writeSavedCourses([]);
+          renderSavedCoursesStrip();
+        });
+        head.appendChild(label);
+        head.appendChild(clearBtn);
+
+        const chips = document.createElement('div');
+        chips.className = 'saved-courses-chips';
+        list.forEach(function (item) {
+          const pill = document.createElement('div');
+          pill.className = 'saved-course-pill';
+          const link = document.createElement('a');
+          link.href = item.href;
+          const strong = document.createElement('strong');
+          strong.textContent = item.code;
+          const span = document.createElement('span');
+          span.textContent = item.title && item.title !== item.code ? item.title : 'Open course';
+          link.appendChild(strong);
+          link.appendChild(span);
+
+          const rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'saved-course-rm';
+          rm.setAttribute('aria-label', 'Remove ' + item.code);
+          rm.textContent = 'x';
+          rm.addEventListener('click', function () {
+            writeSavedCourses(readSavedCourses().filter(function (c) { return c.code !== item.code; }));
+            renderSavedCoursesStrip();
+          });
+
+          pill.appendChild(link);
+          pill.appendChild(rm);
+          chips.appendChild(pill);
+        });
+
+        savedStrip.appendChild(head);
+        savedStrip.appendChild(chips);
+      }
+      renderSavedCoursesStrip();
     }
   } catch (_) {}
 }());

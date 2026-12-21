@@ -180,6 +180,7 @@ const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
         <li><a href="/search" data-local-href="{{ROOT_REL}}search.html">Search All Questions</a></li>
         <li><a href="/install" data-local-href="{{ROOT_REL}}install.html">Get the Extension</a></li>
         <li><a href="/dashboard" data-local-href="{{ROOT_REL}}dashboard.html">Dashboard</a></li>
+        <li><a href="/changelog" data-local-href="{{ROOT_REL}}changelog.html">Changelog</a></li>
         <li><a id="footer-db-link" href="{{RAW_DB_HREF}}" target="_blank" rel="noreferrer">Raw Database</a></li>
         <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
         <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
@@ -962,6 +963,8 @@ ${jsonLd}
         </div>
         <div class="course-banner-actions">
           <a class="button outline compact-btn" href="/courses/" data-local-href="../index.html">All Courses</a>
+          <button type="button" class="button outline compact-btn save-course-btn" id="saveCourseBtn" data-course-code="${escapeHtml(course.code)}" data-course-title="${escapeHtml(course.title || course.code)}" data-course-href="${escapeHtml(course.canonicalPath)}" aria-pressed="false">Save Course</button>
+          <button type="button" class="button outline compact-btn" id="printCourseBtn">Print / PDF</button>
           <button type="button" class="button outline compact-btn" id="copyPageLinkBtn">Copy Link</button>
         </div>
       </div>
@@ -1486,6 +1489,8 @@ ${jsonLd}
     </section>
 
     ${TOP_SPONSOR_BANNER_HTML}
+
+    <section id="savedCoursesSection" class="saved-courses-strip" hidden aria-label="Saved courses"></section>
 
     <section class="course-card-grid" id="courseCardGrid" aria-label="Course directory">
       ${cardsHtml}
@@ -2018,6 +2023,7 @@ function buildSitemap(courses, uncategorized = null, programs = [], shsCatalog =
     { loc: `${SITE_BASE}/search`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
     { loc: `${SITE_BASE}/community`, lastmod: latestDate, priority: '0.8', changefreq: 'daily' },
     { loc: `${SITE_BASE}/dashboard`, lastmod: latestDate, priority: '0.7', changefreq: 'weekly' },
+    { loc: `${SITE_BASE}/changelog`, lastmod: latestDate, priority: '0.5', changefreq: 'weekly' },
     { loc: `${SITE_BASE}/about`, lastmod: latestDate, priority: '0.5', changefreq: 'monthly' },
     { loc: `${SITE_BASE}/privacy`, lastmod: latestDate, priority: '0.4', changefreq: 'monthly' },
     { loc: `${SITE_BASE}/terms`, lastmod: latestDate, priority: '0.4', changefreq: 'monthly' }

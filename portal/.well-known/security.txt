@@ -1,0 +1,6 @@
+Contact: https://study-tool-amaes.pages.dev/#contact-maintainer
+Contact: https://github.com/Study-Tool/amaes/issues
+Policy: https://github.com/Study-Tool/amaes/blob/main/SECURITY.md
+Canonical: https://study-tool-amaes.pages.dev/.well-known/security.txt
+Preferred-Languages: en
+Expires: 2027-12-31T23:59:59Z

@@ -894,12 +894,12 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
     );
   }
 
-  // Ensure PWA manifest, apple-touch-icon, and theme-color exist on every root page
+  // Ensure PWA manifest, apple-touch-icon, OpenSearch, and theme-color exist on every root page
   const isModPage = fileBase === 'mod.html';
   if (!isModPage && !/<link rel="manifest"/.test(html) && /<link rel="icon"/.test(html)) {
     html = html.replace(
       /(<link rel="icon"[^>]*>)/,
-      `$1\n  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">\n  <link rel="manifest" href="/site.webmanifest">\n  <meta name="theme-color" content="#0c0d10">`
+      `$1\n  <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">\n  <link rel="manifest" href="/site.webmanifest">\n  <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">\n  <meta name="theme-color" content="#0c0d10">`
     );
   } else if (isModPage && !/<meta name="theme-color"/.test(html) && /<link rel="icon"/.test(html)) {
     html = html.replace(
@@ -2180,7 +2180,7 @@ async function main() {
   });
 
   const htmlToStamp = ['index.html', 'install.html', 'dashboard.html'];
-  for (const extraHtml of ['search.html', 'community.html', 'mod.html', 'about.html', 'privacy.html', 'terms.html', '404.html']) {
+  for (const extraHtml of ['search.html', 'community.html', 'mod.html', 'about.html', 'privacy.html', 'terms.html', 'changelog.html', '404.html']) {
     if (fs.existsSync(path.join(PORTAL_DIR, extraHtml))) {
       htmlToStamp.push(extraHtml);
     }
