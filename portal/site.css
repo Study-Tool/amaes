@@ -2543,7 +2543,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
 
 /* Privacy-Friendly Static Sponsor Banner Bar (A-ADS Adaptive) */
 .sponsor-banner-bar {
-  margin: 0 auto 18px;
+  margin: 0 auto 14px;
   max-width: 1200px;
   padding: 0 24px;
   width: 100%;
@@ -2555,32 +2555,10 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   padding: 0;
 }
 
-.sponsor-banner-inner {
-  align-items: center;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: hidden;
-  padding: 10px 14px 12px;
-  width: 100%;
-}
-
-.sponsor-banner-label {
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: .04em;
-  text-align: center;
-  text-transform: uppercase;
-}
-
 .sponsor-banner-frame {
+  border-radius: 10px;
   margin: 0 auto;
   max-width: 728px;
-  min-height: 90px;
   overflow: hidden;
   position: relative;
   width: 100%;
@@ -2588,25 +2566,26 @@ footer a:hover { color: var(--text); text-decoration: underline; }
 }
 
 .sponsor-banner-frame iframe {
+  border-radius: 10px;
   display: block;
+  height: 90px;
   max-width: 100%;
-  min-height: 90px;
   width: 100%;
 }
 
 @media (max-width: 720px) {
   .sponsor-banner-bar {
-    margin-bottom: 14px;
+    margin-bottom: 12px;
     padding: 0 16px;
   }
 
-  .sponsor-banner-inner {
-    padding: 8px 10px 10px;
+  .sponsor-banner-bar.is-inline {
+    margin-bottom: 0;
+    padding: 0;
   }
 
-  .sponsor-banner-frame,
   .sponsor-banner-frame iframe {
-    min-height: 60px;
+    height: 60px;
   }
 }
 

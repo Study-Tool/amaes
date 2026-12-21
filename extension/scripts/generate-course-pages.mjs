@@ -144,22 +144,16 @@ function themeInitScript() {
 
 const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
     <aside class="sponsor-banner-bar is-inline" aria-label="Sponsored">
-      <div class="sponsor-banner-inner">
-        <span class="sponsor-banner-label">Sponsored · Static ad (no tracking cookies)</span>
-        <div id="frame-top" class="sponsor-banner-frame">
-          <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive" title="Sponsored banner" referrerpolicy="no-referrer" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:auto; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
-        </div>
+      <div id="frame-top" class="sponsor-banner-frame">
+        <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->`;
 
 const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
-  <div class="sponsor-banner-inner">
-    <span class="sponsor-banner-label">Sponsored · Static ad (no tracking cookies)</span>
-    <div id="frame" class="sponsor-banner-frame">
-      <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive" title="Sponsored banner" referrerpolicy="no-referrer" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:auto; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
-    </div>
+  <div id="frame" class="sponsor-banner-frame">
+    <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->
