@@ -1065,6 +1065,12 @@
       : 'discussions');
   setHubTab(initialTab, false);
 
+  window.addEventListener('hashchange', function () {
+    if (window.location.hash === '#contribute') setHubTab('contribute', false);
+    else if (window.location.hash === '#requests') setHubTab('requests', false);
+    else if (!window.location.hash) setHubTab('discussions', false);
+  });
+
   const manifestUrl = window.location.protocol === 'file:' ? 'data/manifest.json' : '/data/manifest.json';
   fetch(manifestUrl, { cache: 'no-cache', headers: { Accept: 'application/json' } })
     .then(function (r) { return r.ok ? r.json() : null; })
