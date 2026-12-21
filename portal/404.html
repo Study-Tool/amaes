@@ -3,16 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Page Not Found (404) | AMAES Toolkit</title>
+  <title>404 — Page Not Found | AMAES Toolkit</title>
   <meta name="robots" content="noindex, follow">
-  <meta http-equiv="refresh" content="6;url=https://study-tool-amaes.pages.dev/">
   <meta name="amaes-version" content="0.1.12">
   <meta name="amaes-root" content=".">
   <link rel="icon" type="image/png" href="/assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="/assets/site.c21835fb.css">
+  <link rel="stylesheet" href="/assets/site.eae93159.css">
 </head>
-<body data-page="not-found">
+<body data-page="not-found" class="not-found-body">
   <header class="topbar">
     <a class="brand" href="/" aria-label="AMAES Toolkit home"><img src="/assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
@@ -35,50 +34,211 @@
     </div>
   </header>
 
-  <main>
-    <section class="about-card" style="max-width:620px;margin:32px auto;text-align:center;gap:14px;">
-      <div class="eyebrow">404 · Page Not Found</div>
-      <h1 style="margin:0;font-size:28px;letter-spacing:-.03em;">We could not find that page</h1>
-      <p style="margin:0;color:var(--text-secondary);">The link <code id="nfPath" style="background:var(--bg-subtle);border:1px solid var(--line);border-radius:6px;padding:2px 7px;">/</code> does not exist or may have been mistyped.</p>
-      <p id="nfCountdown" style="margin:0;color:var(--muted);font-size:13px;">Redirecting you to the AMAES Toolkit home page in 5 seconds...</p>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:6px;">
-        <a class="button primary" href="/">Go to Home Now</a>
-        <a class="button outline" href="/courses/">Browse Courses</a>
-        <a class="button outline" href="/search">Search Questions</a>
-        <button type="button" id="nfStayBtn" class="button outline">Stay Here</button>
+  <main class="not-found-stage">
+    <div class="not-found-inner">
+      <div class="not-found-code" aria-hidden="true">404</div>
+      <h1 id="nfTitle" class="not-found-title">Page not found</h1>
+      <p id="nfDesc" class="not-found-desc">The path <code id="nfPath" class="not-found-path">/</code> does not exist on AMAES Toolkit. Check the URL for typos or use one of the links below.</p>
+      <div id="nfSuggestion" class="not-found-suggestion" hidden></div>
+      <div id="nfActions" class="not-found-actions">
+        <a id="nfPrimaryBtn" class="button primary" href="/">Back to Home</a>
+        <a id="nfSecondaryBtn" class="button outline" href="/courses/">Browse Courses</a>
+        <a id="nfTertiaryBtn" class="button outline" href="/search">Search Questions</a>
       </div>
-    </section>
+      <p class="not-found-help">Think this link should work? <a href="#contact-maintainer" class="inline-text-link" data-open-contact="bug">Report a broken link</a>.</p>
+    </div>
   </main>
 
   <script>
     (function () {
+      var rawPath = window.location.pathname || '/';
+      var cleanPath = rawPath.replace(/\/+$/, '') || '/';
+      var lower = cleanPath.toLowerCase();
+      var segments = lower.split('/').filter(Boolean);
+
       var pathEl = document.getElementById('nfPath');
-      var countEl = document.getElementById('nfCountdown');
-      var stayBtn = document.getElementById('nfStayBtn');
-      var p = (window.location.pathname || '/') + (window.location.search || '');
-      if (pathEl) pathEl.textContent = p.slice(0, 120);
-      var sec = 5;
-      var cancelled = false;
-      var timer = setInterval(function () {
-        if (cancelled) return;
-        sec -= 1;
-        if (sec <= 0) {
-          clearInterval(timer);
-          if (countEl) countEl.textContent = 'Redirecting to home page...';
-          window.location.replace('/');
-        } else if (countEl) {
-          countEl.textContent = 'Redirecting you to the AMAES Toolkit home page in ' + sec + (sec === 1 ? ' second...' : ' seconds...');
+      var titleEl = document.getElementById('nfTitle');
+      var descEl = document.getElementById('nfDesc');
+      var sugEl = document.getElementById('nfSuggestion');
+      var primaryBtn = document.getElementById('nfPrimaryBtn');
+      var secondaryBtn = document.getElementById('nfSecondaryBtn');
+      var tertiaryBtn = document.getElementById('nfTertiaryBtn');
+
+      if (pathEl) pathEl.textContent = rawPath.slice(0, 140);
+
+      function editDist(a, b) {
+        var m = a.length, n = b.length;
+        if (!m) return n;
+        if (!n) return m;
+        var prev = new Array(n + 1);
+        var curr = new Array(n + 1);
+        for (var j = 0; j <= n; j += 1) prev[j] = j;
+        for (var i = 1; i <= m; i += 1) {
+          curr[0] = i;
+          for (var k = 1; k <= n; k += 1) {
+            var cost = a.charCodeAt(i - 1) === b.charCodeAt(k - 1) ? 0 : 1;
+            curr[k] = Math.min(prev[k] + 1, curr[k - 1] + 1, prev[k - 1] + cost);
+          }
+          var tmp = prev; prev = curr; curr = tmp;
         }
-      }, 1000);
-      if (stayBtn) {
-        stayBtn.addEventListener('click', function () {
-          cancelled = true;
-          clearInterval(timer);
-          var meta = document.querySelector('meta[http-equiv="refresh"]');
-          if (meta) meta.remove();
-          if (countEl) countEl.textContent = 'Automatic redirect cancelled.';
-          stayBtn.hidden = true;
-        });
+        return prev[n];
+      }
+
+      function setDesc(prefix, suffix) {
+        if (!descEl) return;
+        descEl.textContent = '';
+        descEl.appendChild(document.createTextNode(prefix + ' '));
+        var code = document.createElement('code');
+        code.className = 'not-found-path';
+        code.textContent = rawPath.slice(0, 140);
+        descEl.appendChild(code);
+        descEl.appendChild(document.createTextNode(' ' + suffix));
+      }
+
+      function showSuggestion(label, href) {
+        if (!sugEl) return;
+        sugEl.textContent = '';
+        sugEl.appendChild(document.createTextNode('Did you mean '));
+        var a = document.createElement('a');
+        a.className = 'inline-text-link';
+        a.href = href;
+        a.textContent = label;
+        sugEl.appendChild(a);
+        sugEl.appendChild(document.createTextNode('?'));
+        sugEl.hidden = false;
+      }
+
+      var PROGRAMS = [
+        { slug: 'computer-science', label: 'Computer Science (BSCS)', href: '/programs/computer-science', keys: ['cs', 'bscs', 'computer', 'science'] },
+        { slug: 'information-technology', label: 'Information Technology (BSIT)', href: '/programs/information-technology', keys: ['it', 'bsit', 'information', 'technology', 'tech'] },
+        { slug: 'engineering', label: 'Engineering & Computer Engineering', href: '/programs/engineering', keys: ['eng', 'engineering', 'bscpe', 'cpe', 'ee', 'ece'] },
+        { slug: 'business-and-accountancy', label: 'Business & Accountancy', href: '/programs/business-and-accountancy', keys: ['business', 'accountancy', 'bsa', 'bsba', 'abm', 'finance', 'management'] },
+        { slug: 'arts-and-sciences', label: 'General Education & Arts', href: '/programs/arts-and-sciences', keys: ['ge', 'arts', 'sciences', 'general', 'education', 'humss'] },
+        { slug: 'pe-and-nstp', label: 'PE & NSTP', href: '/programs/pe-and-nstp', keys: ['pe', 'phyed', 'nstp', 'sports'] },
+        { slug: 'senior-high-school', label: 'Senior High School (SHS)', href: '/programs/senior-high-school', keys: ['shs', 'senior', 'high', 'school', 'grade', 'stem', 'tvl', 'gas'] }
+      ];
+
+      var TOP_ROUTES = [
+        { slug: 'courses', label: 'Courses Directory', href: '/courses/' },
+        { slug: 'programs', label: 'Academic Programs', href: '/programs/' },
+        { slug: 'search', label: 'Search Questions', href: '/search' },
+        { slug: 'community', label: 'Forum & Requests', href: '/community' },
+        { slug: 'forum', label: 'Forum & Requests', href: '/community' },
+        { slug: 'requests', label: 'Course Requests', href: '/community#requests' },
+        { slug: 'contribute', label: 'Contribute Answers', href: '/community#contribute' },
+        { slug: 'install', label: 'Get Extension', href: '/install' },
+        { slug: 'extension', label: 'Get Extension', href: '/install' },
+        { slug: 'dashboard', label: 'Dashboard', href: '/dashboard' },
+        { slug: 'about', label: 'About & Contact', href: '/about' },
+        { slug: 'contact', label: 'About & Contact', href: '/about' },
+        { slug: 'privacy', label: 'Privacy Policy', href: '/privacy' },
+        { slug: 'terms', label: 'Terms of Use', href: '/terms' }
+      ];
+
+      var first = segments[0] || '';
+      var tail = segments[segments.length - 1] || '';
+
+      // 1. Academic Programs section
+      if (first === 'programs' || first === 'program') {
+        if (titleEl) titleEl.textContent = 'Academic program not found';
+        setDesc('The program page', 'does not exist or may have been mistyped.');
+        if (primaryBtn) { primaryBtn.textContent = 'Browse All Programs'; primaryBtn.href = '/programs/'; }
+        if (secondaryBtn) { secondaryBtn.textContent = 'Browse Courses'; secondaryBtn.href = '/courses/'; }
+        if (tertiaryBtn) { tertiaryBtn.textContent = 'Back to Home'; tertiaryBtn.href = '/'; }
+
+        var tailTokens = tail.split(/[^a-z0-9]+/).filter(Boolean);
+        var bestProg = null;
+        var bestScore = 0;
+        for (var i = 0; i < PROGRAMS.length; i += 1) {
+          var pr = PROGRAMS[i];
+          var score = 0;
+          for (var t = 0; t < tailTokens.length; t += 1) {
+            var tok = tailTokens[t];
+            if (tok.length < 2) continue;
+            if (pr.keys.indexOf(tok) !== -1 || pr.slug.indexOf(tok) !== -1) score += 3;
+            else {
+              for (var kk = 0; kk < pr.keys.length; kk += 1) {
+                if (editDist(tok, pr.keys[kk]) <= 2) { score += 1; break; }
+              }
+            }
+          }
+          if (editDist(tail, pr.slug) <= 4) score += 4;
+          if (score > bestScore) { bestScore = score; bestProg = pr; }
+        }
+        if (bestProg && bestScore >= 2) {
+          showSuggestion(bestProg.label, bestProg.href);
+        }
+        return;
+      }
+
+      // 2. Courses section or direct course code like /cs6205
+      var codeMatch = cleanPath.match(/([a-z]{2,8}\d{3,5}[a-z]?)/i);
+      if (first === 'courses' || first === 'course' || codeMatch) {
+        if (titleEl) titleEl.textContent = 'Course page not found';
+        setDesc('The course address', 'could not be found in the archive. The slug may have changed or the subject is not indexed yet.');
+        var guessedQuery = codeMatch ? codeMatch[1].toUpperCase() : tail.replace(/[-_]+/g, ' ').trim();
+        if (primaryBtn) {
+          if (guessedQuery && guessedQuery.length >= 2) {
+            primaryBtn.textContent = 'Search Courses for "' + guessedQuery.slice(0, 24) + '"';
+            primaryBtn.href = '/courses/?q=' + encodeURIComponent(guessedQuery);
+          } else {
+            primaryBtn.textContent = 'Browse All Courses';
+            primaryBtn.href = '/courses/';
+          }
+        }
+        if (secondaryBtn) { secondaryBtn.textContent = 'All Courses'; secondaryBtn.href = '/courses/'; }
+        if (tertiaryBtn) { tertiaryBtn.textContent = 'Request a Subject'; tertiaryBtn.href = '/community#requests'; }
+
+        // Check manifest.json for an exact/near course code match
+        if (codeMatch && typeof fetch === 'function') {
+          var targetCode = codeMatch[1].toUpperCase();
+          fetch('/data/manifest.json', { headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+              if (!data || !Array.isArray(data.courses)) return;
+              var found = null;
+              for (var c = 0; c < data.courses.length; c += 1) {
+                var item = data.courses[c];
+                if (item && String(item.code || '').toUpperCase() === targetCode && item.canonicalPath) {
+                  found = item;
+                  break;
+                }
+              }
+              if (found) {
+                showSuggestion(found.code + ' — ' + found.title, found.canonicalPath);
+              }
+            })
+            .catch(function () {});
+        }
+        return;
+      }
+
+      // 3. Community / Forum / Contribute / Requests section
+      if (first === 'community' || first === 'forum' || first === 'forums' || first === 'requests' || first === 'contribute') {
+        if (titleEl) titleEl.textContent = 'Community page not found';
+        setDesc('The community link', 'does not exist or is no longer available.');
+        if (primaryBtn) { primaryBtn.textContent = 'Go to Forum & Requests'; primaryBtn.href = '/community'; }
+        if (secondaryBtn) { secondaryBtn.textContent = 'Contribute Answers'; secondaryBtn.href = '/community#contribute'; }
+        if (tertiaryBtn) { tertiaryBtn.textContent = 'Back to Home'; tertiaryBtn.href = '/'; }
+        return;
+      }
+
+      // 4. Close typo of a known top-level route (e.g. /abot -> /about, /privcy -> /privacy)
+      if (first) {
+        var closest = null;
+        var minDist = 99;
+        for (var r = 0; r < TOP_ROUTES.length; r += 1) {
+          var tr = TOP_ROUTES[r];
+          var d = editDist(first, tr.slug);
+          var maxAllowed = tr.slug.length <= 5 ? 2 : 3;
+          if (d <= maxAllowed && d < minDist) {
+            minDist = d;
+            closest = tr;
+          }
+        }
+        if (closest) {
+          showSuggestion(closest.label + ' (' + closest.href + ')', closest.href);
+        }
       }
     }());
   </script>
