@@ -90,6 +90,7 @@
     const q = (params.get('course') || params.get('subject') || params.get('c') || '').trim().toUpperCase();
     if (/^[A-Z0-9_-]{2,16}$/.test(q)) return q;
     const hash = (window.location.hash || '').replace(/^#/, '').trim().toUpperCase();
+    if (hash === 'MONTHLY-TRAFFIC-METRICS' || hash === 'TRAFFIC-METRICS') return '';
     if (/^[A-Z0-9_-]{2,16}$/.test(hash)) return hash;
     const pathMatch = window.location.pathname.match(/\/courses\/([A-Za-z0-9_-]{2,16})\/?$/);
     if (pathMatch) return pathMatch[1].toUpperCase();
@@ -948,13 +949,252 @@
     }
   });
 
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function formatMonthLabel(ym, includeYear) {
+    const parts = String(ym || '').split('-');
+    const year = parts[0] || '';
+    const monthIdx = Math.max(0, Math.min(11, (parseInt(parts[1], 10) || 1) - 1));
+    return includeYear ? (MONTH_NAMES[monthIdx] + ' ' + year) : MONTH_NAMES[monthIdx];
+  }
+
+  function buildRecentMonthKeys(existingKeys, minMonths, maxMonths) {
+    const now = new Date();
+    const curY = now.getUTCFullYear();
+    const curM = now.getUTCMonth();
+    const keySet = new Set(Array.isArray(existingKeys) ? existingKeys.filter(function (k) { return /^\d{4}-\d{2}$/.test(k); }) : []);
+    for (let offset = minMonths - 1; offset >= 0; offset -= 1) {
+      const d = new Date(Date.UTC(curY, curM - offset, 1));
+      const ym = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+      keySet.add(ym);
+    }
+    const sorted = Array.from(keySet).sort();
+    return sorted.length > maxMonths ? sorted.slice(sorted.length - maxMonths) : sorted;
+  }
+
+  function mergeTrafficMonths(localMonths, remoteMonths) {
+    const merged = {};
+    const allKeys = new Set([
+      ...Object.keys(localMonths || {}),
+      ...Object.keys(remoteMonths || {})
+    ]);
+    allKeys.forEach(function (ym) {
+      if (!/^\d{4}-\d{2}$/.test(ym)) return;
+      const lm = (localMonths && localMonths[ym]) || {};
+      const rm = (remoteMonths && remoteMonths[ym]) || {};
+      const pages = {};
+      const pageKeys = new Set([
+        ...Object.keys(lm.pages || {}),
+        ...Object.keys(rm.pages || {})
+      ]);
+      let pageSum = 0;
+      pageKeys.forEach(function (pk) {
+        const v = Math.max(Number((lm.pages && lm.pages[pk]) || 0) || 0, Number((rm.pages && rm.pages[pk]) || 0) || 0);
+        if (v > 0) {
+          pages[pk] = Math.floor(v);
+          pageSum += Math.floor(v);
+        }
+      });
+      const subjects = {};
+      const subjKeys = new Set([
+        ...Object.keys(lm.subjects || {}),
+        ...Object.keys(rm.subjects || {})
+      ]);
+      subjKeys.forEach(function (sk) {
+        const v = Math.max(Number((lm.subjects && lm.subjects[sk]) || 0) || 0, Number((rm.subjects && rm.subjects[sk]) || 0) || 0);
+        if (v > 0) subjects[sk] = Math.floor(v);
+      });
+      const pv = Math.max(Number(lm.pageviews || 0) || 0, Number(rm.pageviews || 0) || 0, pageSum);
+      merged[ym] = { pageviews: Math.floor(pv), pages: pages, subjects: subjects };
+    });
+    return merged;
+  }
+
+  function renderMonthlyChart(monthsMap) {
+    const host = document.getElementById('monthlyVisitsChart');
+    if (!host) return;
+    const keys = buildRecentMonthKeys(Object.keys(monthsMap || {}), 6, 12);
+    const now = new Date();
+    const currentYm = now.getUTCFullYear() + '-' + String(now.getUTCMonth() + 1).padStart(2, '0');
+    const series = keys.map(function (ym) {
+      const m = monthsMap[ym] || { pageviews: 0, pages: {}, subjects: {} };
+      return { ym: ym, views: Math.floor(Number(m.pageviews || 0) || 0), pages: m.pages || {} };
+    });
+
+    const maxVal = series.reduce(function (acc, pt) { return Math.max(acc, pt.views); }, 0);
+    const scaleMax = maxVal > 0 ? maxVal : 10;
+
+    const svgW = 720;
+    const svgH = 210;
+    const padL = 16;
+    const padR = 16;
+    const padT = 28;
+    const padB = 34;
+    const plotW = svgW - padL - padR;
+    const plotH = svgH - padT - padB;
+    const slotW = plotW / series.length;
+    const barW = Math.min(48, Math.max(18, Math.floor(slotW * 0.54)));
+
+    const gridLines = [0, 0.5, 1].map(function (frac) {
+      const y = (padT + plotH * (1 - frac)).toFixed(1);
+      return '<line class="chart-grid-line" x1="' + padL + '" y1="' + y + '" x2="' + (svgW - padR) + '" y2="' + y + '"></line>';
+    }).join('');
+
+    const bars = series.map(function (pt, idx) {
+      const cx = padL + slotW * idx + slotW / 2;
+      const x = cx - barW / 2;
+      const rawH = pt.views > 0 ? Math.max(6, (pt.views / scaleMax) * plotH) : 3;
+      const y = padT + plotH - rawH;
+      const isCur = pt.ym === currentYm;
+      const showYear = idx === 0 || idx === series.length - 1 || pt.ym.endsWith('-01');
+      const label = formatMonthLabel(pt.ym, showYear);
+      const exactStr = pt.views.toLocaleString('en-US');
+      const breakdown = Object.keys(pt.pages)
+        .filter(function (k) { return pt.pages[k] > 0; })
+        .map(function (k) { return k + ': ' + pt.pages[k].toLocaleString('en-US'); })
+        .join(', ');
+      const tip = formatMonthLabel(pt.ym, true) + ': ' + exactStr + ' visits' + (breakdown ? ' (' + breakdown + ')' : '');
+      const cls = isCur ? 'chart-bar is-current' : (pt.views > 0 ? 'chart-bar' : 'chart-bar is-empty');
+      return (
+        '<g class="chart-col">' +
+          '<title>' + escapeHtml(tip) + '</title>' +
+          '<rect class="' + cls + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW + '" height="' + rawH.toFixed(1) + '" rx="5"></rect>' +
+          '<text class="chart-val' + (isCur ? ' is-current' : '') + '" x="' + cx.toFixed(1) + '" y="' + Math.max(14, y - 7).toFixed(1) + '" text-anchor="middle">' + escapeHtml(exactStr) + '</text>' +
+          '<text class="chart-lbl' + (isCur ? ' is-current' : '') + '" x="' + cx.toFixed(1) + '" y="' + (svgH - 10) + '" text-anchor="middle">' + escapeHtml(label) + '</text>' +
+        '</g>'
+      );
+    }).join('');
+
+    host.innerHTML =
+      '<svg class="monthly-chart-svg" viewBox="0 0 ' + svgW + ' ' + svgH + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+        gridLines +
+        bars +
+      '</svg>';
+    host.setAttribute(
+      'aria-label',
+      'Monthly site visits chart: ' + series.map(function (pt) { return formatMonthLabel(pt.ym, true) + ' ' + pt.views.toLocaleString('en-US'); }).join(', ')
+    );
+  }
+
+  function renderTopSubjectsMetrics(monthsMap) {
+    const row = document.getElementById('metricsTopSubjects');
+    if (!row) return;
+    const totals = {};
+    Object.keys(monthsMap || {}).forEach(function (ym) {
+      const subjs = (monthsMap[ym] && monthsMap[ym].subjects) || {};
+      Object.keys(subjs).forEach(function (code) {
+        totals[code] = (totals[code] || 0) + (Number(subjs[code] || 0) || 0);
+      });
+    });
+    const catalogByCode = {};
+    catalog.forEach(function (c) { catalogByCode[c.code] = c; });
+    const ranked = Object.keys(totals)
+      .filter(function (code) { return totals[code] > 0 && (catalog.length === 0 || Boolean(catalogByCode[code])); })
+      .map(function (code) {
+        const meta = catalogByCode[code];
+        return {
+          code: code,
+          views: totals[code],
+          title: meta ? meta.title : code,
+          href: meta && meta.canonicalPath ? meta.canonicalPath : ('/dashboard?course=' + encodeURIComponent(code))
+        };
+      })
+      .sort(function (a, b) { return b.views - a.views || a.code.localeCompare(b.code); })
+      .slice(0, 6);
+
+    if (ranked.length === 0) {
+      row.innerHTML = '<span class="muted">Subject view counts appear here as students browse individual course pages.</span>';
+      return;
+    }
+
+    row.innerHTML = ranked.map(function (item) {
+      return (
+        '<a class="metrics-subject-chip" href="' + escapeHtml(item.href) + '">' +
+          '<strong>' + escapeHtml(item.code) + '</strong>' +
+          '<span>' + escapeHtml(item.views.toLocaleString('en-US')) + ' views</span>' +
+        '</a>'
+      );
+    }).join('');
+  }
+
+  async function loadTrafficMetrics(bypassCache) {
+    const totalEl = document.getElementById('metricsTotalVisits');
+    const curEl = document.getElementById('metricsCurrentMonth');
+    const curLblEl = document.getElementById('metricsCurrentMonthLabel');
+    const courseViewsEl = document.getElementById('metricsCourseViews');
+    const updatedEl = document.getElementById('metricsUpdatedAt');
+    if (!totalEl) return;
+
+    const isFile = window.location.protocol === 'file:';
+    const localUrl = isFile ? 'data/portal-stats.json' : '/data/portal-stats.json';
+    const remoteUrl = RELAY_URL + '/v1/portal-stats';
+
+    const results = await Promise.allSettled([
+      fetch(localUrl, { cache: 'no-cache', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }),
+      isFile
+        ? Promise.resolve(null)
+        : fetch(remoteUrl, { cache: bypassCache ? 'no-store' : 'default', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; })
+    ]);
+
+    const localData = results[0].status === 'fulfilled' ? results[0].value : null;
+    const remoteData = results[1].status === 'fulfilled' ? results[1].value : null;
+    const mergedMonths = mergeTrafficMonths(
+      localData && localData.months ? localData.months : {},
+      remoteData && remoteData.months ? remoteData.months : {}
+    );
+
+    const now = new Date();
+    const currentYm = now.getUTCFullYear() + '-' + String(now.getUTCMonth() + 1).padStart(2, '0');
+    let totalVisits = 0;
+    let totalCourseViews = 0;
+    Object.keys(mergedMonths).forEach(function (ym) {
+      const m = mergedMonths[ym];
+      totalVisits += m.pageviews || 0;
+      totalCourseViews += (m.pages && m.pages.course) || 0;
+    });
+    const currentMonthVisits = (mergedMonths[currentYm] && mergedMonths[currentYm].pageviews) || 0;
+
+    const exactTotal = totalVisits.toLocaleString('en-US');
+    document.querySelectorAll('[data-live-pageviews]').forEach(function (el) {
+      el.setAttribute('data-raw-pageviews', String(totalVisits));
+      el.setAttribute('title', exactTotal + ' total portal pageviews');
+      el.textContent = exactTotal;
+    });
+    if (curEl) curEl.textContent = currentMonthVisits.toLocaleString('en-US');
+    if (curLblEl) curLblEl.textContent = formatMonthLabel(currentYm, true);
+    if (courseViewsEl) courseViewsEl.textContent = totalCourseViews.toLocaleString('en-US');
+    if (updatedEl) {
+      updatedEl.textContent = remoteData
+        ? 'Live relay metrics (' + new Date().toLocaleTimeString() + ')'
+        : 'Monthly snapshot (offline fallback)';
+    }
+
+    renderMonthlyChart(mergedMonths);
+    renderTopSubjectsMetrics(mergedMonths);
+  }
+
   document.getElementById('refreshBtn').addEventListener('click', function () {
     runChecks();
     loadCatalog();
+    loadTrafficMetrics(true);
     if (activeCourseCode) loadCourse(activeCourseCode, null, false);
   });
   document.addEventListener('amaes-toolkit-detected', runChecks);
+  document.addEventListener('amaes-portal-stats-updated', function () {
+    loadTrafficMetrics(true);
+  });
 
   runChecks();
-  loadCatalog();
+  loadCatalog().then(function () {
+    loadTrafficMetrics(false);
+  });
 }());

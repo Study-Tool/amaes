@@ -1520,13 +1520,13 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
     });
     expect(cooled.beacons).toHaveLength(0);
 
-    // Hostname, DNT, GPC, webdriver blocks
+    // Hostname & webdriver blocks (cookieless aggregate counter still counts privacy browsers with DNT/GPC)
     expect(runSiteJs({ hostname: 'localhost' }).beacons).toHaveLength(0);
     expect(runSiteJs({ hostname: 'preview.study-tool-amaes.pages.dev' }).beacons).toHaveLength(0);
     expect(runSiteJs({ protocol: 'file:', hostname: '' }).beacons).toHaveLength(0);
-    expect(runSiteJs({ doNotTrack: '1' }).beacons).toHaveLength(0);
-    expect(runSiteJs({ globalPrivacyControl: true }).beacons).toHaveLength(0);
     expect(runSiteJs({ webdriver: true }).beacons).toHaveLength(0);
+    expect(runSiteJs({ doNotTrack: '1' }).beacons).toHaveLength(1);
+    expect(runSiteJs({ globalPrivacyControl: true }).beacons).toHaveLength(1);
 
     // Prerender waits until visible, fires once, and ignores bfcache pageshow / repeat visibilitychanges
     const preRun = runSiteJs({ page: 'home', visibilityState: 'prerender' });

@@ -2850,3 +2850,227 @@ footer a:hover { color: var(--text); text-decoration: underline; }
     max-width: none;
   }
 }
+
+/* Clickable Hero Stat Link & Monthly Traffic Metrics Graph */
+.demo-stat-link {
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
+}
+
+.demo-stat-link:hover {
+  background: var(--panel-elev);
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+
+.traffic-metrics-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+.traffic-metrics-head {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  justify-content: space-between;
+}
+
+.traffic-metrics-head h2 {
+  font-size: 18px;
+  letter-spacing: -.02em;
+  margin: 0 0 4px;
+}
+
+.traffic-metrics-sub {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.traffic-metrics-kpis {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(105px, 1fr));
+}
+
+.traffic-kpi {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  text-align: center;
+}
+
+.traffic-kpi strong {
+  color: var(--text);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.traffic-kpi span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.monthly-chart-wrap {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-x: auto;
+  padding: 12px 10px 6px;
+}
+
+.monthly-chart-svg {
+  display: block;
+  height: auto;
+  min-width: 320px;
+  width: 100%;
+}
+
+.chart-grid-line {
+  stroke: var(--line);
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+}
+
+.chart-bar {
+  fill: var(--text-secondary);
+  opacity: .72;
+  transition: opacity .15s ease;
+}
+
+.chart-bar.is-current {
+  fill: var(--text);
+  opacity: .95;
+}
+
+.chart-bar.is-empty {
+  fill: var(--line-strong);
+  opacity: .55;
+}
+
+.chart-col:hover .chart-bar {
+  opacity: 1;
+}
+
+.chart-val {
+  fill: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.chart-val.is-current {
+  fill: var(--text);
+  font-weight: 700;
+}
+
+.chart-lbl {
+  fill: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.chart-lbl.is-current {
+  fill: var(--text);
+}
+
+.metrics-subjects-block {
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.metrics-subjects-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+}
+
+.metrics-subjects-head h3 {
+  font-size: 13.5px;
+  margin: 0;
+}
+
+.metrics-updated-note {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.metrics-subjects-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.metrics-subject-chip {
+  align-items: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 12px;
+  text-decoration: none;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.metrics-subject-chip:hover {
+  background: var(--panel-elev);
+  border-color: var(--text);
+}
+
+.metrics-subject-chip strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.metrics-subject-chip span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .traffic-metrics-card {
+    padding: 16px;
+  }
+
+  .traffic-metrics-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .traffic-kpi {
+    padding: 8px 6px;
+  }
+
+  .traffic-kpi strong {
+    font-size: 14px;
+  }
+
+  .metrics-subject-chip {
+    min-height: 40px;
+  }
+}

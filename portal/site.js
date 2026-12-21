@@ -693,11 +693,43 @@
     }
   });
 
-  // 11. Deferred cookieless aggregate pageview beacon (< 45 lines)
+  // 11. Deferred cookieless aggregate pageview beacon + hybrid Site Visits refresh
   try {
+    const pvEls = document.querySelectorAll('[data-live-pageviews]');
+    const refreshPageviews = function (bypassCache) {
+      if (pvEls.length === 0 || window.location.protocol === 'file:') return;
+      fetch(`${RELAY_BASE_URL}/v1/portal-stats`, {
+        cache: bypassCache ? 'no-store' : 'default',
+        headers: { Accept: 'application/json' }
+      })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data || !data.months || typeof data.months !== 'object') return;
+          let remoteTotal = 0;
+          Object.keys(data.months).forEach(function (m) {
+            const v = Number(data.months[m] && data.months[m].pageviews);
+            if (Number.isFinite(v) && v > 0) remoteTotal += Math.floor(v);
+          });
+          pvEls.forEach(function (el) {
+            const currentRaw = Number(el.getAttribute('data-raw-pageviews') || 0);
+            const best = Math.max(Number.isFinite(currentRaw) ? currentRaw : 0, remoteTotal);
+            if (best > currentRaw) {
+              const exact = best.toLocaleString('en-US');
+              el.setAttribute('data-raw-pageviews', String(best));
+              el.setAttribute('title', `${exact} total portal pageviews`);
+              el.textContent = exact;
+            }
+          });
+          try { document.dispatchEvent(new CustomEvent('amaes-portal-stats-updated', { detail: data })); } catch (_) {}
+        })
+        .catch(function () {});
+    };
+
     (function () {
-      if (window.location.hostname !== 'study-tool-amaes.pages.dev') return;
-      if (navigator.webdriver || navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true || typeof navigator.sendBeacon !== 'function') return;
+      const canBeacon =
+        window.location.hostname === 'study-tool-amaes.pages.dev' &&
+        !navigator.webdriver &&
+        typeof navigator.sendBeacon === 'function';
       const PAGE_MAP = {
         home: 'home', 'courses-index': 'courses', 'programs-index': 'programs',
         'global-search': 'search', install: 'install', dashboard: 'dashboard',
@@ -705,14 +737,25 @@
       };
       const body = document.body;
       const pageType = PAGE_MAP[body ? body.getAttribute('data-page') : ''];
-      if (!pageType) return;
-      const subjectCode = (body.getAttribute('data-course-code') || '').trim().toUpperCase();
-      const programSlug = (body.getAttribute('data-program-slug') || '').trim();
-      if (pageType === 'course' && !subjectCode) return;
+      const subjectCode = (body && body.getAttribute('data-course-code') || '').trim().toUpperCase();
+      const programSlug = (body && body.getAttribute('data-program-slug') || '').trim();
+      if (!canBeacon || !pageType || (pageType === 'course' && !subjectCode)) {
+        if (pvEls.length > 0 && window.location.protocol !== 'file:') {
+          if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(function () { refreshPageviews(false); }, { timeout: 1500 });
+          else setTimeout(function () { refreshPageviews(false); }, 900);
+        }
+        return;
+      }
       const pvKey = `amaes_pv:${pageType}:${subjectCode || programSlug || 'root'}`;
       let lastPv = 0;
       try { lastPv = Number(sessionStorage.getItem(pvKey) || 0); } catch (_) {}
-      if (Number.isFinite(lastPv) && lastPv > 0 && Date.now() - lastPv < 1800000) return;
+      if (Number.isFinite(lastPv) && lastPv > 0 && Date.now() - lastPv < 1800000) {
+        if (pvEls.length > 0) {
+          if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(function () { refreshPageviews(false); }, { timeout: 1500 });
+          else setTimeout(function () { refreshPageviews(false); }, 900);
+        }
+        return;
+      }
       let sent = false;
       function sendPageview() {
         if (sent) return;
@@ -722,10 +765,13 @@
         if (pageType === 'course') payload.subjectCode = subjectCode;
         if (pageType === 'program' && programSlug) payload.programSlug = programSlug;
         navigator.sendBeacon(`${RELAY_BASE_URL}/v1/portal-views`, new Blob([JSON.stringify(payload)], { type: 'text/plain' }));
+        if (pvEls.length > 0) {
+          setTimeout(function () { refreshPageviews(true); }, 650);
+        }
       }
       function schedulePageview() {
-        if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(sendPageview, { timeout: 1500 });
-        else setTimeout(sendPageview, 1500);
+        if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(sendPageview, { timeout: 1200 });
+        else setTimeout(sendPageview, 900);
       }
       if (document.visibilityState === 'prerender') {
         const onVis = function () {
@@ -734,37 +780,5 @@
         document.addEventListener('visibilitychange', onVis);
       } else schedulePageview();
     }());
-  } catch (_) {}
-
-  // 12. Deferred hybrid Site Visits refresh (uses 1h edge-cached /v1/portal-stats; only upgrades above baked static total)
-  try {
-    const pvEls = document.querySelectorAll('[data-live-pageviews]');
-    if (pvEls.length > 0 && window.location.protocol !== 'file:') {
-      const refreshPageviews = function () {
-        fetch(`${RELAY_BASE_URL}/v1/portal-stats`, { headers: { Accept: 'application/json' } })
-          .then(function (res) { return res.ok ? res.json() : null; })
-          .then(function (data) {
-            if (!data || !data.months || typeof data.months !== 'object') return;
-            let remoteTotal = 0;
-            Object.keys(data.months).forEach(function (m) {
-              const v = Number(data.months[m] && data.months[m].pageviews);
-              if (Number.isFinite(v) && v > 0) remoteTotal += Math.floor(v);
-            });
-            pvEls.forEach(function (el) {
-              const currentRaw = Number(el.getAttribute('data-raw-pageviews') || 0);
-              const best = Math.max(Number.isFinite(currentRaw) ? currentRaw : 0, remoteTotal);
-              if (best > currentRaw) {
-                const exact = best.toLocaleString('en-US');
-                el.setAttribute('data-raw-pageviews', String(best));
-                el.setAttribute('title', `${exact} total portal pageviews`);
-                el.textContent = exact;
-              }
-            });
-          })
-          .catch(function () {});
-      };
-      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(refreshPageviews, { timeout: 2000 });
-      else setTimeout(refreshPageviews, 1200);
-    }
   } catch (_) {}
 }());

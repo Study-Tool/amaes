@@ -24,7 +24,7 @@
   <meta name="twitter:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png" />
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png" />
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.5a1bbc9f.css" />
+  <link rel="stylesheet" href="assets/site.f5bbd049.css" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -134,6 +134,44 @@
             <strong data-live-pageviews data-raw-pageviews="0" title="0 total portal pageviews">0</strong>
           </div>
           <button id="refreshBtn" type="button" class="status-refresh-btn">Refresh</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="traffic-metrics-card" id="monthly-traffic-metrics" aria-label="Monthly site visits and live portal metrics">
+      <div class="traffic-metrics-head">
+        <div>
+          <div class="card-kicker">LIVE PORTAL METRICS · PER MONTH</div>
+          <h2>Monthly Site Visits</h2>
+          <p class="traffic-metrics-sub">Cookieless, zero-PII aggregate page visits across <code>study-tool-amaes.pages.dev</code> (15-min per-route dedupe).</p>
+        </div>
+        <div class="traffic-metrics-kpis" aria-label="Traffic summary totals">
+          <div class="traffic-kpi">
+            <strong id="metricsTotalVisits" data-live-pageviews data-raw-pageviews="0" title="0 total portal pageviews">0</strong>
+            <span>Total Visits</span>
+          </div>
+          <div class="traffic-kpi">
+            <strong id="metricsCurrentMonth">0</strong>
+            <span id="metricsCurrentMonthLabel">This Month</span>
+          </div>
+          <div class="traffic-kpi">
+            <strong id="metricsCourseViews">0</strong>
+            <span>Course Views</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="monthly-chart-wrap" id="monthlyVisitsChart" role="img" aria-label="Bar chart of monthly site visits">
+        <div class="empty-state">Loading monthly visit metrics...</div>
+      </div>
+
+      <div class="metrics-subjects-block">
+        <div class="metrics-subjects-head">
+          <h3>Most Viewed Subjects</h3>
+          <span class="metrics-updated-note" id="metricsUpdatedAt">Synced from live relay</span>
+        </div>
+        <div class="metrics-subjects-row" id="metricsTopSubjects">
+          <span class="muted">Subject view counts appear here as students browse individual course pages.</span>
         </div>
       </div>
     </section>
@@ -264,7 +302,7 @@
 </footer>
 <!-- PORTAL:FOOTER:END -->
 
-  <script src="assets/site.d3bdbd01.js" defer></script>
-  <script src="assets/dashboard.b2040696.js" defer></script>
+  <script src="assets/site.a3a99295.js" defer></script>
+  <script src="assets/dashboard.7b7fa21a.js" defer></script>
 </body>
 </html>

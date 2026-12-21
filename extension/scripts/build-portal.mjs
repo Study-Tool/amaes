@@ -906,7 +906,7 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
 
   // Keep [data-pageviews-card] visible immediately at any visit count
   html = html.replace(
-    /(<div\b[^>]*\bdata-pageviews-card\b)([^>]*)(>)/g,
+    /(<(?:div|a)\b[^>]*\bdata-pageviews-card\b)([^>]*)(>)/g,
     (_m, start, rest, end) => {
       const cleanedRest = rest.replace(/\s*\bhidden(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi, '');
       return `${start}${cleanedRest}${end}`;
@@ -1701,7 +1701,7 @@ function verifyPortal() {
           errors.push(`index.html: [data-live-pageviews]="${indexPvMatch[1].trim()}" != "${expectedPvLabel}"`);
         }
         if (indexHtml.includes('data-pageviews-card')) {
-          const cardTagMatch = indexHtml.match(/<div\b[^>]*\bdata-pageviews-card\b[^>]*>/);
+          const cardTagMatch = indexHtml.match(/<(?:div|a)\b[^>]*\bdata-pageviews-card\b[^>]*>/);
           const hasHidden = Boolean(cardTagMatch && /\bhidden\b/.test(cardTagMatch[0]));
           if (hasHidden) {
             errors.push('index.html: data-pageviews-card must be visible');
