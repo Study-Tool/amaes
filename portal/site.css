@@ -2549,6 +2549,12 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   width: 100%;
 }
 
+.sponsor-banner-bar.is-inline {
+  margin: 0;
+  max-width: none;
+  padding: 0;
+}
+
 .sponsor-banner-inner {
   align-items: center;
   background: var(--panel);

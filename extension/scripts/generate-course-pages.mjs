@@ -142,6 +142,17 @@ function themeInitScript() {
   return `<script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>`;
 }
 
+const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
+    <aside class="sponsor-banner-bar is-inline" aria-label="Sponsored">
+      <div class="sponsor-banner-inner">
+        <span class="sponsor-banner-label">Sponsored · Static ad (no tracking cookies)</span>
+        <div id="frame-top" class="sponsor-banner-frame">
+          <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive" title="Sponsored banner" referrerpolicy="no-referrer" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:auto; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        </div>
+      </div>
+    </aside>
+    <!-- END AADS AD UNIT 2466710 -->`;
+
 const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div class="sponsor-banner-inner">
@@ -957,6 +968,8 @@ ${jsonLd}
       </div>
     </section>
 
+    ${TOP_SPONSOR_BANNER_HTML}
+
     <div class="course-view-tabs" id="courseViewTabs" role="tablist" aria-label="${escapeHtml(course.code)} view">
       <button type="button" class="course-view-tab active" data-course-view="questions" role="tab" aria-selected="true">Questions (${totalCourseItems.toLocaleString()})</button>
       <button type="button" class="course-view-tab" data-course-view="discussion" role="tab" aria-selected="false">Discussion<span id="courseDiscussionTabCount"></span></button>
@@ -1248,6 +1261,8 @@ ${jsonLd}
       </aside>
     </section>
 
+    ${TOP_SPONSOR_BANNER_HTML}
+
     <div class="course-view-tabs" id="courseViewTabs" role="tablist" aria-label="${escapeHtml(course.code)} view">
       <button type="button" class="course-view-tab active" data-course-view="questions" role="tab" aria-selected="true">Questions (${totalCourseItems.toLocaleString()})</button>
       <button type="button" class="course-view-tab" data-course-view="discussion" role="tab" aria-selected="false">Discussion<span id="courseDiscussionTabCount"></span></button>
@@ -1460,6 +1475,8 @@ ${jsonLd}
       ${renderSortTabsHtml()}
     </section>
 
+    ${TOP_SPONSOR_BANNER_HTML}
+
     <section class="course-card-grid" id="courseCardGrid" aria-label="Course directory">
       ${cardsHtml}
     </section>
@@ -1631,6 +1648,8 @@ ${jsonLd}
       <div class="eyebrow courses-kicker">Academic Tracks · ${programsWithStats.length} College Programs · Senior High School (G11–G12) · <span data-live-courses>${totalCourses.toLocaleString()}</span> Live Courses · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified Answers</div>
       <h1>Browse by Academic Program</h1>
     </section>
+
+    ${TOP_SPONSOR_BANNER_HTML}
 
     <section class="programs-group" aria-label="College academic programs">
       <div class="programs-group-head">
@@ -1824,6 +1843,8 @@ ${jsonLd}
       </div>
     </section>
 
+    ${TOP_SPONSOR_BANNER_HTML}
+
     <section class="course-card-grid" id="courseCardGrid" aria-label="Senior High School subjects">
       ${cardsHtml}
     </section>
@@ -1946,6 +1967,8 @@ ${jsonLd}
 
       ${renderSortTabsHtml()}
     </section>
+
+    ${TOP_SPONSOR_BANNER_HTML}
 
     <section class="course-card-grid" id="courseCardGrid" aria-label="${escapeHtml(program.name)} courses">
       ${cardsHtml}
