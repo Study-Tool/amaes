@@ -27,7 +27,7 @@
   <title>AMAES Toolkit — Free Study Tool for AMAOEd &amp; AMAES Moodle</title>
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.2c1217f1.css">
+  <link rel="stylesheet" href="assets/site.5e73a4a4.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -168,15 +168,17 @@
   }
   </script>
 </head>
-<body>
+<body data-page="home">
   <header class="topbar">
-    <a class="brand" href="/" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <a class="brand" href="/" data-local-href="index.html" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
-      <a class="github-link active" href="/" aria-current="page">Home</a>
-      <a class="github-link" href="/courses/">Find Answers</a>
-      <a class="github-link" href="/search">Search All</a>
-      <a class="github-link" href="/install">Get Extension</a>
-      <a class="github-link" href="#faq">Help &amp; Terms</a>
+      <a class="github-link active" href="/" data-local-href="index.html" aria-current="page">Home</a>
+      <a class="github-link" href="/courses/" data-local-href="courses/index.html">Courses</a>
+      <a class="github-link" href="/programs/" data-local-href="programs/index.html">Programs</a>
+      <a class="github-link" href="/search" data-local-href="search.html">Search All</a>
+      <a class="github-link" href="/install" data-local-href="install.html">Get Extension</a>
+      <a class="github-link" href="/dashboard" data-local-href="dashboard.html">Service Status</a>
+      <a class="github-link" href="/#terms" data-local-href="index.html#terms">Terms of Use</a>
     </nav>
     <div class="topbar-actions">
       <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light</button>
@@ -223,19 +225,13 @@
             <strong>$0</strong>
             <span>Free &amp; Anonymous</span>
           </div>
+          <div class="demo-stat" data-pageviews-card hidden>
+            <strong data-live-pageviews>0</strong>
+            <span>Portal Views</span>
+          </div>
         </div>
 
         <div class="inline-site-notice" id="hero-announcement" hidden></div>
-
-        <aside class="always-disclaimer" aria-label="Important Disclaimer">
-          <div class="always-disclaimer-head">
-            <span class="disclaimer-pill">IMPORTANT DISCLAIMER</span>
-            <a href="#terms">Read Full Terms</a>
-          </div>
-          <p>
-            <strong>Unofficial, independent study tool.</strong> Not affiliated with, endorsed by, or operated by AMA Education System (AMAES), ACLC, Moodle, or browser vendors. Use strictly where permitted by your institution. You are solely responsible for your coursework and compliance with academic integrity policies.
-          </p>
-        </aside>
       </div>
 
       <div class="landing-preview-card">
@@ -257,6 +253,101 @@
         <strong>AMAES Toolkit is actively maintained at <code>study-tool-amaes.pages.dev</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a>.</strong> Install directly from the <a href="/install">Get Extension page</a>—no Violentmonkey or Tampermonkey needed. (The older userscript <code>Acads-Tools/amaes-toolkit</code>, its Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> have been retired.)
       </div>
     </aside>
+
+    <!-- PORTAL:POPULAR:START -->
+  <section class="popular-showcase" aria-label="Most Verified Courses and Academic Programs">
+    <div class="popular-showcase-head">
+      <div>
+        <div class="card-kicker">POPULAR SUBJECTS &amp; TRACKS</div>
+        <h2>Most Verified Courses</h2>
+        <p class="popular-subtitle">Top courses by Moodle-verified answer coverage</p>
+      </div>
+      <a class="button outline compact-btn" href="/courses/" data-local-href="courses/index.html">Browse All Courses</a>
+    </div>
+    <div class="popular-grid">
+      <a class="course-card" href="/courses/it/application-development-and-emerging-technology-ite6200" data-local-href="courses/it/application-development-and-emerging-technology-ite6200.html">
+      <div class="course-card-top">
+        <span class="course-code-tag">ITE6200</span>
+        <span class="course-count-pill">710 verified</span>
+      </div>
+      <p class="course-card-title">Application Development and Emerging Technology</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/social-and-professional-issues-ite6202" data-local-href="courses/it/social-and-professional-issues-ite6202.html">
+      <div class="course-card-top">
+        <span class="course-code-tag">ITE6202</span>
+        <span class="course-count-pill">555 verified</span>
+      </div>
+      <p class="course-card-title">Social and Professional Issues</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/data-communications-and-networking-3-it6224b" data-local-href="courses/it/data-communications-and-networking-3-it6224b.html">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6224B</span>
+        <span class="course-count-pill">552 verified</span>
+      </div>
+      <p class="course-card-title">Data Communications and Networking 3</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/introduction-to-multimedia-it6209" data-local-href="courses/it/introduction-to-multimedia-it6209.html">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6209</span>
+        <span class="course-count-pill">551 verified</span>
+      </div>
+      <p class="course-card-title">Introduction to Multimedia</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/cs/current-trends-and-issues-comp6103" data-local-href="courses/cs/current-trends-and-issues-comp6103.html">
+      <div class="course-card-top">
+        <span class="course-code-tag">COMP6103</span>
+        <span class="course-count-pill">535 verified</span>
+      </div>
+      <p class="course-card-title">Current Trends and Issues</p>
+      <div class="course-card-foot">CS / COMP · Open answers</div>
+    </a>
+<a class="course-card" href="/courses/it/data-structures-and-algorithm-analysis-it6201b" data-local-href="courses/it/data-structures-and-algorithm-analysis-it6201b.html">
+      <div class="course-card-top">
+        <span class="course-code-tag">IT6201B</span>
+        <span class="course-count-pill">533 verified</span>
+      </div>
+      <p class="course-card-title">Data Structures and Algorithm Analysis</p>
+      <div class="course-card-foot">IT / ITE · Open answers</div>
+    </a>
+    </div>
+    <div class="popular-programs-block">
+      <div class="popular-showcase-head">
+        <h3>Academic Programs</h3>
+        <a class="inline-text-link" href="/programs/" data-local-href="programs/index.html">View all 6 tracks</a>
+      </div>
+      <div class="program-pills-grid">
+        <a class="program-pill-card" href="/programs/information-technology" data-local-href="programs/information-technology.html">
+        <strong>Information Technology (BSIT)</strong>
+        <span>42 courses · 6,166 verified</span>
+      </a>
+<a class="program-pill-card" href="/programs/computer-science" data-local-href="programs/computer-science.html">
+        <strong>Computer Science (BSCS)</strong>
+        <span>41 courses · 5,133 verified</span>
+      </a>
+<a class="program-pill-card" href="/programs/business-and-accountancy" data-local-href="programs/business-and-accountancy.html">
+        <strong>Business Administration &amp; Accountancy (BSBA / BSA)</strong>
+        <span>14 courses · 140 verified</span>
+      </a>
+<a class="program-pill-card" href="/programs/engineering" data-local-href="programs/engineering.html">
+        <strong>Computer &amp; Electrical Engineering (BSCpE / ECE / EE)</strong>
+        <span>13 courses · 537 verified</span>
+      </a>
+<a class="program-pill-card" href="/programs/arts-and-sciences" data-local-href="programs/arts-and-sciences.html">
+        <strong>Arts, Sciences &amp; General Education</strong>
+        <span>33 courses · 1,122 verified</span>
+      </a>
+<a class="program-pill-card" href="/programs/pe-and-nstp" data-local-href="programs/pe-and-nstp.html">
+        <strong>Physical Education &amp; NSTP</strong>
+        <span>8 courses · 1,103 verified</span>
+      </a>
+      </div>
+    </div>
+  </section>
+  <!-- PORTAL:POPULAR:END -->
 
     <section class="about-card" id="about" aria-label="About AMAES Toolkit">
       <div class="card-kicker">HOW IT WORKS</div>
@@ -414,10 +505,43 @@
     </section>
   </main>
 
-  <footer>
-    <span>AMAES Toolkit · Free &amp; anonymous study archive</span>
-    <span class="footer-links">· <a href="/courses/">Find Answers</a> · <a href="/install">Get Extension</a> · <a href="#about">How It Works</a> · <a href="#terms">Terms &amp; Disclaimer</a> · <a href="#faq">FAQ</a> · <a href="/dashboard">Service Status</a> · <a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a> · <a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
-  </footer>
+  <!-- PORTAL:FOOTER:START -->
+<footer class="site-footer">
+  <div class="site-footer-grid">
+    <div class="site-footer-col">
+      <h3>Browse</h3>
+      <ul>
+        <li><a href="/courses/" data-local-href="courses/index.html">Courses</a></li>
+        <li><a href="/programs/" data-local-href="programs/index.html">Academic Programs</a></li>
+        <li><a href="/courses/other/uncategorized" data-local-href="courses/other/uncategorized.html">Uncategorized Archive</a></li>
+      </ul>
+    </div>
+    <div class="site-footer-col">
+      <h3>Tools &amp; Project</h3>
+      <ul>
+        <li><a href="/search" data-local-href="search.html">Search All Questions</a></li>
+        <li><a href="/install" data-local-href="install.html">Get the Extension</a></li>
+        <li><a href="/dashboard" data-local-href="dashboard.html">Service Status</a></li>
+        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+      </ul>
+    </div>
+    <div class="site-footer-col">
+      <h3>Legal &amp; Policies</h3>
+      <ul>
+        <li><a href="/#terms" data-local-href="index.html#terms">Terms of Use</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+        <li><a href="/#terms" data-local-href="index.html#terms">Privacy &amp; Anonymous Data</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="site-footer-legal">
+    <p><strong>AMAES Toolkit</strong> — Independent, student-run study archive built from anonymous, community-contributed answers. Not affiliated with, endorsed by, sponsored by, or operated by AMA Education System (AMAES), AMA University, ACLC, or Moodle. Educational reference only; see <a href="/#terms" data-local-href="index.html#terms">Terms of Use</a>.</p>
+  </div>
+</footer>
+<!-- PORTAL:FOOTER:END -->
 
   <div class="qr-modal-backdrop" id="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
     <div class="qr-modal-container">
@@ -439,6 +563,6 @@
       </div>
     </div>
   </div>
-  <script src="assets/site.d7a2683c.js" defer></script>
+  <script src="assets/site.bf2785f4.js" defer></script>
 </body>
 </html>

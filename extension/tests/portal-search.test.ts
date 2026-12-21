@@ -269,9 +269,10 @@ interface PortalSearchApi {
       totalMatches: number;
       totalRawMatches: number;
       relaxed: boolean;
+      matchedCourses?: Array<{ code: string; title: string; path: string; aliases?: string[] }>;
       results: SearchResultDoc[];
     };
-    getCourses: () => Record<string, { t: string; p: string; d: string }>;
+    getCourses: () => Record<string, { t: string; p: string; d: string; a?: string[] }>;
     getStats: () => {
       totalIndexed: number;
       tierCounts: Record<string, number>;
@@ -1805,5 +1806,175 @@ describe('built portal search shards, manifest, real-corpus queries, paginated u
         : text;
       expect(scrapRe.test(chromeOnly)).toBe(false);
     }
+  });
+});
+
+describe('multi-alias subject search and matchedCourses quick-jump strip', () => {
+  it('matches courses by alias/abbreviation ("InfoSec 1", "OOP", "STS", "Rizal"), surfaces course docs, and preserves 0.1225 / polymorphism invariants', () => {
+    const api = loadPortalSearchApi();
+    const engine = api.createSearchEngine();
+
+    engine.addShard({
+      schemaVersion: 1,
+      tier: 'verified',
+      courses: {
+        IT6205A: {
+          t: 'Information Assurance and Security 1',
+          p: '/courses/it/information-assurance-and-security-1-it6205a',
+          d: 'it',
+          a: ['IAS 1', 'InfoSec 1'],
+        },
+        CS6203: {
+          t: 'Object-Oriented Programming',
+          p: '/courses/cs/object-oriented-programming-cs6203',
+          d: 'cs',
+          a: ['OOP'],
+        },
+        GE6116: {
+          t: 'Science, Technology and Society',
+          p: '/courses/ge/science-technology-and-society-ge6116',
+          d: 'ge',
+          a: ['STS'],
+        },
+      },
+      items: [
+        { c: 'IT6205A', q: 'What does CIA triad stand for?', a: 'Confidentiality, Integrity, Availability' },
+        { c: 'CS6203', q: 'What is polymorphism in Java?', a: 'Ability of an object to take many forms' },
+        { c: 'GE6116', q: 'Who proposed the heliocentric model?', a: 'Nicolaus Copernicus' },
+      ],
+    });
+
+    engine.addShard({
+      schemaVersion: 1,
+      tier: 'study_guide',
+      courses: {
+        GE6300: {
+          t: 'Life and Works of Jose Rizal',
+          p: '/courses/ge/life-and-works-of-jose-rizal-ge6300',
+          d: 'ge',
+          a: ['Rizal'],
+        },
+      },
+      items: [
+        { c: 'GE6300', q: 'Where was Noli Me Tangere first published?', a: 'Berlin' },
+      ],
+    });
+
+    for (const [aliasQuery, expectedCode, expectedDocNeedle] of [
+      ['InfoSec 1', 'IT6205A', 'CIA triad'],
+      ['OOP', 'CS6203', 'polymorphism'],
+      ['STS', 'GE6116', 'heliocentric'],
+      ['Rizal', 'GE6300', 'Berlin'],
+    ] as const) {
+      const res = engine.search(aliasQuery);
+      expect(res.tooShort).toBe(false);
+      expect(res.matchedCourses?.some((c) => c.code === expectedCode)).toBe(true);
+      expect(res.results.some((r) => r.codes.includes(expectedCode) && `${r.q} ${r.a}`.includes(expectedDocNeedle))).toBe(true);
+    }
+
+    const decRes = engine.search('0.1225');
+    expect(decRes.totalMatches).toBe(0);
+    expect(decRes.matchedCourses || []).toHaveLength(0);
+
+    const polyRes = engine.search('what is polymorphism');
+    expect(polyRes.totalMatches).toBe(1);
+    expect(polyRes.matchedCourses || []).toHaveLength(0);
+  });
+
+  it('renders .matched-courses-strip without innerHTML and keeps emptyEl.hidden = true even when filtered scope returns 0 QA items', async () => {
+    const manifest = {
+      schemaVersion: 1,
+      shards: {
+        verified: { path: 'assets/search-verified.alias.json', count: 1 },
+        study_guide: { path: 'assets/search-studyguide.alias.json', count: 1 },
+        uncategorized: { path: 'assets/search-uncat.alias.json', count: 0 },
+      },
+    };
+    const verifiedShard = {
+      schemaVersion: 1,
+      tier: 'verified',
+      courses: {
+        IT6205A: {
+          t: 'Information Assurance and Security 1',
+          p: '/courses/it/information-assurance-and-security-1-it6205a',
+          d: 'it',
+          a: ['IAS 1', 'InfoSec 1'],
+        },
+      },
+      items: [{ c: 'IT6205A', q: 'What is symmetric encryption?', a: 'Single shared secret key' }],
+    };
+    const studyShard = {
+      schemaVersion: 1,
+      tier: 'study_guide',
+      courses: {
+        GE6300: {
+          t: 'Life and Works of Jose Rizal',
+          p: '/courses/ge/life-and-works-of-jose-rizal-ge6300',
+          d: 'ge',
+          a: ['Rizal'],
+        },
+      },
+      items: [{ c: 'GE6300', q: 'Pen name used in La Solidaridad?', a: 'Laong Laan' }],
+    };
+    const emptyShard = { schemaVersion: 1, tier: 'uncategorized', courses: {}, items: [] };
+
+    const harness = createGlobalSearchHarness({
+      windowSearch: '?q=InfoSec+1',
+      fetchImpl: async (url) => {
+        if (url.endsWith('search-manifest.json')) return { ok: true, status: 200, json: async () => manifest };
+        if (url.includes('search-verified')) return { ok: true, status: 200, json: async () => verifiedShard };
+        if (url.includes('search-studyguide')) return { ok: true, status: 200, json: async () => studyShard };
+        if (url.includes('search-uncat')) return { ok: true, status: 200, json: async () => emptyShard };
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    });
+
+    await flushAsync(30);
+    expect(harness.elements.emptyEl.hidden).toBe(true);
+    const matchedCards = harness.elements.resultsEl.findAll((el) => el.classList.contains('matched-course-card'));
+    expect(matchedCards.length).toBeGreaterThan(0);
+    expect(matchedCards[0].textContent).toContain('IT6205A');
+    expect(harness.elements.resultsEl.textContent).toContain('symmetric encryption');
+
+    // Switch scope to 'verified' and search 'Rizal' (which only has study_guide docs -> 0 QA results, but matchedCourses has GE6300)
+    const verifiedTab = harness.elements.scopeTabs.querySelectorAll('[data-scope]')[1];
+    harness.elements.scopeTabs.dispatch('click', { target: verifiedTab });
+    harness.elements.input.value = 'Rizal';
+    harness.elements.input.dispatch('input');
+    await flushAsync(80);
+
+    expect(harness.elements.emptyEl.hidden).toBe(true);
+    const rizalCards = harness.elements.resultsEl.findAll((el) => el.classList.contains('matched-course-card'));
+    expect(rizalCards.length).toBeGreaterThan(0);
+    expect(rizalCards[0].textContent).toContain('GE6300');
+  });
+
+  it('validates multi-alias course matching on the real built portal search shards without regressing 0.1225 or polymorphism', () => {
+    const manifestPath = path.join(PORTAL_DIR, 'data', 'search-manifest.json');
+    const aliasesPath = path.join(PORTAL_DIR, 'data', 'course-aliases.json');
+    expect(fs.existsSync(manifestPath)).toBe(true);
+    if (!fs.existsSync(aliasesPath)) return;
+
+    const searchManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const api = loadPortalSearchApi();
+    const engine = api.createSearchEngine();
+
+    for (const key of ['verified', 'study_guide', 'uncategorized', 'unanswered'] as const) {
+      const meta = searchManifest.shards[key];
+      const shard = JSON.parse(fs.readFileSync(path.join(PORTAL_DIR, meta.path), 'utf8'));
+      engine.addShard(shard);
+    }
+
+    for (const aliasQuery of ['InfoSec 1', 'OOP', 'STS', 'Rizal']) {
+      const res = engine.search(aliasQuery);
+      expect(res.tooShort, `Alias "${aliasQuery}" must not be tooShort`).toBe(false);
+      expect(res.matchedCourses?.length ?? 0, `Alias "${aliasQuery}" must match at least 1 course`).toBeGreaterThan(0);
+      expect(res.totalMatches, `Alias "${aliasQuery}" must surface course docs`).toBeGreaterThan(0);
+    }
+
+    expect(engine.search('0.1225').totalMatches).toBe(0);
+    const poly = engine.search('what is polymorphism');
+    expect(poly.totalMatches).toBeGreaterThan(0);
+    expect(poly.totalMatches).toBeLessThan(20);
   });
 });

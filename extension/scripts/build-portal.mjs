@@ -5,10 +5,14 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  escapeHtml,
   generateCoursePages,
   loadCoursesFromDataDir,
+  loadProgramsConfig,
   loadUncategorizedFromDataDir,
+  matchesProgram,
   normalizeOptionComparisonKey,
+  renderUnifiedFooter,
   slugify
 } from './generate-course-pages.mjs';
 
@@ -164,7 +168,11 @@ function emitHashedJsonShard(baseName, payload) {
 function buildSearchShards({ loadedData, uncategorized, crossref, generatedAt }) {
   const courseMetaByCode = new Map();
   for (const c of loadedData.courses) {
-    courseMetaByCode.set(c.code, { t: c.title, p: c.canonicalPath, d: c.dept.slug });
+    const meta = { t: c.title, p: c.canonicalPath, d: c.dept.slug };
+    if (Array.isArray(c.aliases) && c.aliases.length > 0) {
+      meta.a = c.aliases;
+    }
+    courseMetaByCode.set(c.code, meta);
   }
   const unansweredOnlyMap = loadedData.unansweredCourseMeta && typeof loadedData.unansweredCourseMeta === 'object'
     ? loadedData.unansweredCourseMeta
@@ -556,6 +564,7 @@ function buildManifestObject(loadedData, sourceManifestPath, uncategorized = nul
     courses: courses.map((c) => ({
       code: c.code,
       title: c.title,
+      ...(Array.isArray(c.aliases) && c.aliases.length > 0 ? { aliases: c.aliases } : {}),
       dept: c.dept.slug,
       deptLabel: c.dept.label,
       slug: c.slug,
@@ -680,8 +689,127 @@ function emitPortalData(manifest, loadedData, latestVersion, uncategorized = nul
   return buildMeta;
 }
 
-function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
+function loadPortalStats(statsPath) {
+  const fallback = {
+    schemaVersion: 1,
+    totals: { pageviews: 0, courseViews: 0 },
+    months: {},
+    topSubjects: []
+  };
+  if (!statsPath || !fs.existsSync(statsPath)) return fallback;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    return {
+      schemaVersion: parsed.schemaVersion || 1,
+      totals: parsed.totals && typeof parsed.totals === 'object' ? parsed.totals : { pageviews: 0, courseViews: 0 },
+      months: parsed.months && typeof parsed.months === 'object' && !Array.isArray(parsed.months) ? parsed.months : {},
+      topSubjects: Array.isArray(parsed.topSubjects) ? parsed.topSubjects : []
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function buildSubjectViewsMap(portalStats, validCourses) {
+  const validCodes = new Set(validCourses.map((c) => c.code));
+  const viewsMap = Object.create(null);
+  const months = portalStats && portalStats.months ? portalStats.months : {};
+  for (const monthEntry of Object.values(months)) {
+    if (!monthEntry || typeof monthEntry !== 'object' || !monthEntry.subjects || typeof monthEntry.subjects !== 'object') {
+      continue;
+    }
+    for (const [rawCode, rawCount] of Object.entries(monthEntry.subjects)) {
+      const code = String(rawCode || '').trim().toUpperCase();
+      if (!validCodes.has(code)) continue;
+      const count = Number(rawCount);
+      if (!Number.isFinite(count) || count <= 0) continue;
+      viewsMap[code] = (viewsMap[code] || 0) + Math.floor(count);
+    }
+  }
+  return viewsMap;
+}
+
+function buildPopularShowcaseHtml({ courses, subjectViewsMap, programsList }) {
+  const totalSubjectViews = Object.values(subjectViewsMap).reduce((sum, n) => sum + (Number(n) || 0), 0);
+  const hasHotViews = totalSubjectViews >= 10 && courses.some((c) => (subjectViewsMap[c.code] || 0) > 0);
+
+  const rankedCourses = courses.slice().sort((a, b) => {
+    if (hasHotViews) {
+      const diffViews = (subjectViewsMap[b.code] || 0) - (subjectViewsMap[a.code] || 0);
+      if (diffViews !== 0) return diffViews;
+    }
+    if (b.verifiedCount !== a.verifiedCount) return b.verifiedCount - a.verifiedCount;
+    if (b.questions.length !== a.questions.length) return b.questions.length - a.questions.length;
+    return a.code.localeCompare(b.code);
+  }).slice(0, 6);
+
+  const heading = hasHotViews ? 'Most Viewed Courses' : 'Most Verified Courses';
+  const subtitle = hasHotViews
+    ? 'Top subjects based on aggregate portal views'
+    : 'Top courses by Moodle-verified answer coverage';
+
+  const courseCardsHtml = rankedCourses.map((c) => {
+    const views = Number(subjectViewsMap[c.code] || 0);
+    const badge = hasHotViews && views > 0
+      ? `${views.toLocaleString()} views`
+      : c.verifiedCount > 0
+      ? `${c.verifiedCount.toLocaleString()} verified`
+      : `${c.questions.length.toLocaleString()} entries`;
+    const label = c.title !== c.code ? c.title : 'Verified Moodle Course Bank';
+    return `<a class="course-card" href="${escapeHtml(c.canonicalPath)}" data-local-href="courses/${escapeHtml(c.relativeFromCoursesIndex)}">
+      <div class="course-card-top">
+        <span class="course-code-tag">${escapeHtml(c.code)}</span>
+        <span class="course-count-pill">${escapeHtml(badge)}</span>
+      </div>
+      <p class="course-card-title">${escapeHtml(label)}</p>
+      <div class="course-card-foot">${escapeHtml(c.dept.label)} · Open answers</div>
+    </a>`;
+  }).join('\n');
+
+  let programsBlockHtml = '';
+  if (Array.isArray(programsList) && programsList.length > 0) {
+    const progPillsHtml = programsList.map((prog) => {
+      const matched = courses.filter((c) => matchesProgram(c.code, prog));
+      const verifiedSum = matched.reduce((sum, c) => sum + c.verifiedCount, 0);
+      return `<a class="program-pill-card" href="/programs/${escapeHtml(prog.slug)}" data-local-href="programs/${escapeHtml(prog.slug)}.html">
+        <strong>${escapeHtml(prog.name)}</strong>
+        <span>${matched.length.toLocaleString()} courses · ${verifiedSum.toLocaleString()} verified</span>
+      </a>`;
+    }).join('\n');
+
+    programsBlockHtml = `
+    <div class="popular-programs-block">
+      <div class="popular-showcase-head">
+        <h3>Academic Programs</h3>
+        <a class="inline-text-link" href="/programs/" data-local-href="programs/index.html">View all ${programsList.length} tracks</a>
+      </div>
+      <div class="program-pills-grid">
+        ${progPillsHtml}
+      </div>
+    </div>`;
+  }
+
+  return `<!-- PORTAL:POPULAR:START -->
+  <section class="popular-showcase" aria-label="${escapeHtml(heading)} and Academic Programs">
+    <div class="popular-showcase-head">
+      <div>
+        <div class="card-kicker">POPULAR SUBJECTS &amp; TRACKS</div>
+        <h2>${escapeHtml(heading)}</h2>
+        <p class="popular-subtitle">${escapeHtml(subtitle)}</p>
+      </div>
+      <a class="button outline compact-btn" href="/courses/" data-local-href="courses/index.html">Browse All Courses</a>
+    </div>
+    <div class="popular-grid">
+      ${courseCardsHtml}
+    </div>${programsBlockHtml}
+  </section>
+  <!-- PORTAL:POPULAR:END -->`;
+}
+
+function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate = null, totalPageviews = 0, popularHtml = '' }) {
   let html = fs.readFileSync(filePath, 'utf8');
+  const fileBase = path.basename(filePath);
   const coursesStr = totals.courses.toLocaleString();
   const verifiedStr = totals.verifiedAnswers.toLocaleString();
   const totalStr = totals.totalEntries.toLocaleString();
@@ -696,6 +824,10 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
     ? totals.unansweredKnownWrongEntries
     : 0;
   const unansweredStr = unansweredCount.toLocaleString();
+  const safePageviews = Number.isFinite(totalPageviews) && totalPageviews >= 0 ? Math.floor(totalPageviews) : 0;
+  const pageviewsStr = fileBase === 'dashboard.html'
+    ? (safePageviews >= 100 ? safePageviews.toLocaleString() : 'Active')
+    : safePageviews.toLocaleString();
 
   // Rewrite CSS / JS bundle links
   html = html.replace(
@@ -754,6 +886,45 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion }) {
     /(<[^>]+data-live-unanswered[^>]*>)[^<]*(<\/[^>]+>)/g,
     `$1${unansweredStr}$2`
   );
+  html = html.replace(
+    /(<[^>]+data-live-pageviews[^>]*>)[^<]*(<\/[^>]+>)/g,
+    `$1${pageviewsStr}$2`
+  );
+
+  // Toggle [data-pageviews-card] hidden attribute based on cold-start threshold (>= 100)
+  html = html.replace(
+    /(<div\b[^>]*\bdata-pageviews-card\b)([^>]*)(>)/g,
+    (_m, start, rest, end) => {
+      const cleanedRest = rest.replace(/\s*\bhidden(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi, '');
+      return safePageviews >= 100
+        ? `${start}${cleanedRest}${end}`
+        : `${start}${cleanedRest} hidden${end}`;
+    }
+  );
+
+  // Stamp Popular Courses & Academic Programs showcase
+  if (popularHtml && html.includes('<!-- PORTAL:POPULAR:START -->') && html.includes('<!-- PORTAL:POPULAR:END -->')) {
+    html = html.replace(
+      /<!--\s*PORTAL:POPULAR:START\s*-->[\s\S]*?<!--\s*PORTAL:POPULAR:END\s*-->/,
+      popularHtml
+    );
+  }
+
+  // Stamp unified footer between PORTAL:FOOTER markers
+  if (html.includes('<!-- PORTAL:FOOTER:START -->') && html.includes('<!-- PORTAL:FOOTER:END -->')) {
+    const renderedFooter = renderUnifiedFooter({
+      rootRel: '',
+      coursesRel: 'courses/index.html',
+      coursesRelDir: 'courses/',
+      programsRel: 'programs/index.html',
+      rawDbHref: 'https://github.com/Study-Tool/database',
+      partialTemplate: footerTemplate
+    });
+    html = html.replace(
+      /<!--\s*PORTAL:FOOTER:START\s*-->[\s\S]*?<!--\s*PORTAL:FOOTER:END\s*-->/,
+      renderedFooter
+    );
+  }
 
   // Idempotently stamp both JSON-LD count blocks (featureList and FAQPage on index.html)
   html = html.replace(
@@ -1408,6 +1579,222 @@ function verifyPortal() {
     }
   }
 
+  // Verify unified footer parity when canonical portal or partials/footer.html is present
+  const footerPartialPath = path.join(PORTAL_DIR, 'partials', 'footer.html');
+  const requireFooterParity = PORTAL_DIR === DEFAULT_PORTAL_DIR || fs.existsSync(footerPartialPath);
+  const checkUnifiedFooterMarkers = (relLabel, html, requireMarkers = true) => {
+    if (requireMarkers && (!html.includes('<!-- PORTAL:FOOTER:START -->') || !html.includes('<!-- PORTAL:FOOTER:END -->'))) {
+      errors.push(`${relLabel}: missing <!-- PORTAL:FOOTER:START/END --> markers`);
+    }
+    if (!html.includes('<footer class="site-footer"')) {
+      errors.push(`${relLabel}: missing <footer class="site-footer"`);
+    }
+    if (!html.includes('id="footer-db-link"')) {
+      errors.push(`${relLabel}: missing #footer-db-link`);
+    }
+    if (!html.includes('id="footer-repo-link"')) {
+      errors.push(`${relLabel}: missing #footer-repo-link`);
+    }
+    if (!html.includes('id="footer-support-link"')) {
+      errors.push(`${relLabel}: missing #footer-support-link`);
+    }
+    if (!html.includes('AMA Education System (AMAES)')) {
+      errors.push(`${relLabel}: missing unified footer independence notice`);
+    }
+  };
+  if (requireFooterParity) {
+    if (!fs.existsSync(footerPartialPath)) {
+      errors.push('Missing portal/partials/footer.html');
+    } else {
+      const partialContent = fs.readFileSync(footerPartialPath, 'utf8');
+      checkUnifiedFooterMarkers('partials/footer.html', partialContent, false);
+      const expectedIndexFooter = renderUnifiedFooter({
+        rootRel: '',
+        coursesRel: 'courses/index.html',
+        coursesRelDir: 'courses/',
+        programsRel: 'programs/index.html',
+        rawDbHref: 'https://github.com/Study-Tool/database',
+        partialTemplate: partialContent
+      });
+      if (!indexHtml.includes(expectedIndexFooter)) {
+        errors.push('index.html: compiled footer does not match portal/partials/footer.html');
+      }
+    }
+    for (const staticRel of ['index.html', 'install.html', 'dashboard.html', 'search.html', path.join('courses', 'index.html')]) {
+      const p = path.join(PORTAL_DIR, staticRel);
+      if (fs.existsSync(p)) {
+        checkUnifiedFooterMarkers(staticRel, fs.readFileSync(p, 'utf8'));
+      }
+    }
+    for (const c of portalManifest.courses) {
+      const rel = path.join('courses', c.dept, `${c.slug}.html`);
+      const p = path.join(PORTAL_DIR, rel);
+      if (fs.existsSync(p)) {
+        checkUnifiedFooterMarkers(rel, fs.readFileSync(p, 'utf8'));
+      }
+    }
+    if (portalManifest.uncategorized) {
+      const uncatPages = Math.max(1, Math.ceil((portalManifest.uncategorized.totalEntries || 0) / 100));
+      for (let p = 1; p <= uncatPages; p += 1) {
+        const relLabel = p === 1
+          ? 'courses/other/uncategorized.html'
+          : `courses/other/uncategorized/page/${p}.html`;
+        const uncatPath = p === 1
+          ? path.join(PORTAL_DIR, 'courses', 'other', 'uncategorized.html')
+          : path.join(PORTAL_DIR, 'courses', 'other', 'uncategorized', 'page', `${p}.html`);
+        if (fs.existsSync(uncatPath)) {
+          checkUnifiedFooterMarkers(relLabel, fs.readFileSync(uncatPath, 'utf8'));
+        }
+      }
+    }
+  }
+
+  // Verify portal-stats.json schema & pageview stamping when present or canonical portal
+  const statsPath = path.join(PORTAL_DATA_DIR, 'portal-stats.json');
+  const requireStats = PORTAL_DIR === DEFAULT_PORTAL_DIR || fs.existsSync(statsPath);
+  let verifiedStatsTotal = 0;
+  if (requireStats) {
+    if (!fs.existsSync(statsPath)) {
+      errors.push('Missing portal/data/portal-stats.json');
+    } else {
+      try {
+        const stats = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
+        if (!stats || stats.schemaVersion !== 1) {
+          errors.push('portal-stats.json: schemaVersion must be 1');
+        }
+        if (
+          !stats?.totals ||
+          !Number.isFinite(stats.totals.pageviews) ||
+          stats.totals.pageviews < 0 ||
+          !Number.isFinite(stats.totals.courseViews) ||
+          stats.totals.courseViews < 0
+        ) {
+          errors.push('portal-stats.json: invalid totals.pageviews or totals.courseViews');
+        } else {
+          verifiedStatsTotal = Math.floor(stats.totals.pageviews);
+        }
+        if (!stats?.months || typeof stats.months !== 'object' || Array.isArray(stats.months)) {
+          errors.push('portal-stats.json: months must be a plain object');
+        }
+        if (!Array.isArray(stats?.topSubjects)) {
+          errors.push('portal-stats.json: topSubjects must be an array');
+        }
+        const dashHtml = fs.readFileSync(path.join(PORTAL_DIR, 'dashboard.html'), 'utf8');
+        const dashPvMatch = dashHtml.match(/<[^>]+data-live-pageviews[^>]*>([^<]*)<\/[^>]+>/);
+        if (dashPvMatch) {
+          const expectedDashPv = verifiedStatsTotal >= 100 ? verifiedStatsTotal.toLocaleString() : 'Active';
+          if (dashPvMatch[1].trim() !== expectedDashPv) {
+            errors.push(`dashboard.html: [data-live-pageviews]="${dashPvMatch[1].trim()}" != "${expectedDashPv}"`);
+          }
+        }
+        if (indexHtml.includes('data-pageviews-card')) {
+          const cardTagMatch = indexHtml.match(/<div\b[^>]*\bdata-pageviews-card\b[^>]*>/);
+          const hasHidden = Boolean(cardTagMatch && /\bhidden\b/.test(cardTagMatch[0]));
+          if (verifiedStatsTotal >= 100 && hasHidden) {
+            errors.push('index.html: data-pageviews-card must not be hidden when pageviews >= 100');
+          } else if (verifiedStatsTotal < 100 && !hasHidden) {
+            errors.push('index.html: data-pageviews-card must remain hidden when pageviews < 100');
+          }
+        }
+      } catch (err) {
+        errors.push(`portal-stats.json: invalid JSON (${err.message})`);
+      }
+    }
+  }
+
+  // Verify programs.json coverage, /programs/ HTML pages, and sitemap inclusion when present or canonical portal
+  const programsPath = path.join(PORTAL_DATA_DIR, 'programs.json');
+  const requirePrograms = PORTAL_DIR === DEFAULT_PORTAL_DIR || fs.existsSync(programsPath);
+  if (requirePrograms) {
+    if (!fs.existsSync(programsPath)) {
+      errors.push('Missing portal/data/programs.json');
+    } else {
+      try {
+        const progJson = JSON.parse(fs.readFileSync(programsPath, 'utf8'));
+        const programs = Array.isArray(progJson?.programs) ? progJson.programs : [];
+        if (progJson?.schemaVersion !== 1 || programs.length === 0) {
+          errors.push('programs.json: invalid schemaVersion or empty programs[]');
+        } else {
+          for (const c of portalManifest.courses) {
+            if (!programs.some((p) => matchesProgram(c.code, p))) {
+              errors.push(`programs.json: unmapped course ${c.code}`);
+            }
+          }
+          const progIdxPath = path.join(PORTAL_DIR, 'programs', 'index.html');
+          if (!fs.existsSync(progIdxPath)) {
+            errors.push('Missing portal/programs/index.html');
+          } else {
+            const progIdxHtml = fs.readFileSync(progIdxPath, 'utf8');
+            if (GENERIC_EMOJI_RE.test(progIdxHtml)) {
+              errors.push('programs/index.html: contains generic emoji character');
+            }
+            if (requireFooterParity) {
+              checkUnifiedFooterMarkers('programs/index.html', progIdxHtml);
+            }
+          }
+          if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/programs/`)) {
+            errors.push(`sitemap.xml: missing ${SITE_BASE}/programs/`);
+          }
+          for (const prog of programs) {
+            const progFile = path.join(PORTAL_DIR, 'programs', `${prog.slug}.html`);
+            const relProg = path.join('programs', `${prog.slug}.html`);
+            if (!fs.existsSync(progFile)) {
+              errors.push(`Missing program page: ${relProg}`);
+            } else {
+              const progHtml = fs.readFileSync(progFile, 'utf8');
+              if (GENERIC_EMOJI_RE.test(progHtml)) {
+                errors.push(`${relProg}: contains generic emoji character`);
+              }
+              if (requireFooterParity) {
+                checkUnifiedFooterMarkers(relProg, progHtml);
+              }
+            }
+            if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/programs/${prog.slug}`)) {
+              errors.push(`sitemap.xml: missing ${SITE_BASE}/programs/${prog.slug}`);
+            }
+          }
+        }
+      } catch (err) {
+        errors.push(`programs.json: invalid JSON (${err.message})`);
+      }
+    }
+  }
+
+  // Verify course-aliases.json when present or canonical portal
+  const aliasesPath = path.join(PORTAL_DATA_DIR, 'course-aliases.json');
+  if (PORTAL_DIR === DEFAULT_PORTAL_DIR || fs.existsSync(aliasesPath)) {
+    if (!fs.existsSync(aliasesPath)) {
+      errors.push('Missing portal/data/course-aliases.json');
+    } else {
+      try {
+        const aliasJson = JSON.parse(fs.readFileSync(aliasesPath, 'utf8'));
+        if (aliasJson?.schemaVersion !== 1 || !aliasJson.aliases || typeof aliasJson.aliases !== 'object') {
+          errors.push('course-aliases.json: invalid schemaVersion or aliases object');
+        }
+      } catch (err) {
+        errors.push(`course-aliases.json: invalid JSON (${err.message})`);
+      }
+    }
+  }
+
+  // Verify Popular showcase markers on index.html when present or canonical portal
+  const requirePopular = PORTAL_DIR === DEFAULT_PORTAL_DIR || indexHtml.includes('<!-- PORTAL:POPULAR:START -->');
+  if (requirePopular) {
+    const startIdx = indexHtml.indexOf('<!-- PORTAL:POPULAR:START -->');
+    const endIdx = indexHtml.indexOf('<!-- PORTAL:POPULAR:END -->');
+    if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+      errors.push('index.html: missing valid <!-- PORTAL:POPULAR:START/END --> markers');
+    } else {
+      const popularSlice = indexHtml.slice(startIdx, endIdx);
+      if (!popularSlice.includes('class="course-card"')) {
+        errors.push('index.html: popular showcase missing rendered .course-card items');
+      }
+      if (GENERIC_EMOJI_RE.test(popularSlice)) {
+        errors.push('index.html: popular showcase contains generic emoji character');
+      }
+    }
+  }
+
   // Verify source neutrality across all portal surfaces (Contract D)
   const checkStrictNeutrality = (relLabel, content) => {
     const brandMatch = content.match(BRAND_URL_RE);
@@ -1424,6 +1811,10 @@ function verifyPortal() {
     path.join(PORTAL_DATA_DIR, 'manifest.json'),
     path.join(PORTAL_DATA_DIR, 'search-manifest.json'),
     path.join(PORTAL_DATA_DIR, 'build-meta.json'),
+    path.join(PORTAL_DATA_DIR, 'course-aliases.json'),
+    path.join(PORTAL_DATA_DIR, 'programs.json'),
+    path.join(PORTAL_DATA_DIR, 'portal-stats.json'),
+    path.join(PORTAL_DIR, 'partials', 'footer.html'),
     path.join(PORTAL_DIR, 'index.html'),
     path.join(PORTAL_DIR, 'search.html'),
     path.join(PORTAL_DIR, 'install.html'),
@@ -1438,6 +1829,14 @@ function verifyPortal() {
     path.join(PORTAL_DIR, '_redirects'),
     path.join(PORTAL_DIR, 'updates.json')
   ];
+  const programsRootDir = path.join(PORTAL_DIR, 'programs');
+  if (fs.existsSync(programsRootDir)) {
+    for (const fileName of fs.readdirSync(programsRootDir)) {
+      if (fileName.endsWith('.html')) {
+        strictPortalFiles.push(path.join(programsRootDir, fileName));
+      }
+    }
+  }
   for (const filePath of strictPortalFiles) {
     if (!fs.existsSync(filePath)) continue;
     checkStrictNeutrality(path.relative(PORTAL_DIR, filePath), fs.readFileSync(filePath, 'utf8'));
@@ -1571,10 +1970,28 @@ async function main() {
     ...(searchJs ? { searchJs: searchJs.relPath } : {})
   };
 
-  const loadedData = loadCoursesFromDataDir(DATABASE_DATA_DIR);
+  const aliasesPath = path.join(PORTAL_DATA_DIR, 'course-aliases.json');
+  const programsPath = path.join(PORTAL_DATA_DIR, 'programs.json');
+  const statsPath = path.join(PORTAL_DATA_DIR, 'portal-stats.json');
+  const footerPartialPath = path.join(PORTAL_DIR, 'partials', 'footer.html');
+  const footerTemplate = fs.existsSync(footerPartialPath)
+    ? fs.readFileSync(footerPartialPath, 'utf8')
+    : null;
+
+  const loadedData = loadCoursesFromDataDir(DATABASE_DATA_DIR, { aliasesPath });
   const uncategorized = loadUncategorizedFromDataDir(DATABASE_DATA_DIR);
   const crossref = loadCrossrefFromDataDir(DATABASE_DATA_DIR);
   const manifest = buildManifestObject(loadedData, path.join(DATABASE_DATA_DIR, 'manifest.json'), uncategorized);
+  const portalStats = loadPortalStats(statsPath);
+  const subjectViewsMap = buildSubjectViewsMap(portalStats, loadedData.courses);
+  const programsList = loadProgramsConfig(programsPath);
+  const totalPageviews = Number(portalStats?.totals?.pageviews || 0);
+  const popularHtml = buildPopularShowcaseHtml({
+    courses: loadedData.courses,
+    subjectViewsMap,
+    programsList
+  });
+
   const buildMeta = emitPortalData(manifest, loadedData, latestVersion, uncategorized);
   const searchBuild = buildSearchShards({
     loadedData,
@@ -1589,7 +2006,11 @@ async function main() {
     assets,
     latestVersion,
     loadedData,
-    uncategorizedData: uncategorized
+    uncategorizedData: uncategorized,
+    aliasesPath,
+    programsPath,
+    subjectViewsMap,
+    footerTemplate
   });
 
   const htmlToStamp = ['index.html', 'install.html', 'dashboard.html'];
@@ -1600,7 +2021,10 @@ async function main() {
     stampHtmlPage(path.join(PORTAL_DIR, htmlFile), {
       assets,
       totals: manifest.totals,
-      latestVersion
+      latestVersion,
+      footerTemplate,
+      totalPageviews,
+      popularHtml: htmlFile === 'index.html' ? popularHtml : ''
     });
   }
 

@@ -11,6 +11,7 @@ on:
       - "portal/**"
       - "extension/scripts/build-portal.mjs"
       - "extension/scripts/generate-course-pages.mjs"
+      - "extension/scripts/sync-portal-stats.mjs"
       - "extension/package.json"
       - ".github/workflows/deploy-portal.yml"
   workflow_dispatch:
@@ -65,7 +66,10 @@ jobs:
                 if (res.ok) live = await res.json();
               } catch (_) {}
 
+              const isMonthlyRolloverDay = new Date().getUTCDate() === 1;
+
               if (
+                !isMonthlyRolloverDay &&
                 live &&
                 live.manifestGeneratedAt === desiredManifestAt &&
                 live.latestVersion === desiredVersion
@@ -73,7 +77,10 @@ jobs:
                 console.log(`No new changes (manifest=${desiredManifestAt}, version=${desiredVersion}). Skipping rebuild and deploy.`);
                 fs.appendFileSync(process.env.GITHUB_OUTPUT, "should_deploy=false\n");
               } else {
-                console.log(`New data detected (live=${live ? live.manifestGeneratedAt + "/" + live.latestVersion : "none"} -> repo=${desiredManifestAt}/${desiredVersion}). Proceeding.`);
+                const reason = isMonthlyRolloverDay
+                  ? "Monthly UTC day 1 stats snapshot rollover"
+                  : `New data detected (live=${live ? live.manifestGeneratedAt + "/" + live.latestVersion : "none"} -> repo=${desiredManifestAt}/${desiredVersion})`;
+                console.log(`${reason}. Proceeding.`);
                 fs.appendFileSync(process.env.GITHUB_OUTPUT, "should_deploy=true\n");
               }
             }
@@ -87,6 +94,10 @@ jobs:
         if: steps.check.outputs.should_deploy == 'true'
         working-directory: extension
         run: npm ci --ignore-scripts
+
+      - name: Sync portal pageview statistics (fail-open)
+        if: steps.check.outputs.should_deploy == 'true'
+        run: node extension/scripts/sync-portal-stats.mjs || echo "::warning::Portal stats sync skipped (fail-open)"
 
       - name: Build portal pages, manifests, and content-hashed bundles
         if: steps.check.outputs.should_deploy == 'true'

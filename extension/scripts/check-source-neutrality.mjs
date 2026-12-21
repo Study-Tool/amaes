@@ -549,6 +549,8 @@ export function runCheck() {
     'extension/scripts/build-portal.mjs',
     'extension/scripts/generate-course-pages.mjs',
     'extension/scripts/build-toolkit-bundle.mjs',
+    'extension/scripts/sync-portal-stats.mjs',
+    'portal/partials/footer.html',
     'portal/index.html',
     'portal/search.html',
     'portal/install.html',
@@ -557,6 +559,9 @@ export function runCheck() {
     'portal/data/manifest.json',
     'portal/data/search-manifest.json',
     'portal/data/build-meta.json',
+    'portal/data/course-aliases.json',
+    'portal/data/programs.json',
+    'portal/data/portal-stats.json',
     'portal/sitemap.xml',
     'portal/_redirects',
     'portal/_headers',
@@ -620,6 +625,13 @@ export function runCheck() {
         violations.push(...scanDataJsonFile(full, { isSearchShard: true }));
       }
     }
+  }
+
+  // portal/programs/**/*.html (strict full-text scan; contains no quiz payloads)
+  const portalProgramsDir = path.join(portalDir, 'programs');
+  for (const f of walkFiles(portalProgramsDir, (p) => p.endsWith('.html'))) {
+    scannedFiles++;
+    violations.push(...scanFullText(f));
   }
 
   // 2. Scoped portal course HTML & course JSON

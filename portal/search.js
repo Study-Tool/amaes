@@ -117,12 +117,51 @@
     function createSearchEngine() {
       let docs = [];
       let courses = Object.create(null);
+      let courseAliasMap = Object.create(null);
       let tierCounts = { verified: 0, study_guide: 0, uncategorized: 0, unanswered: 0 };
       let loadedTiers = { verified: false, study_guide: false, uncategorized: false, unanswered: false };
+
+      function registerCourseAliasEntry(code, meta) {
+        if (!code || !meta || typeof meta !== 'object') return;
+        const codeNorm = normalizeText(code);
+        const title = String(meta.t || code);
+        const titleNorm = normalizeText(title);
+        const rawAliases = Array.isArray(meta.a) ? meta.a : [];
+        const aliases = [];
+        const aliasNorms = [];
+        const seenNorm = Object.create(null);
+        for (let i = 0; i < rawAliases.length; i += 1) {
+          const clean = String(rawAliases[i] || '').trim();
+          const norm = normalizeText(clean);
+          if (clean && norm && !seenNorm[norm]) {
+            seenNorm[norm] = true;
+            aliases.push(clean);
+            aliasNorms.push(norm);
+          }
+        }
+        const parts = [];
+        if (codeNorm) parts.push(codeNorm);
+        if (titleNorm && titleNorm !== codeNorm) parts.push(titleNorm);
+        for (let i = 0; i < aliasNorms.length; i += 1) {
+          parts.push(aliasNorms[i]);
+        }
+        courseAliasMap[code] = {
+          code: code,
+          title: title,
+          path: String(meta.p || '/courses/'),
+          dept: String(meta.d || 'other'),
+          aliases: aliases,
+          codeNorm: codeNorm,
+          titleNorm: titleNorm,
+          aliasNorms: aliasNorms,
+          combinedNorm: parts.join(' ')
+        };
+      }
 
       function reset() {
         docs = [];
         courses = Object.create(null);
+        courseAliasMap = Object.create(null);
         tierCounts = { verified: 0, study_guide: 0, uncategorized: 0, unanswered: 0 };
         loadedTiers = { verified: false, study_guide: false, uncategorized: false, unanswered: false };
       }
@@ -136,7 +175,18 @@
           const keys = Object.keys(shard.courses);
           for (let i = 0; i < keys.length; i += 1) {
             const code = keys[i];
-            if (!courses[code]) courses[code] = shard.courses[code];
+            const incoming = shard.courses[code];
+            if (!courses[code]) {
+              courses[code] = incoming;
+            } else if (
+              incoming &&
+              Array.isArray(incoming.a) &&
+              incoming.a.length > 0 &&
+              (!Array.isArray(courses[code].a) || courses[code].a.length === 0)
+            ) {
+              courses[code] = Object.assign({}, courses[code], { a: incoming.a.slice() });
+            }
+            registerCourseAliasEntry(code, courses[code]);
           }
         }
 
@@ -210,14 +260,26 @@
         return true;
       }
 
-      function scoreDoc(doc, qNormQuery, queryUpper, uniqueTerms, matchedCount, isRelaxed) {
+      function scoreDoc(doc, qNormQuery, queryUpper, uniqueTerms, matchedCount, isRelaxed, matchedCourseCodeSet) {
         let score = 0;
 
+        let exactCodeMatch = false;
+        let bestAliasRank = 0;
         for (let i = 0; i < doc.codes.length; i += 1) {
-          if (String(doc.codes[i]).toUpperCase() === queryUpper) {
-            score += 10000;
+          const codeStr = String(doc.codes[i]);
+          if (codeStr.toUpperCase() === queryUpper) {
+            exactCodeMatch = true;
             break;
           }
+          const aliasRank = matchedCourseCodeSet && matchedCourseCodeSet[codeStr] ? matchedCourseCodeSet[codeStr] : 0;
+          if (aliasRank > bestAliasRank) bestAliasRank = aliasRank;
+        }
+        if (exactCodeMatch) {
+          score += 10000;
+        } else if (bestAliasRank === 2) {
+          score += 8000;
+        } else if (bestAliasRank === 1) {
+          score += 3000;
         }
 
         if (qNormQuery) {
@@ -292,6 +354,7 @@
             totalMatches: 0,
             totalRawMatches: 0,
             relaxed: false,
+            matchedCourses: [],
             results: []
           };
         }
@@ -299,7 +362,59 @@
         const queryUpper = trimmed.toUpperCase();
         const termCount = uniqueTerms.length;
 
-        // 1. Filter + Strict All-Terms Substring AND-Scan
+        // 0. Check course codes, titles, and aliases first
+        const matchedCourseCodeSet = Object.create(null);
+        const matchedCourseEntries = [];
+        const courseKeys = Object.keys(courseAliasMap);
+        for (let i = 0; i < courseKeys.length; i += 1) {
+          const entry = courseAliasMap[courseKeys[i]];
+          if (!entry) continue;
+          let isExact = false;
+          if (qNormQuery && (entry.codeNorm === qNormQuery || entry.titleNorm === qNormQuery)) {
+            isExact = true;
+          } else if (qNormQuery) {
+            for (let k = 0; k < entry.aliasNorms.length; k += 1) {
+              if (entry.aliasNorms[k] === qNormQuery) {
+                isExact = true;
+                break;
+              }
+            }
+          }
+          let allTermsInCourse = false;
+          if (!isExact && entry.combinedNorm && termCount > 0) {
+            allTermsInCourse = true;
+            for (let t = 0; t < termCount; t += 1) {
+              if (!hasBoundaryMatch(entry.combinedNorm, uniqueTerms[t])) {
+                allTermsInCourse = false;
+                break;
+              }
+            }
+          }
+          if (isExact || allTermsInCourse) {
+            matchedCourseCodeSet[entry.code] = isExact ? 2 : 1;
+            matchedCourseEntries.push({
+              code: entry.code,
+              title: entry.title,
+              path: entry.path,
+              aliases: entry.aliases.slice(),
+              exact: isExact
+            });
+          }
+        }
+        matchedCourseEntries.sort(function (a, b) {
+          if (a.exact !== b.exact) return a.exact ? -1 : 1;
+          return a.code.localeCompare(b.code);
+        });
+        const matchedCourses = matchedCourseEntries.slice(0, 6).map(function (mc) {
+          return {
+            code: mc.code,
+            title: mc.title,
+            path: mc.path,
+            aliases: mc.aliases
+          };
+        });
+
+        // 1. Filter + Strict All-Terms Substring AND-Scan (or course alias/title/code match)
         const filtered = [];
         const strictMatched = [];
         for (let i = 0; i < docs.length; i += 1) {
@@ -307,11 +422,22 @@
           if (!matchesFilters(doc, scope, agreeOnly)) continue;
           filtered.push(doc);
 
-          let allMatched = true;
-          for (let t = 0; t < termCount; t += 1) {
-            if (doc.blob.indexOf(uniqueTerms[t]) === -1) {
-              allMatched = false;
+          let aliasMatched = false;
+          for (let c = 0; c < doc.codes.length; c += 1) {
+            if (matchedCourseCodeSet[doc.codes[c]]) {
+              aliasMatched = true;
               break;
+            }
+          }
+
+          let allMatched = aliasMatched;
+          if (!allMatched) {
+            allMatched = true;
+            for (let t = 0; t < termCount; t += 1) {
+              if (doc.blob.indexOf(uniqueTerms[t]) === -1) {
+                allMatched = false;
+                break;
+              }
             }
           }
           if (allMatched) {
@@ -351,7 +477,7 @@
           const item = candidates[i];
           scored.push({
             doc: item.doc,
-            score: scoreDoc(item.doc, qNormQuery, queryUpper, uniqueTerms, item.matchedCount, isRelaxed)
+            score: scoreDoc(item.doc, qNormQuery, queryUpper, uniqueTerms, item.matchedCount, isRelaxed, matchedCourseCodeSet)
           });
         }
 
@@ -446,6 +572,7 @@
           totalMatches: deduped.length,
           totalRawMatches: totalRawMatches,
           relaxed: isRelaxed,
+          matchedCourses: matchedCourses,
           results: out
         };
       }
@@ -1427,8 +1554,16 @@
     const keys = Object.keys(coursesObj);
     for (let i = 0; i < keys.length; i += 1) {
       const code = keys[i];
+      const incoming = coursesObj[code];
       if (!mainCourseMap[code]) {
-        mainCourseMap[code] = coursesObj[code];
+        mainCourseMap[code] = incoming;
+      } else if (
+        incoming &&
+        Array.isArray(incoming.a) &&
+        incoming.a.length > 0 &&
+        (!Array.isArray(mainCourseMap[code].a) || mainCourseMap[code].a.length === 0)
+      ) {
+        mainCourseMap[code] = Object.assign({}, mainCourseMap[code], { a: incoming.a.slice() });
       }
     }
   }
@@ -1589,6 +1724,44 @@
     }
   }
 
+  function renderMatchedCoursesStrip(matchedCourses) {
+    const strip = document.createElement('div');
+    strip.className = 'matched-courses-strip';
+    strip.setAttribute('aria-label', 'Matching courses');
+
+    const label = document.createElement('div');
+    label.className = 'matched-courses-label';
+    label.textContent = 'Matching Courses';
+    strip.appendChild(label);
+
+    for (let i = 0; i < matchedCourses.length; i += 1) {
+      const mc = matchedCourses[i];
+      if (!mc) continue;
+      const card = document.createElement('a');
+      card.className = 'matched-course-card';
+      card.setAttribute('href', resolveCourseHref(mc.path || '/courses/', isFileProtocol));
+      card.setAttribute('data-code', String(mc.code || ''));
+
+      const codeEl = document.createElement('strong');
+      codeEl.textContent = String(mc.code || '');
+      card.appendChild(codeEl);
+
+      const titleEl = document.createElement('span');
+      titleEl.textContent = String(mc.title || mc.code || '');
+      card.appendChild(titleEl);
+
+      if (Array.isArray(mc.aliases) && mc.aliases.length > 0) {
+        const aliasEl = document.createElement('span');
+        aliasEl.textContent = mc.aliases.slice(0, 3).join(' · ');
+        card.appendChild(aliasEl);
+      }
+
+      strip.appendChild(card);
+    }
+
+    return strip;
+  }
+
   function renderSearchResult(res, elapsedMs, trimmedQuery) {
     resultsEl.textContent = '';
 
@@ -1611,7 +1784,9 @@
       || shardState.unanswered.status === 'pending'
       || shardState.unanswered.status === 'loading';
 
-    if (res.results.length === 0) {
+    const matchedCourses = Array.isArray(res.matchedCourses) ? res.matchedCourses : [];
+
+    if (res.results.length === 0 && matchedCourses.length === 0) {
       if (emptyEl) emptyEl.hidden = false;
       if (resultMeta) {
         resultMeta.textContent = stillLoading ? '0 matches so far (loading shards...)' : '0 matches';
@@ -1621,6 +1796,10 @@
 
     if (emptyEl) emptyEl.hidden = true;
     const frag = document.createDocumentFragment();
+    if (matchedCourses.length > 0) {
+      frag.appendChild(renderMatchedCoursesStrip(matchedCourses));
+    }
+
     const courseMap = workerMode === 'fallback' && fallbackEngine ? fallbackEngine.getCourses() : mainCourseMap;
     const normQuery = normalizeText(trimmedQuery);
     const highlightSpec = {
@@ -1634,10 +1813,16 @@
     resultsEl.appendChild(frag);
 
     if (resultMeta) {
-      const shownLabel = res.totalMatches > res.results.length
-        ? 'Top ' + res.results.length + ' of ' + res.totalMatches.toLocaleString() + ' matches'
-        : res.totalMatches.toLocaleString() + (res.totalMatches === 1 ? ' match' : ' matches');
-      resultMeta.textContent = shownLabel + ' (' + elapsedMs.toFixed(1) + ' ms)';
+      if (res.results.length === 0 && matchedCourses.length > 0) {
+        resultMeta.textContent = matchedCourses.length.toLocaleString()
+          + (matchedCourses.length === 1 ? ' matching course' : ' matching courses')
+          + ' (' + elapsedMs.toFixed(1) + ' ms)';
+      } else {
+        const shownLabel = res.totalMatches > res.results.length
+          ? 'Top ' + res.results.length + ' of ' + res.totalMatches.toLocaleString() + ' matches'
+          : res.totalMatches.toLocaleString() + (res.totalMatches === 1 ? ' match' : ' matches');
+        resultMeta.textContent = shownLabel + ' (' + elapsedMs.toFixed(1) + ' ms)';
+      }
     }
   }
 

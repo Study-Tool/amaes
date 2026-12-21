@@ -283,16 +283,68 @@
 
   const pageType = document.body.getAttribute('data-page');
 
-  // --- Courses Directory Page (/courses/) ---
-  if (pageType === 'courses-index') {
+  // --- Courses Directory Page (/courses/) & Program Detail Page (/programs/<slug>) ---
+  if (pageType === 'courses-index' || pageType === 'program-detail') {
     const searchInput = document.getElementById('dirSearchInput');
     const clearBtn = document.getElementById('dirClearBtn');
     const emptyEl = document.getElementById('dirEmptyState');
     const deptTabs = document.getElementById('dirDeptTabs');
+    const sortTabs = document.getElementById('dirSortTabs');
+    const grid = document.getElementById('courseCardGrid');
     const cards = Array.from(document.querySelectorAll('#courseCardGrid .course-card'));
-    if (!searchInput || !deptTabs) return;
+    if (!searchInput) return;
 
     let activeDept = 'all';
+    let activeSort = 'az';
+
+    function sortCourses(mode) {
+      if (!grid || cards.length === 0) return;
+      activeSort = mode || 'az';
+      const sorted = cards.slice().sort(function (a, b) {
+        const aUncat = (a.classList && a.classList.contains('course-card-uncategorized'))
+          || a.getAttribute('data-uncategorized') === 'true';
+        const bUncat = (b.classList && b.classList.contains('course-card-uncategorized'))
+          || b.getAttribute('data-uncategorized') === 'true';
+        if (aUncat !== bUncat) return aUncat ? 1 : -1;
+
+        const aCode = (a.getAttribute('data-code') || '').toUpperCase();
+        const bCode = (b.getAttribute('data-code') || '').toUpperCase();
+
+        if (activeSort === 'popular') {
+          const aViews = Number(a.getAttribute('data-views') || 0);
+          const bViews = Number(b.getAttribute('data-views') || 0);
+          if (bViews !== aViews) return bViews - aViews;
+          const aVer = Number(a.getAttribute('data-verified') || 0);
+          const bVer = Number(b.getAttribute('data-verified') || 0);
+          if (bVer !== aVer) return bVer - aVer;
+          return aCode.localeCompare(bCode);
+        }
+
+        if (activeSort === 'verified') {
+          const aVer = Number(a.getAttribute('data-verified') || 0);
+          const bVer = Number(b.getAttribute('data-verified') || 0);
+          if (bVer !== aVer) return bVer - aVer;
+          const aTot = Number(a.getAttribute('data-total') || 0);
+          const bTot = Number(b.getAttribute('data-total') || 0);
+          if (bTot !== aTot) return bTot - aTot;
+          return aCode.localeCompare(bCode);
+        }
+
+        return aCode.localeCompare(bCode);
+      });
+
+      if (typeof document.createDocumentFragment === 'function') {
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < sorted.length; i += 1) {
+          frag.appendChild(sorted[i]);
+        }
+        grid.appendChild(frag);
+      } else {
+        for (let i = 0; i < sorted.length; i += 1) {
+          grid.appendChild(sorted[i]);
+        }
+      }
+    }
 
     function filterCourses() {
       const q = searchInput.value.trim().toLowerCase();
@@ -300,7 +352,7 @@
       let shown = 0;
       for (let i = 0; i < cards.length; i += 1) {
         const card = cards[i];
-        const deptMatch = activeDept === 'all' || card.getAttribute('data-dept') === activeDept;
+        const deptMatch = !deptTabs || activeDept === 'all' || card.getAttribute('data-dept') === activeDept;
         const textMatch = !q || (card.getAttribute('data-search') || '').indexOf(q) !== -1;
         const visible = deptMatch && textMatch;
         card.hidden = !visible;
@@ -318,15 +370,42 @@
       });
     }
 
-    deptTabs.addEventListener('click', function (e) {
-      const tab = e.target.closest('.dept-tab');
-      if (!tab) return;
-      activeDept = tab.getAttribute('data-dept') || 'all';
-      deptTabs.querySelectorAll('.dept-tab').forEach(function (t) {
-        t.classList.toggle('active', t === tab);
+    if (deptTabs) {
+      deptTabs.addEventListener('click', function (e) {
+        const tab = e.target.closest('.dept-tab');
+        if (!tab) return;
+        activeDept = tab.getAttribute('data-dept') || 'all';
+        deptTabs.querySelectorAll('.dept-tab').forEach(function (t) {
+          t.classList.toggle('active', t === tab);
+        });
+        filterCourses();
       });
-      filterCourses();
-    });
+    }
+
+    if (sortTabs) {
+      sortTabs.addEventListener('click', function (e) {
+        const pill = e && e.target && typeof e.target.closest === 'function'
+          ? (e.target.closest('.dir-sort-pill') || e.target.closest('[data-sort]'))
+          : null;
+        if (!pill) return;
+        const mode = pill.getAttribute('data-sort') || 'az';
+        const buttons = typeof sortTabs.querySelectorAll === 'function'
+          ? sortTabs.querySelectorAll('.dir-sort-pill')
+          : [];
+        for (let i = 0; i < buttons.length; i += 1) {
+          const btn = buttons[i];
+          const isActive = btn === pill;
+          if (btn.classList && typeof btn.classList.toggle === 'function') {
+            btn.classList.toggle('active', isActive);
+          }
+          if (typeof btn.setAttribute === 'function') {
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+          }
+        }
+        sortCourses(mode);
+        filterCourses();
+      });
+    }
 
     const initialQ = new URLSearchParams(window.location.search).get('q');
     if (initialQ) {

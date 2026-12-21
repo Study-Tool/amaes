@@ -86,6 +86,11 @@
       else if (rawHref === '/install') anchor.setAttribute('href', `${REL_ROOT}/install.html`);
       else if (rawHref === '/search') anchor.setAttribute('href', `${REL_ROOT}/search.html`);
       else if (rawHref === '/courses' || rawHref === '/courses/') anchor.setAttribute('href', `${REL_ROOT}/courses/index.html`);
+      else if (rawHref === '/programs' || rawHref === '/programs/') anchor.setAttribute('href', `${REL_ROOT}/programs/index.html`);
+      else if (rawHref && /^\/programs\/([a-z0-9-]+)\/?$/i.test(rawHref)) {
+        const slug = rawHref.replace(/^\/programs\/|\/+$/g, '');
+        anchor.setAttribute('href', `${REL_ROOT}/programs/${slug}.html`);
+      }
       else if (rawHref === '/dashboard') anchor.setAttribute('href', `${REL_ROOT}/dashboard.html`);
       else if (rawHref && rawHref.startsWith('/#')) anchor.setAttribute('href', `${REL_ROOT}/index.html${rawHref.slice(1)}`);
     });
@@ -452,7 +457,9 @@
         };
         Object.entries(map).forEach(function ([id, url]) {
           const el = document.getElementById(id);
-          if (el && url) el.href = url;
+          if (!el || !url) return;
+          if (id === 'footer-db-link' && String(el.getAttribute('href') || '').includes('/blob/main/data/')) return;
+          el.href = url;
         });
         if (document.querySelector('.browser-choice')) {
           chooseBrowser(activeBrowser);
@@ -685,4 +692,47 @@
       qrModalFullscreenText.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen';
     }
   });
+
+  // 11. Deferred cookieless aggregate pageview beacon (< 45 lines)
+  try {
+    (function () {
+      if (window.location.hostname !== 'study-tool-amaes.pages.dev') return;
+      if (navigator.webdriver || navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true || typeof navigator.sendBeacon !== 'function') return;
+      const PAGE_MAP = {
+        home: 'home', 'courses-index': 'courses', 'programs-index': 'programs',
+        'global-search': 'search', install: 'install', dashboard: 'dashboard',
+        'course-detail': 'course', 'program-detail': 'program'
+      };
+      const body = document.body;
+      const pageType = PAGE_MAP[body ? body.getAttribute('data-page') : ''];
+      if (!pageType) return;
+      const subjectCode = (body.getAttribute('data-course-code') || '').trim().toUpperCase();
+      const programSlug = (body.getAttribute('data-program-slug') || '').trim();
+      if (pageType === 'course' && !subjectCode) return;
+      const pvKey = `amaes_pv:${pageType}:${subjectCode || programSlug || 'root'}`;
+      let lastPv = 0;
+      try { lastPv = Number(sessionStorage.getItem(pvKey) || 0); } catch (_) {}
+      if (Number.isFinite(lastPv) && lastPv > 0 && Date.now() - lastPv < 1800000) return;
+      let sent = false;
+      function sendPageview() {
+        if (sent) return;
+        sent = true;
+        try { sessionStorage.setItem(pvKey, String(Date.now())); } catch (_) {}
+        const payload = { pageType };
+        if (pageType === 'course') payload.subjectCode = subjectCode;
+        if (pageType === 'program' && programSlug) payload.programSlug = programSlug;
+        navigator.sendBeacon(`${RELAY_BASE_URL}/v1/portal-views`, new Blob([JSON.stringify(payload)], { type: 'text/plain' }));
+      }
+      function schedulePageview() {
+        if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(sendPageview, { timeout: 1500 });
+        else setTimeout(sendPageview, 1500);
+      }
+      if (document.visibilityState === 'prerender') {
+        const onVis = function () {
+          if (document.visibilityState !== 'prerender') { document.removeEventListener('visibilitychange', onVis); schedulePageview(); }
+        };
+        document.addEventListener('visibilitychange', onVis);
+      } else schedulePageview();
+    }());
+  } catch (_) {}
 }());

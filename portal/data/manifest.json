@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T02:24:07Z",
+  "generatedAt": "2026-12-21T02:29:27Z",
   "latestCourseUpdatedAt": "2026-12-17T13:39:19Z",
   "totals": {
     "courses": 134,
@@ -16,6 +16,10 @@
     {
       "code": "ACTG6144",
       "title": "Cost Accounting and Control",
+      "aliases": [
+        "Cost Accounting",
+        "Cost Acctg"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "cost-accounting-and-control-actg6144",
@@ -32,6 +36,10 @@
     {
       "code": "ACTG6257",
       "title": "Intermediate Accounting 3",
+      "aliases": [
+        "IntAc 3",
+        "Intermediate Accounting III"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "intermediate-accounting-3-actg6257",
@@ -48,6 +56,10 @@
     {
       "code": "BAMM6101",
       "title": "Macroeconomics Theory and Practice",
+      "aliases": [
+        "Macroeconomics",
+        "MacroEcon"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "macroeconomics-theory-and-practice-bamm6101",
@@ -64,6 +76,10 @@
     {
       "code": "BAMM6301",
       "title": "International Business and Trade",
+      "aliases": [
+        "IBT",
+        "International Business"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "international-business-and-trade-bamm6301",
@@ -81,6 +97,10 @@
     {
       "code": "BIO6202",
       "title": "Biological Science",
+      "aliases": [
+        "Biology",
+        "BioSci"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "biological-science-bio6202",
@@ -113,6 +133,10 @@
     {
       "code": "COMP6103",
       "title": "Current Trends and Issues",
+      "aliases": [
+        "Current Trends",
+        "IT Trends"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "current-trends-and-issues-comp6103",
@@ -130,6 +154,12 @@
     {
       "code": "CPE6356",
       "title": "Introduction to HDL",
+      "aliases": [
+        "HDL",
+        "Hardware Description Language",
+        "VHDL",
+        "Verilog"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "introduction-to-hdl-cpe6356",
@@ -146,6 +176,11 @@
     {
       "code": "CS6105",
       "title": "Discrete Mathematics",
+      "aliases": [
+        "Discrete Math",
+        "Discrete Structures 1",
+        "DM"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "discrete-mathematics-cs6105",
@@ -162,6 +197,10 @@
     {
       "code": "CS6200",
       "title": "Human-Computer Interaction",
+      "aliases": [
+        "HCI",
+        "Human Computer Interaction"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "human-computer-interaction-cs6200",
@@ -179,6 +218,11 @@
     {
       "code": "CS6201",
       "title": "Discrete Structures 2",
+      "aliases": [
+        "Discrete Math 2",
+        "Discrete Structures II",
+        "DM 2"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "discrete-structures-2-cs6201",
@@ -196,6 +240,11 @@
     {
       "code": "CS6202",
       "title": "Algorithms and Complexity",
+      "aliases": [
+        "DAA",
+        "Design and Analysis of Algorithms",
+        "Algo"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "algorithms-and-complexity-cs6202",
@@ -212,6 +261,11 @@
     {
       "code": "CS6203",
       "title": "Object Oriented Programming",
+      "aliases": [
+        "Object-Oriented Programming",
+        "OOP",
+        "Java OOP"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "object-oriented-programming-cs6203",
@@ -229,6 +283,11 @@
     {
       "code": "CS6204",
       "title": "Computer Architecture and Organization",
+      "aliases": [
+        "CompArch",
+        "Computer Architecture",
+        "COA"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "computer-architecture-and-organization-cs6204",
@@ -246,6 +305,11 @@
     {
       "code": "CS6205",
       "title": "Automata Theory and Formal Languages",
+      "aliases": [
+        "Automata",
+        "Theory of Computation",
+        "TOC"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "automata-theory-and-formal-languages-cs6205",
@@ -263,6 +327,10 @@
     {
       "code": "CS6206",
       "title": "Principles of Operating Systems",
+      "aliases": [
+        "OS",
+        "Operating Systems"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "principles-of-operating-systems-cs6206",
@@ -280,6 +348,10 @@
     {
       "code": "CS6207",
       "title": "Programming Languages",
+      "aliases": [
+        "ProgLang",
+        "PL"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "programming-languages-cs6207",
@@ -297,6 +369,11 @@
     {
       "code": "CS6209",
       "title": "Software Engineering 1",
+      "aliases": [
+        "SoftEng 1",
+        "SE 1",
+        "Software Engineering I"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "software-engineering-1-cs6209",
@@ -314,6 +391,10 @@
     {
       "code": "CS6211",
       "title": "2D/3D Digital Animation",
+      "aliases": [
+        "Digital Animation",
+        "2D/3D Animation"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "2d-3d-digital-animation-cs6211",
@@ -346,6 +427,10 @@
     {
       "code": "CS6264",
       "title": "Statistical Analysis with Software Application",
+      "aliases": [
+        "Stat Software",
+        "Statistical Analysis"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "statistical-analysis-with-software-application-cs6264",
@@ -362,6 +447,11 @@
     {
       "code": "CS6300",
       "title": "Software Engineering 2",
+      "aliases": [
+        "SoftEng 2",
+        "SE 2",
+        "Software Engineering II"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "software-engineering-2-cs6300",
@@ -378,6 +468,11 @@
     {
       "code": "CS6301",
       "title": "Logic Design and Digital Computer Circuits",
+      "aliases": [
+        "Logic Design",
+        "Digital Circuits",
+        "Digital Logic"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "logic-design-and-digital-computer-circuits-cs6301",
@@ -395,6 +490,10 @@
     {
       "code": "CS6302",
       "title": "Application Life Cycle Management",
+      "aliases": [
+        "ALM",
+        "Application Lifecycle Management"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "application-life-cycle-management-cs6302",
@@ -411,6 +510,10 @@
     {
       "code": "CS6303",
       "title": "Load Testing",
+      "aliases": [
+        "Performance Testing",
+        "JMeter"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "load-testing-cs6303",
@@ -428,6 +531,10 @@
     {
       "code": "CS6304",
       "title": "Modeling and Simulation",
+      "aliases": [
+        "ModSim",
+        "Simulation"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "modeling-and-simulation-cs6304",
@@ -445,6 +552,11 @@
     {
       "code": "CS6305",
       "title": "CS Practicum",
+      "aliases": [
+        "Practicum",
+        "CS OJT",
+        "OJT"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "cs-practicum-cs6305",
@@ -462,6 +574,10 @@
     {
       "code": "CS6306",
       "title": "Unified Functional Testing",
+      "aliases": [
+        "UFT",
+        "Automated Testing"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "unified-functional-testing-cs6306",
@@ -478,6 +594,10 @@
     {
       "code": "CS6309",
       "title": "Introduction to Machine Learning",
+      "aliases": [
+        "ML",
+        "Machine Learning"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "introduction-to-machine-learning-cs6309",
@@ -494,6 +614,10 @@
     {
       "code": "CS6321",
       "title": "Audio and Video Production (Digital Imaging)",
+      "aliases": [
+        "Digital Imaging",
+        "AV Production"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "audio-and-video-production-digital-imaging-cs6321",
@@ -510,6 +634,11 @@
     {
       "code": "CS6326",
       "title": "Mobile Application Development",
+      "aliases": [
+        "Mobile Dev",
+        "Mobile App Dev",
+        "Android Development"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "mobile-application-development-cs6326",
@@ -526,6 +655,11 @@
     {
       "code": "CS6398",
       "title": "CS Design Project 1",
+      "aliases": [
+        "CS Capstone 1",
+        "Design Project 1",
+        "CS Thesis 1"
+      ],
       "dept": "cs",
       "deptLabel": "CS / COMP",
       "slug": "cs-design-project-1-cs6398",
@@ -543,6 +677,10 @@
     {
       "code": "ECE6171",
       "title": "Fundamentals of Mixed Signals and Sensors",
+      "aliases": [
+        "Mixed Signals",
+        "Sensors"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "fundamentals-of-mixed-signals-and-sensors-ece6171",
@@ -559,6 +697,10 @@
     {
       "code": "ECE6200",
       "title": "Electronics 1: Electronic Devices and Circuits",
+      "aliases": [
+        "Electronics 1",
+        "Electronic Devices"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "electronics-1-electronic-devices-and-circuits-ece6200",
@@ -575,6 +717,10 @@
     {
       "code": "ECON6142",
       "title": "Managerial Economics",
+      "aliases": [
+        "ManEcon",
+        "Managerial Econ"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "managerial-economics-econ6142",
@@ -591,6 +737,10 @@
     {
       "code": "EE6202",
       "title": "Electric Circuits Theory 2",
+      "aliases": [
+        "Circuits 2",
+        "Electric Circuits 2"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "electric-circuits-theory-2-ee6202",
@@ -607,6 +757,11 @@
     {
       "code": "ENG6202",
       "title": "Computer Aided Drawing",
+      "aliases": [
+        "CAD",
+        "AutoCAD",
+        "Computer-Aided Drawing"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "computer-aided-drawing-eng6202",
@@ -623,6 +778,10 @@
     {
       "code": "ENG6203",
       "title": "Engineering Economincs",
+      "aliases": [
+        "EngEcon",
+        "Engineering Economics"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "engineering-economincs-eng6203",
@@ -639,6 +798,10 @@
     {
       "code": "ENGL210",
       "title": "Speech Communication 2",
+      "aliases": [
+        "Speech Comm 2",
+        "Oral Communication"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "speech-communication-2-engl210",
@@ -655,6 +818,10 @@
     {
       "code": "ENGL313",
       "title": "Afro-Asian Literature",
+      "aliases": [
+        "Afro-Asian Lit",
+        "Literature"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "afro-asian-literature-engl313",
@@ -671,6 +838,11 @@
     {
       "code": "ENGL6100",
       "title": "Purposive Communication 2",
+      "aliases": [
+        "Purposive Comm",
+        "PurCom",
+        "Purposive Communication"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "purposive-communication-2-engl6100",
@@ -687,6 +859,10 @@
     {
       "code": "ENGL6320",
       "title": "Philippine Literature",
+      "aliases": [
+        "Phil Lit",
+        "Philippine Lit"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "philippine-literature-engl6320",
@@ -703,6 +879,10 @@
     {
       "code": "ETHNS6101",
       "title": "Euthenics 1",
+      "aliases": [
+        "Euthenics I",
+        "Student Success 1"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "euthenics-1-ethns6101",
@@ -720,6 +900,10 @@
     {
       "code": "ETHNS6102",
       "title": "Euthenics 2",
+      "aliases": [
+        "Euthenics II",
+        "Student Success 2"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "euthenics-2-ethns6102",
@@ -736,6 +920,10 @@
     {
       "code": "FILI6201",
       "title": "Kritikal na Pagbasa, Pagsulat at Pagsasalita",
+      "aliases": [
+        "Filipino 1",
+        "Kritikal na Pagbasa"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "kritikal-na-pagbasa-pagsulat-at-pagsasalita-fili6201",
@@ -753,6 +941,10 @@
     {
       "code": "FILI6301",
       "title": "Pagsasaling Pampanitikan",
+      "aliases": [
+        "Filipino 2",
+        "Pagsasalin"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "pagsasaling-pampanitikan-fili6301",
@@ -786,6 +978,10 @@
     {
       "code": "GE6100",
       "title": "Understanding the Self",
+      "aliases": [
+        "UTS",
+        "Understanding Self"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "understanding-the-self-ge6100",
@@ -802,6 +998,10 @@
     {
       "code": "GE6101",
       "title": "Readings in Philippine History",
+      "aliases": [
+        "RPH",
+        "Philippine History"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "readings-in-philippine-history-ge6101",
@@ -819,6 +1019,10 @@
     {
       "code": "GE6102",
       "title": "The Contemporary World",
+      "aliases": [
+        "TCW",
+        "Contemporary World"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "the-contemporary-world-ge6102",
@@ -835,6 +1039,10 @@
     {
       "code": "GE6103",
       "title": "Mathematics in the Modern World",
+      "aliases": [
+        "MMW",
+        "Math in Modern World"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "mathematics-in-the-modern-world-ge6103",
@@ -852,6 +1060,11 @@
     {
       "code": "GE6106",
       "title": "Science, Technology and Society",
+      "aliases": [
+        "STS",
+        "Science Tech and Society",
+        "GE6116"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "science-technology-and-society-ge6106",
@@ -869,6 +1082,10 @@
     {
       "code": "GE6107",
       "title": "Ethics",
+      "aliases": [
+        "GE Ethics",
+        "Moral Philosophy"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "ethics-ge6107",
@@ -885,6 +1102,10 @@
     {
       "code": "GE6108",
       "title": "Philippine Popular Culture",
+      "aliases": [
+        "PopCul",
+        "Philippine Pop Culture"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "philippine-popular-culture-ge6108",
@@ -901,6 +1122,10 @@
     {
       "code": "GE6114",
       "title": "Mathematics in the Modern World",
+      "aliases": [
+        "MMW",
+        "Math in Modern World"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "mathematics-in-the-modern-world-ge6114",
@@ -917,6 +1142,10 @@
     {
       "code": "GE6115",
       "title": "Art Appreciation",
+      "aliases": [
+        "ArtApp",
+        "Art Appreciation 1"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "art-appreciation-ge6115",
@@ -934,6 +1163,11 @@
     {
       "code": "GE6116",
       "title": "Science, Technology and Society",
+      "aliases": [
+        "STS",
+        "Science Tech and Society",
+        "GE6106"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "science-technology-and-society-ge6116",
@@ -951,6 +1185,10 @@
     {
       "code": "GE6200",
       "title": "Environmental Science",
+      "aliases": [
+        "EnviSci",
+        "EnvSci"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "environmental-science-ge6200",
@@ -967,6 +1205,10 @@
     {
       "code": "GE6221",
       "title": "Living in the IT Era",
+      "aliases": [
+        "IT Era",
+        "Living in IT Era"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "living-in-the-it-era-ge6221",
@@ -983,6 +1225,11 @@
     {
       "code": "GE6300",
       "title": "Life and Works of Jose Rizal",
+      "aliases": [
+        "Rizal",
+        "Jose Rizal",
+        "PI 100"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "life-and-works-of-jose-rizal-ge6300",
@@ -999,6 +1246,10 @@
     {
       "code": "GE6301",
       "title": "Gender and Society",
+      "aliases": [
+        "GAD",
+        "Gender Development"
+      ],
       "dept": "ge",
       "deptLabel": "General Ed",
       "slug": "gender-and-society-ge6301",
@@ -1016,6 +1267,10 @@
     {
       "code": "GMAT111",
       "title": "General Mathematics",
+      "aliases": [
+        "GenMath",
+        "General Math"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "general-mathematics-gmat111",
@@ -1032,6 +1287,10 @@
     {
       "code": "HMS6301",
       "title": "Hotel and Restaurant Business",
+      "aliases": [
+        "HRB",
+        "Hospitality Business"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "hotel-and-restaurant-business-hms6301",
@@ -1049,6 +1308,10 @@
     {
       "code": "IA6260",
       "title": "Accounting Information System",
+      "aliases": [
+        "AIS",
+        "Accounting Information Systems"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "accounting-information-system-ia6260",
@@ -1065,6 +1328,11 @@
     {
       "code": "IT3615",
       "title": "Web Application Development 2",
+      "aliases": [
+        "WebDev 2",
+        "Web App Dev 2",
+        "Web Programming 2"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "web-application-development-2-it3615",
@@ -1081,6 +1349,11 @@
     {
       "code": "IT5262",
       "title": "Information Assurance and Security",
+      "aliases": [
+        "IAS",
+        "InfoSec",
+        "Information Security"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "information-assurance-and-security-it5262",
@@ -1098,6 +1371,11 @@
     {
       "code": "IT6200",
       "title": "Introduction to Human-Computer Interaction",
+      "aliases": [
+        "HCI",
+        "Intro to HCI",
+        "Human Computer Interaction"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "introduction-to-human-computer-interaction-it6200",
@@ -1115,6 +1393,13 @@
     {
       "code": "IT6201",
       "title": "Data Communications and Networking 1 (Cisco Packet Tracer)",
+      "aliases": [
+        "Networking 1",
+        "Net 1",
+        "DataComm 1",
+        "Cisco 1",
+        "Packet Tracer"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "data-communications-and-networking-1-cisco-packet-tracer-it6201",
@@ -1131,6 +1416,11 @@
     {
       "code": "IT6201B",
       "title": "Data Structures and Algorithm Analysis",
+      "aliases": [
+        "DSA",
+        "Data Structures",
+        "Data Structures and Algorithms"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "data-structures-and-algorithm-analysis-it6201b",
@@ -1148,6 +1438,11 @@
     {
       "code": "IT6202",
       "title": "Data Structures and Algorithms",
+      "aliases": [
+        "DSA",
+        "Data Structures",
+        "Data Structures and Algorithm Analysis"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "data-structures-and-algorithms-it6202",
@@ -1165,6 +1460,12 @@
     {
       "code": "IT6203",
       "title": "Database Management System 2 (Oracle 10g Admin)",
+      "aliases": [
+        "DBMS 2",
+        "Database Management System 2",
+        "Oracle 10g",
+        "Oracle Admin"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "database-management-system-2-oracle-10g-admin-it6203",
@@ -1181,6 +1482,11 @@
     {
       "code": "IT6203A",
       "title": "Advanced Database Management Systems",
+      "aliases": [
+        "ADBMS",
+        "Advanced DBMS",
+        "Advanced Database"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "advanced-database-management-systems-it6203a",
@@ -1197,6 +1503,12 @@
     {
       "code": "IT6205A",
       "title": "Information Assurance and Security 1",
+      "aliases": [
+        "IAS 1",
+        "InfoSec 1",
+        "Information Security 1",
+        "IT6205"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "information-assurance-and-security-1-it6205a",
@@ -1214,6 +1526,11 @@
     {
       "code": "IT6206",
       "title": "Information Assurance and Security 2",
+      "aliases": [
+        "IAS 2",
+        "InfoSec 2",
+        "Information Security 2"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "information-assurance-and-security-2-it6206",
@@ -1231,6 +1548,12 @@
     {
       "code": "IT6206A",
       "title": "Information Assurance and Security 2",
+      "aliases": [
+        "IAS 2",
+        "InfoSec 2",
+        "Information Security 2",
+        "IT6206"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "information-assurance-and-security-2-it6206a",
@@ -1247,6 +1570,10 @@
     {
       "code": "IT6208",
       "title": "System Integration and Architecture 1",
+      "aliases": [
+        "SIA 1",
+        "System Integration 1"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "system-integration-and-architecture-1-it6208",
@@ -1264,6 +1591,10 @@
     {
       "code": "IT6209",
       "title": "Introduction to Multimedia",
+      "aliases": [
+        "Multimedia",
+        "Multimedia Systems"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "introduction-to-multimedia-it6209",
@@ -1281,6 +1612,10 @@
     {
       "code": "IT6210",
       "title": "Quantitative Methods",
+      "aliases": [
+        "QuantMethods",
+        "QM"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "quantitative-methods-it6210",
@@ -1297,6 +1632,10 @@
     {
       "code": "IT6212",
       "title": "Project Management",
+      "aliases": [
+        "PM",
+        "IT Project Management"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "project-management-it6212",
@@ -1313,6 +1652,12 @@
     {
       "code": "IT6223",
       "title": "Data Communications and Networking 2",
+      "aliases": [
+        "Networking 2",
+        "Net 2",
+        "DataComm 2",
+        "Cisco 2"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "data-communications-and-networking-2-it6223",
@@ -1329,6 +1674,12 @@
     {
       "code": "IT6224",
       "title": "Data Communications and Networking 3",
+      "aliases": [
+        "Networking 3",
+        "Net 3",
+        "DataComm 3",
+        "Cisco 3"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "data-communications-and-networking-3-it6224",
@@ -1345,6 +1696,12 @@
     {
       "code": "IT6224B",
       "title": "Data Communications and Networking 3",
+      "aliases": [
+        "Networking 3",
+        "Net 3",
+        "DataComm 3",
+        "Cisco 3"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "data-communications-and-networking-3-it6224b",
@@ -1362,6 +1719,12 @@
     {
       "code": "IT6300",
       "title": "Data Communications and Networking 4",
+      "aliases": [
+        "Networking 4",
+        "Net 4",
+        "DataComm 4",
+        "Cisco 4"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "data-communications-and-networking-4-it6300",
@@ -1378,6 +1741,11 @@
     {
       "code": "IT6301",
       "title": "System Administration and Maintenance",
+      "aliases": [
+        "SysAdmin",
+        "System Admin",
+        "Linux Administration"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "system-administration-and-maintenance-it6301",
@@ -1394,6 +1762,10 @@
     {
       "code": "IT6302",
       "title": "Integrative Programming and Technology 1",
+      "aliases": [
+        "IPT 1",
+        "Integrative Programming"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "integrative-programming-and-technology-1-it6302",
@@ -1410,6 +1782,10 @@
     {
       "code": "IT6303",
       "title": "Web Systems Technologies",
+      "aliases": [
+        "WebSys",
+        "Web Systems"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "web-systems-technologies-it6303",
@@ -1426,6 +1802,10 @@
     {
       "code": "IT6310",
       "title": "Network Security",
+      "aliases": [
+        "NetSec",
+        "Cybersecurity"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "network-security-it6310",
@@ -1459,6 +1839,10 @@
     {
       "code": "IT6311A",
       "title": "Audio and Video Production",
+      "aliases": [
+        "AV Production",
+        "Audio Video Production"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "audio-and-video-production-it6311a",
@@ -1475,6 +1859,11 @@
     {
       "code": "IT6314",
       "title": "Web Application Development 1",
+      "aliases": [
+        "WebDev 1",
+        "Web App Dev 1",
+        "Web Programming 1"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "web-application-development-1-it6314",
@@ -1492,6 +1881,10 @@
     {
       "code": "IT6317",
       "title": "Web Enhanced Animation Graphics",
+      "aliases": [
+        "Web Animation",
+        "Animation Graphics"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "web-enhanced-animation-graphics-it6317",
@@ -1508,6 +1901,11 @@
     {
       "code": "IT6322A",
       "title": "Mobile Application Development",
+      "aliases": [
+        "Mobile Dev",
+        "Mobile App Dev",
+        "Android Development"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "mobile-application-development-it6322a",
@@ -1525,6 +1923,10 @@
     {
       "code": "IT6323A",
       "title": "Human Computer Interaction",
+      "aliases": [
+        "HCI",
+        "Human-Computer Interaction"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "human-computer-interaction-it6323a",
@@ -1542,6 +1944,11 @@
     {
       "code": "IT6398",
       "title": "IT Capstone Project 1",
+      "aliases": [
+        "Capstone 1",
+        "IT Capstone 1",
+        "Thesis 1"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "it-capstone-project-1-it6398",
@@ -1558,6 +1965,10 @@
     {
       "code": "ITE6100",
       "title": "Introduction to Computing",
+      "aliases": [
+        "ITC",
+        "Intro to Computing"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "introduction-to-computing-ite6100",
@@ -1574,6 +1985,13 @@
     {
       "code": "ITE6100B",
       "title": "Fundamentals of Database System",
+      "aliases": [
+        "DBMS",
+        "DBMS 1",
+        "Database Systems",
+        "Database Management System 1",
+        "SQL Fundamentals"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "fundamentals-of-database-system-ite6100b",
@@ -1590,6 +2008,12 @@
     {
       "code": "ITE6102",
       "title": "Computer Programming 1",
+      "aliases": [
+        "ComProg 1",
+        "ComProg1",
+        "Intro to Programming",
+        "Programming 1"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "computer-programming-1-ite6102",
@@ -1606,6 +2030,11 @@
     {
       "code": "ITE6104",
       "title": "Computer Programming 2",
+      "aliases": [
+        "ComProg 2",
+        "ComProg2",
+        "Programming 2"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "computer-programming-2-ite6104",
@@ -1622,6 +2051,12 @@
     {
       "code": "ITE6200",
       "title": "Application Development and Emerging Technology",
+      "aliases": [
+        "AppDev",
+        "App Dev",
+        "Application Development",
+        "Emerging Tech"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "application-development-and-emerging-technology-ite6200",
@@ -1639,6 +2074,11 @@
     {
       "code": "ITE6201",
       "title": "Data Structures and Algorithm Analysis",
+      "aliases": [
+        "DSA",
+        "Data Structures",
+        "Data Structures and Algorithms"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "data-structures-and-algorithm-analysis-ite6201",
@@ -1656,6 +2096,11 @@
     {
       "code": "ITE6202",
       "title": "Social and Professional Issues",
+      "aliases": [
+        "SPI",
+        "IT Ethics",
+        "Social Issues"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "social-and-professional-issues-ite6202",
@@ -1673,6 +2118,11 @@
     {
       "code": "ITE6208",
       "title": "Systems Integration and Architecture",
+      "aliases": [
+        "SIA",
+        "System Integration",
+        "Systems Integration"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "systems-integration-and-architecture-ite6208",
@@ -1690,6 +2140,11 @@
     {
       "code": "ITE6220",
       "title": "Information Management",
+      "aliases": [
+        "IM",
+        "Info Management",
+        "Database Management"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "information-management-ite6220",
@@ -1706,6 +2161,11 @@
     {
       "code": "ITE6300",
       "title": "Cloud Computing and the Internet of Things",
+      "aliases": [
+        "Cloud and IoT",
+        "Cloud Computing",
+        "Internet of Things"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "cloud-computing-and-the-internet-of-things-ite6300",
@@ -1722,6 +2182,10 @@
     {
       "code": "ITE6301",
       "title": "Technopreneurship",
+      "aliases": [
+        "Techno",
+        "Startup Entrepreneurship"
+      ],
       "dept": "it",
       "deptLabel": "IT / ITE",
       "slug": "technopreneurship-ite6301",
@@ -1739,6 +2203,10 @@
     {
       "code": "MATH6100",
       "title": "Calculus 1",
+      "aliases": [
+        "Calc 1",
+        "Differential Calculus"
+      ],
       "dept": "math",
       "deptLabel": "Math & Science",
       "slug": "calculus-1-math6100",
@@ -1756,6 +2224,11 @@
     {
       "code": "MATH6200",
       "title": "Data Analysis",
+      "aliases": [
+        "Statistics",
+        "Stats",
+        "ProbStat"
+      ],
       "dept": "math",
       "deptLabel": "Math & Science",
       "slug": "data-analysis-math6200",
@@ -1773,6 +2246,11 @@
     {
       "code": "MATH6231",
       "title": "Differential Equation",
+      "aliases": [
+        "DiffEq",
+        "DE",
+        "Differential Equations"
+      ],
       "dept": "math",
       "deptLabel": "Math & Science",
       "slug": "differential-equation-math6231",
@@ -1789,6 +2267,10 @@
     {
       "code": "MATH6258",
       "title": "Number Theory",
+      "aliases": [
+        "NumTheory",
+        "Discrete Number Theory"
+      ],
       "dept": "math",
       "deptLabel": "Math & Science",
       "slug": "number-theory-math6258",
@@ -1805,6 +2287,10 @@
     {
       "code": "MATH6330",
       "title": "Numerical Methods",
+      "aliases": [
+        "NumMeth",
+        "Numerical Analysis"
+      ],
       "dept": "math",
       "deptLabel": "Math & Science",
       "slug": "numerical-methods-math6330",
@@ -1821,6 +2307,10 @@
     {
       "code": "MGT5140A",
       "title": "Production Operations Management",
+      "aliases": [
+        "POM",
+        "Operations Management"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "production-operations-management-mgt5140a",
@@ -1837,6 +2327,10 @@
     {
       "code": "MGT6370A",
       "title": "Strategic Management",
+      "aliases": [
+        "StratMan",
+        "Strategy Management"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "strategic-management-mgt6370a",
@@ -1870,6 +2364,10 @@
     {
       "code": "NSCI6100",
       "title": "Calculus-Based Physics 1",
+      "aliases": [
+        "Physics 1",
+        "Calc Physics 1"
+      ],
       "dept": "math",
       "deptLabel": "Math & Science",
       "slug": "calculus-based-physics-1-nsci6100",
@@ -1887,6 +2385,10 @@
     {
       "code": "NSCI6101",
       "title": "Calculus-Based Physics 2",
+      "aliases": [
+        "Physics 2",
+        "Calc Physics 2"
+      ],
       "dept": "math",
       "deptLabel": "Math & Science",
       "slug": "calculus-based-physics-2-nsci6101",
@@ -1903,6 +2405,10 @@
     {
       "code": "NSCI6302",
       "title": "Anatomy",
+      "aliases": [
+        "Human Anatomy",
+        "Anatomy and Physiology"
+      ],
       "dept": "math",
       "deptLabel": "Math & Science",
       "slug": "anatomy-nsci6302",
@@ -1919,6 +2425,11 @@
     {
       "code": "NSTP6101",
       "title": "National Service Training Program 1",
+      "aliases": [
+        "NSTP 1",
+        "CWTS 1",
+        "ROTC 1"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "national-service-training-program-1-nstp6101",
@@ -1936,6 +2447,11 @@
     {
       "code": "NSTP6102",
       "title": "National Service Training Program 2",
+      "aliases": [
+        "NSTP 2",
+        "CWTS 2",
+        "ROTC 2"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "national-service-training-program-2-nstp6102",
@@ -1953,6 +2469,9 @@
     {
       "code": "OFAD6006",
       "title": "Web Design",
+      "aliases": [
+        "HTML CSS"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "web-design-ofad6006",
@@ -1969,6 +2488,10 @@
     {
       "code": "OFAD6303A",
       "title": "Events Management",
+      "aliases": [
+        "Event Management",
+        "MICE"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "events-management-ofad6303a",
@@ -1986,6 +2509,11 @@
     {
       "code": "PHYED6101",
       "title": "Physical Fitness",
+      "aliases": [
+        "PE 1",
+        "PE1",
+        "Physical Education 1"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "physical-fitness-phyed6101",
@@ -2002,6 +2530,12 @@
     {
       "code": "PHYED6102",
       "title": "Rhythmic Activities",
+      "aliases": [
+        "PE 2",
+        "PE2",
+        "Physical Education 2",
+        "Dance"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "rhythmic-activities-phyed6102",
@@ -2019,6 +2553,11 @@
     {
       "code": "PHYED6103",
       "title": "Individual/Dual Sports",
+      "aliases": [
+        "PE 3",
+        "PE3",
+        "Physical Education 3"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "individual-dual-sports-phyed6103",
@@ -2035,6 +2574,11 @@
     {
       "code": "PHYED6104",
       "title": "Team Sports",
+      "aliases": [
+        "PE 4",
+        "PE4",
+        "Physical Education 4"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "team-sports-phyed6104",
@@ -2052,6 +2596,11 @@
     {
       "code": "PHYED6105",
       "title": "Physical Fitness and Wellness",
+      "aliases": [
+        "PE 1",
+        "PE1",
+        "Wellness"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "physical-fitness-and-wellness-phyed6105",
@@ -2069,6 +2618,11 @@
     {
       "code": "PHYED6200",
       "title": "Team Sports",
+      "aliases": [
+        "PE 4",
+        "PE4",
+        "Basketball Volleyball"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "team-sports-phyed6200",
@@ -2086,6 +2640,10 @@
     {
       "code": "PSYC6101",
       "title": "Introduction to Psychology",
+      "aliases": [
+        "Intro to Psych",
+        "General Psychology"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "introduction-to-psychology-psyc6101",
@@ -2102,6 +2660,10 @@
     {
       "code": "PSYC6201",
       "title": "Developmental Psychology",
+      "aliases": [
+        "DevPsych",
+        "Developmental Psych"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "developmental-psychology-psyc6201",
@@ -2118,6 +2680,10 @@
     {
       "code": "PSYC6202",
       "title": "Physiological Psychology",
+      "aliases": [
+        "PhysioPsych",
+        "Biopsychology"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "physiological-psychology-psyc6202",
@@ -2134,6 +2700,10 @@
     {
       "code": "PSYC6302",
       "title": "Abnormal Psychology",
+      "aliases": [
+        "AbPsych",
+        "Abnormal Psych"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "abnormal-psychology-psyc6302",
@@ -2150,6 +2720,10 @@
     {
       "code": "RSCH110",
       "title": "Practical Research 1",
+      "aliases": [
+        "Research 1",
+        "Qualitative Research"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "practical-research-1-rsch110",
@@ -2166,6 +2740,10 @@
     {
       "code": "RSCH122",
       "title": "Inquiries, Investigations and Immersion",
+      "aliases": [
+        "Research Immersion",
+        "3I"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "inquiries-investigations-and-immersion-rsch122",
@@ -2182,6 +2760,10 @@
     {
       "code": "RSCH6258",
       "title": "Accounting Research Methods",
+      "aliases": [
+        "Accounting Research",
+        "Acctg Research"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "accounting-research-methods-rsch6258",
@@ -2198,6 +2780,10 @@
     {
       "code": "TAX6148",
       "title": "Income Taxation",
+      "aliases": [
+        "Income Tax",
+        "Taxation"
+      ],
       "dept": "other",
       "deptLabel": "PE / NSTP / Other",
       "slug": "income-taxation-tax6148",

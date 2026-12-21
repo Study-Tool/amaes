@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "programs": [
+    {
+      "slug": "information-technology",
+      "name": "Information Technology (BSIT)",
+      "shortName": "BSIT",
+      "degreeCodes": ["BSIT"],
+      "description": "Core IT, networking, cybersecurity, database, web, and multimedia subjects.",
+      "prefixes": ["IT", "ITE", "COMP"],
+      "includeCodes": [],
+      "excludeCodes": []
+    },
+    {
+      "slug": "computer-science",
+      "name": "Computer Science (BSCS)",
+      "shortName": "BSCS",
+      "degreeCodes": ["BSCS"],
+      "description": "Algorithms, programming, automata, operating systems, software engineering, and mathematics.",
+      "prefixes": ["CS", "COMP", "ITE", "MATH"],
+      "includeCodes": [],
+      "excludeCodes": []
+    },
+    {
+      "slug": "business-and-accountancy",
+      "name": "Business Administration & Accountancy (BSBA / BSA)",
+      "shortName": "BSBA / BSA",
+      "degreeCodes": ["BSBA", "BSA"],
+      "description": "Accounting, management, marketing, economics, taxation, office administration, and hospitality.",
+      "prefixes": ["ACTG", "BAMM", "MGT", "MKTG", "ECON", "TAX", "OFAD", "HMS", "IA"],
+      "includeCodes": ["RSCH6258"],
+      "excludeCodes": []
+    },
+    {
+      "slug": "engineering",
+      "name": "Computer & Electrical Engineering (BSCpE / ECE / EE)",
+      "shortName": "BSCpE / ECE / EE",
+      "degreeCodes": ["BSCpE", "BSECE", "BSEE"],
+      "description": "Hardware design, electronics, circuits, engineering economics, calculus, and physics.",
+      "prefixes": ["CPE", "ECE", "EE"],
+      "includeCodes": ["ENG6202", "ENG6203", "NSCI6100", "NSCI6101", "MATH6100", "MATH6200", "MATH6231", "MATH6258", "MATH6330"],
+      "excludeCodes": []
+    },
+    {
+      "slug": "arts-and-sciences",
+      "name": "Arts, Sciences & General Education",
+      "shortName": "Gen Ed / Arts & Sci",
+      "degreeCodes": ["GE", "AB", "BSPsych"],
+      "description": "General education, communications, literature, social sciences, Filipino, psychology, and research.",
+      "prefixes": ["GE", "FILI", "ETHNS", "ENGL", "COMM", "PSYC", "RSCH", "BIO", "FLN", "GMAT"],
+      "includeCodes": ["NSCI6302"],
+      "excludeCodes": ["RSCH6258"]
+    },
+    {
+      "slug": "pe-and-nstp",
+      "name": "Physical Education & NSTP",
+      "shortName": "PE & NSTP",
+      "degreeCodes": ["PHYED", "NSTP"],
+      "description": "Physical fitness, sports, wellness, and National Service Training Program courses.",
+      "prefixes": ["PHYED", "NSTP"],
+      "includeCodes": [],
+      "excludeCodes": []
+    }
+  ]
+}

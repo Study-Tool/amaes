@@ -24,7 +24,7 @@
   <meta name="twitter:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png" />
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png" />
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.2c1217f1.css" />
+  <link rel="stylesheet" href="assets/site.5e73a4a4.css" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -85,15 +85,17 @@
   }
   </script>
 </head>
-<body>
+<body data-page="dashboard">
   <header class="topbar">
-    <a class="brand" href="/" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <a class="brand" href="/" data-local-href="index.html" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
-      <a class="github-link" href="/">Home</a>
-      <a class="github-link" href="/courses/">Find Answers</a>
-      <a class="github-link" href="/search">Search All</a>
-      <a class="github-link" href="/install">Get Extension</a>
-      <a class="github-link" href="/#faq">Help &amp; Terms</a>
+      <a class="github-link" href="/" data-local-href="index.html">Home</a>
+      <a class="github-link" href="/courses/" data-local-href="courses/index.html">Courses</a>
+      <a class="github-link" href="/programs/" data-local-href="programs/index.html">Programs</a>
+      <a class="github-link" href="/search" data-local-href="search.html">Search All</a>
+      <a class="github-link" href="/install" data-local-href="install.html">Get Extension</a>
+      <a class="github-link active" href="/dashboard" data-local-href="dashboard.html" aria-current="page">Service Status</a>
+      <a class="github-link" href="/#terms" data-local-href="index.html#terms">Terms of Use</a>
     </nav>
     <div class="topbar-actions">
       <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light</button>
@@ -127,19 +129,13 @@
             <span id="dashVersionBadge" class="status-meta">v0.1.12</span>
             <span id="minVerBadge" class="status-meta" hidden>min v0.1.0</span>
           </div>
+          <div class="status-chip">
+            <span>Portal Views:</span>
+            <strong data-live-pageviews>Active</strong>
+          </div>
           <button id="refreshBtn" type="button" class="status-refresh-btn">Refresh</button>
         </div>
       </div>
-
-      <aside class="always-disclaimer" aria-label="Important Disclaimer">
-        <div class="always-disclaimer-head">
-          <span class="disclaimer-pill">IMPORTANT DISCLAIMER</span>
-          <a href="/#terms">Full Terms</a>
-        </div>
-        <p>
-          <strong>Unofficial, independent study archive.</strong> Not affiliated with, endorsed by, or operated by AMA Education System (AMAES), ACLC, or Moodle. Use strictly for lawful self-paced study where permitted by your institution.
-        </p>
-      </aside>
     </section>
 
     <section class="library-workspace" aria-label="Course catalog and answer browser">
@@ -230,12 +226,45 @@
     </section>
   </main>
 
-  <footer>
-    <span>AMAES Toolkit · Free &amp; anonymous study archive</span>
-    <span class="footer-links">· <a href="/">Home</a> · <a href="/courses/">Find Answers</a> · <a href="/install">Get Extension</a> · <a href="/#terms">Terms &amp; Disclaimer</a> · <a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a> · <a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a> · <a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report Issue</a></span>
-  </footer>
+  <!-- PORTAL:FOOTER:START -->
+<footer class="site-footer">
+  <div class="site-footer-grid">
+    <div class="site-footer-col">
+      <h3>Browse</h3>
+      <ul>
+        <li><a href="/courses/" data-local-href="courses/index.html">Courses</a></li>
+        <li><a href="/programs/" data-local-href="programs/index.html">Academic Programs</a></li>
+        <li><a href="/courses/other/uncategorized" data-local-href="courses/other/uncategorized.html">Uncategorized Archive</a></li>
+      </ul>
+    </div>
+    <div class="site-footer-col">
+      <h3>Tools &amp; Project</h3>
+      <ul>
+        <li><a href="/search" data-local-href="search.html">Search All Questions</a></li>
+        <li><a href="/install" data-local-href="install.html">Get the Extension</a></li>
+        <li><a href="/dashboard" data-local-href="dashboard.html">Service Status</a></li>
+        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+      </ul>
+    </div>
+    <div class="site-footer-col">
+      <h3>Legal &amp; Policies</h3>
+      <ul>
+        <li><a href="/#terms" data-local-href="index.html#terms">Terms of Use</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+        <li><a href="/#terms" data-local-href="index.html#terms">Privacy &amp; Anonymous Data</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="site-footer-legal">
+    <p><strong>AMAES Toolkit</strong> — Independent, student-run study archive built from anonymous, community-contributed answers. Not affiliated with, endorsed by, sponsored by, or operated by AMA Education System (AMAES), AMA University, ACLC, or Moodle. Educational reference only; see <a href="/#terms" data-local-href="index.html#terms">Terms of Use</a>.</p>
+  </div>
+</footer>
+<!-- PORTAL:FOOTER:END -->
 
-  <script src="assets/site.d7a2683c.js" defer></script>
+  <script src="assets/site.bf2785f4.js" defer></script>
   <script src="assets/dashboard.b2040696.js" defer></script>
 </body>
 </html>

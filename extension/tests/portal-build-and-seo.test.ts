@@ -1,14 +1,21 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import vm from 'node:vm';
 import { generateCoursePages, loadCoursesFromDataDir } from '../scripts/generate-course-pages.mjs';
+
+const execFileAsync = promisify(execFile);
 
 const EXTENSION_DIR = path.resolve(import.meta.dirname, '..');
 const REPO_ROOT = path.resolve(EXTENSION_DIR, '..');
+const PORTAL_DIR = path.join(REPO_ROOT, 'portal');
 const BUILD_PORTAL_SCRIPT = path.join(EXTENSION_DIR, 'scripts', 'build-portal.mjs');
+const SYNC_STATS_SCRIPT = path.join(EXTENSION_DIR, 'scripts', 'sync-portal-stats.mjs');
 const QR_SVG_FIXTURE_PATH = path.join(REPO_ROOT, 'portal', 'assets', 'amaes-toolkit-qr.svg');
 const GENERIC_EMOJI_RE = /[\u{2600}-\u{27BF}\u{1F300}-\u{1FAFF}]/u;
 
@@ -590,5 +597,944 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
       execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], { env, stdio: 'pipe' })
     ).toThrow();
     fs.writeFileSync(indexPath, originalIndex, 'utf8');
+  });
+});
+
+function createUpgradedPortalFixture(
+  portalDir: string,
+  options: {
+    stats?: Record<string, unknown>;
+    aliases?: Record<string, string[]>;
+    programs?: Array<Record<string, unknown>>;
+  } = {}
+): void {
+  const assetsDir = path.join(portalDir, 'assets');
+  const partialsDir = path.join(portalDir, 'partials');
+  const dataDir = path.join(portalDir, 'data');
+  fs.mkdirSync(assetsDir, { recursive: true });
+  fs.mkdirSync(partialsDir, { recursive: true });
+  fs.mkdirSync(dataDir, { recursive: true });
+
+  fs.copyFileSync(QR_SVG_FIXTURE_PATH, path.join(assetsDir, 'amaes-toolkit-qr.svg'));
+  fs.writeFileSync(path.join(portalDir, 'site.css'), 'body { margin: 0; color: #111; }\n', 'utf8');
+  fs.writeFileSync(path.join(portalDir, 'site.js'), 'window.__amaesSite = true;\n', 'utf8');
+  fs.writeFileSync(path.join(portalDir, 'courses.js'), 'window.__amaesCourses = true;\n', 'utf8');
+  fs.writeFileSync(path.join(portalDir, 'dashboard.js'), 'window.__amaesDashboard = true;\n', 'utf8');
+  fs.writeFileSync(path.join(portalDir, 'search.js'), 'window.__amaesSearch = true;\n', 'utf8');
+  fs.writeFileSync(
+    path.join(portalDir, '_headers'),
+    [
+      '/assets/*',
+      '  Cache-Control: public, max-age=31536000, immutable',
+      '',
+      '/assets/site.*.css',
+      '  Content-Type: text/css; charset=utf-8',
+      '',
+      '/assets/search-*.json',
+      '  Content-Type: application/json; charset=utf-8',
+      '',
+      '/assets/search.*.js',
+      '  Content-Type: application/javascript; charset=utf-8',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const footerPartial = `<footer class="site-footer">
+  <div class="site-footer-grid">
+    <div class="site-footer-col">
+      <h3>Browse</h3>
+      <a href="/courses/" data-local-href="{{COURSES_REL}}">Courses</a>
+      <a href="/programs/" data-local-href="{{PROGRAMS_REL}}">Academic Programs</a>
+      <a href="/courses/other/uncategorized" data-local-href="{{COURSES_REL_DIR}}other/uncategorized.html">Uncategorized Archive</a>
+    </div>
+    <div class="site-footer-col">
+      <h3>Tools &amp; Project</h3>
+      <a href="/search" data-local-href="{{ROOT_REL}}search.html">Search All Questions</a>
+      <a href="/install" data-local-href="{{ROOT_REL}}install.html">Get the Extension</a>
+      <a href="/dashboard" data-local-href="{{ROOT_REL}}dashboard.html">Service Status</a>
+      <a id="footer-db-link" href="{{RAW_DB_HREF}}" target="_blank" rel="noreferrer">Raw Database</a>
+      <a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a>
+      <a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a>
+    </div>
+    <div class="site-footer-col">
+      <h3>Legal &amp; Policies</h3>
+      <a href="/#terms" data-local-href="{{ROOT_REL}}index.html#terms">Terms of Use</a>
+      <a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a>
+      <a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a>
+      <a href="/#terms" data-local-href="{{ROOT_REL}}index.html#terms">Privacy &amp; Anonymous Data</a>
+    </div>
+  </div>
+  <p class="site-footer-legal">
+    <strong>AMAES Toolkit</strong> — Independent, student-run study archive built from anonymous, community-contributed answers. Not affiliated with, endorsed by, sponsored by, or operated by AMA Education System (AMAES), AMA University, ACLC, or Moodle. Educational reference only; see <a href="/#terms" data-local-href="{{ROOT_REL}}index.html#terms">Terms of Use</a>.
+  </p>
+</footer>`;
+  fs.writeFileSync(path.join(partialsDir, 'footer.html'), footerPartial, 'utf8');
+
+  fs.writeFileSync(
+    path.join(dataDir, 'course-aliases.json'),
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        aliases: options.aliases || {
+          CS6205: ['Automata 101', 'cs6205', 'AUTOMATA 101', 'Automata Theory and Formal Languages'],
+          ACTG6144: ['Cost Accounting', 'CostAcc'],
+          BAMM6301: ['Intl Business', 'IBT'],
+        },
+      },
+      null,
+      2
+    ),
+    'utf8'
+  );
+
+  fs.writeFileSync(
+    path.join(dataDir, 'programs.json'),
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        programs: options.programs || [
+          {
+            slug: 'computer-science',
+            name: 'Computer Science (BSCS)',
+            shortName: 'BSCS',
+            degreeCodes: ['BSCS'],
+            description: 'CS subjects',
+            prefixes: ['CS'],
+            includeCodes: [],
+            excludeCodes: [],
+          },
+          {
+            slug: 'business-and-accountancy',
+            name: 'Business & Accountancy (BSBA / BSA)',
+            shortName: 'BSBA / BSA',
+            degreeCodes: ['BSBA', 'BSA'],
+            description: 'Business subjects',
+            prefixes: ['ACTG', 'BAMM'],
+            includeCodes: [],
+            excludeCodes: [],
+          },
+        ],
+      },
+      null,
+      2
+    ),
+    'utf8'
+  );
+
+  fs.writeFileSync(
+    path.join(dataDir, 'portal-stats.json'),
+    JSON.stringify(
+      options.stats || {
+        schemaVersion: 1,
+        updatedAt: '2026-12-21T00:00:00Z',
+        lastSyncedMonth: '2026-12',
+        totals: { pageviews: 0, courseViews: 0 },
+        months: {
+          '2026-12': {
+            pageviews: 0,
+            pages: { home: 0, courses: 0, programs: 0, search: 0, install: 0, dashboard: 0, course: 0, program: 0 },
+            subjects: {},
+          },
+        },
+        topSubjects: [],
+      },
+      null,
+      2
+    ),
+    'utf8'
+  );
+
+  const indexHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AMAES Toolkit</title>
+  <meta name="amaes-version" content="0.1.0">
+  <link rel="stylesheet" href="site.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "softwareVersion": "0.1.0",
+    "featureList": [
+      "Anonymous community answer sync across 54 courses and 11,430 verified answers"
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [{
+      "@type": "Question",
+      "name": "Can I search courses?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "You can search all 54 courses directly at https://study-tool-amaes.pages.dev/courses/ anytime."
+      }
+    }]
+  }
+  </script>
+</head>
+<body data-page="home">
+  <span id="hero-version-badge">v0.1.0</span>
+  <span data-live-courses>54</span>
+  <span data-live-verified>11,430</span>
+  <div class="demo-stat" data-pageviews-card hidden>
+    <span data-live-pageviews>0</span>
+  </div>
+  <!-- PORTAL:POPULAR:START -->
+  <section class="popular-showcase"></section>
+  <!-- PORTAL:POPULAR:END -->
+  <!-- PORTAL:FOOTER:START -->
+  <!-- PORTAL:FOOTER:END -->
+  <script src="site.js" defer></script>
+</body>
+</html>`;
+
+  const installHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Install AMAES Toolkit</title>
+  <meta name="amaes-version" content="0.1.0">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-page="install">
+  <span data-live-courses>54</span>
+  <span data-live-verified>11,430</span>
+  <aside class="always-disclaimer" id="terms-summary">Install notice</aside>
+  <!-- PORTAL:FOOTER:START -->
+  <!-- PORTAL:FOOTER:END -->
+  <script src="site.js" defer></script>
+</body>
+</html>`;
+
+  const searchHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Search AMAES Toolkit</title>
+  <meta name="amaes-version" content="0.1.0">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-page="global-search">
+  <span data-live-courses>54</span>
+  <span data-live-verified>11,430</span>
+  <!-- PORTAL:FOOTER:START -->
+  <!-- PORTAL:FOOTER:END -->
+  <script src="site.js" defer></script>
+  <script src="search.js" defer></script>
+</body>
+</html>`;
+
+  const dashboardHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AMAES Status</title>
+  <meta name="amaes-version" content="0.1.0">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body data-page="dashboard">
+  <span id="dashVersionBadge">v0.1.0</span>
+  <span data-live-courses>54</span>
+  <span data-live-verified>11,430</span>
+  <span data-live-total>0</span>
+  <span data-live-unverified>0</span>
+  <span data-live-pageviews>Active</span>
+  <!-- PORTAL:FOOTER:START -->
+  <!-- PORTAL:FOOTER:END -->
+  <script src="site.js" defer></script>
+  <script src="dashboard.js" defer></script>
+</body>
+</html>`;
+
+  fs.writeFileSync(path.join(portalDir, 'index.html'), indexHtml, 'utf8');
+  fs.writeFileSync(path.join(portalDir, 'install.html'), installHtml, 'utf8');
+  fs.writeFileSync(path.join(portalDir, 'search.html'), searchHtml, 'utf8');
+  fs.writeFileSync(path.join(portalDir, 'dashboard.html'), dashboardHtml, 'utf8');
+}
+
+describe('portal architecture upgrade: unified footer, aliases, academic programs, pageviews & beacon guards', () => {
+  it('compiles unified footer across all pages, fails --verify-only on footer tampering, and preserves non-repetitive legal notice parity', () => {
+    const tmp = createTempDir('amaes-upgrade-footer-');
+    const { dataDir } = createDualSourceDataFixture(tmp);
+    const portalDir = path.join(tmp, 'portal');
+    createUpgradedPortalFixture(portalDir);
+
+    const env = { ...process.env, PORTAL_DIR: portalDir, DATABASE_DATA_DIR: dataDir };
+    execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT], { env, encoding: 'utf8' });
+    const verifyOut = execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], {
+      env,
+      encoding: 'utf8',
+    });
+    expect(verifyOut).toContain('Portal verification PASSED');
+
+    const pagesWithExpectedDepth = [
+      { rel: 'index.html', rootRel: '', coursesRel: 'courses/index.html', programsRel: 'programs/index.html', hasDisclaimer: false },
+      { rel: 'install.html', rootRel: '', coursesRel: 'courses/index.html', programsRel: 'programs/index.html', hasDisclaimer: true },
+      { rel: 'search.html', rootRel: '', coursesRel: 'courses/index.html', programsRel: 'programs/index.html', hasDisclaimer: false },
+      { rel: 'dashboard.html', rootRel: '', coursesRel: 'courses/index.html', programsRel: 'programs/index.html', hasDisclaimer: false },
+      { rel: 'courses/index.html', rootRel: '../', coursesRel: 'index.html', programsRel: '../programs/index.html', hasDisclaimer: false },
+      { rel: 'courses/cs/automata-theory-and-formal-languages-cs6205.html', rootRel: '../../', coursesRel: '../index.html', programsRel: '../../programs/index.html', hasDisclaimer: false },
+      { rel: 'programs/index.html', rootRel: '../', coursesRel: '../courses/index.html', programsRel: 'index.html', hasDisclaimer: false },
+      { rel: 'programs/computer-science.html', rootRel: '../', coursesRel: '../courses/index.html', programsRel: 'index.html', hasDisclaimer: false },
+    ];
+
+    for (const p of pagesWithExpectedDepth) {
+      const html = fs.readFileSync(path.join(portalDir, p.rel), 'utf8');
+      expect(html).toContain('<!-- PORTAL:FOOTER:START -->');
+      expect(html).toContain('<!-- PORTAL:FOOTER:END -->');
+      expect(html).toContain('<footer class="site-footer"');
+      expect(html).toContain('id="footer-db-link"');
+      expect(html).toContain('id="footer-repo-link"');
+      expect(html).toContain('id="footer-support-link"');
+      expect(html).toContain('Not affiliated with, endorsed by, sponsored by, or operated by AMA Education System');
+      expect(html).toContain(`data-local-href="${p.coursesRel}"`);
+      expect(html).toContain(`data-local-href="${p.programsRel}"`);
+      expect(html).toContain(`data-local-href="${p.rootRel}search.html"`);
+      if (p.hasDisclaimer) {
+        expect(html).toContain('class="always-disclaimer"');
+      } else {
+        expect(html).not.toContain('class="always-disclaimer"');
+      }
+    }
+
+    const csHtml = fs.readFileSync(
+      path.join(portalDir, 'courses', 'cs', 'automata-theory-and-formal-languages-cs6205.html'),
+      'utf8'
+    );
+    expect(csHtml).toContain('id="footer-db-link" href="https://github.com/Study-Tool/database/blob/main/data/CS6205.json"');
+    const actgHtml = fs.readFileSync(
+      path.join(portalDir, 'courses', 'other', 'cost-accounting-and-control-actg6144.html'),
+      'utf8'
+    );
+    expect(actgHtml).toContain('id="footer-db-link" href="https://github.com/Study-Tool/database"');
+
+    // Negative check: stripping footer markers or #footer-support-link must fail --verify-only
+    const dashPath = path.join(portalDir, 'dashboard.html');
+    const origDash = fs.readFileSync(dashPath, 'utf8');
+    fs.writeFileSync(dashPath, origDash.replace('<!-- PORTAL:FOOTER:START -->', ''), 'utf8');
+    expect(() =>
+      execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], { env, stdio: 'pipe' })
+    ).toThrow();
+    fs.writeFileSync(dashPath, origDash, 'utf8');
+
+    fs.writeFileSync(dashPath, origDash.replace('id="footer-support-link"', 'id="broken-link"'), 'utf8');
+    expect(() =>
+      execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], { env, stdio: 'pipe' })
+    ).toThrow();
+    fs.writeFileSync(dashPath, origDash, 'utf8');
+
+    // Negative check: tampering partials/footer.html (removing #footer-repo-link) must fail --verify-only
+    const partialPath = path.join(portalDir, 'partials', 'footer.html');
+    const origPartial = fs.readFileSync(partialPath, 'utf8');
+    fs.writeFileSync(partialPath, origPartial.replace('id="footer-repo-link"', 'id="tampered-repo"'), 'utf8');
+    expect(() =>
+      execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], { env, stdio: 'pipe' })
+    ).toThrow();
+    fs.writeFileSync(partialPath, origPartial, 'utf8');
+
+    // Real built portal legal notice parity (when built)
+    if (fs.existsSync(path.join(PORTAL_DIR, 'partials', 'footer.html'))) {
+      for (const rel of ['index.html', 'search.html', 'dashboard.html', 'courses/index.html', 'programs/index.html']) {
+        const p = path.join(PORTAL_DIR, rel);
+        if (fs.existsSync(p)) {
+          expect(fs.readFileSync(p, 'utf8')).not.toContain('class="always-disclaimer"');
+        }
+      }
+      for (const rel of ['install.html', 'courses/other/uncategorized.html']) {
+        const p = path.join(PORTAL_DIR, rel);
+        if (fs.existsSync(p)) {
+          expect(fs.readFileSync(p, 'utf8')).toContain('class="always-disclaimer"');
+        }
+      }
+    }
+  });
+
+  it('merges course-aliases.json + alternateTitles into manifest, directory, course SEO, and search shards', () => {
+    const tmp = createTempDir('amaes-aliases-');
+    const { dataDir } = createDualSourceDataFixture(tmp);
+    const portalDir = path.join(tmp, 'portal');
+    createUpgradedPortalFixture(portalDir);
+
+    // Inject alternateTitles into CS6205.json (including case-insensitive dup of title and code)
+    const csPath = path.join(dataDir, 'CS6205.json');
+    const csRaw = JSON.parse(fs.readFileSync(csPath, 'utf8'));
+    csRaw.alternateTitles = ['Formal Languages & Automata', 'automata 101', 'CS6205'];
+    fs.writeFileSync(csPath, JSON.stringify(csRaw, null, 2), 'utf8');
+
+    const loaded = loadCoursesFromDataDir(dataDir, {
+      aliasesPath: path.join(portalDir, 'data', 'course-aliases.json'),
+    });
+    const csCourse = loaded.courses.find((c: { code: string }) => c.code === 'CS6205');
+    expect(csCourse).toBeDefined();
+    expect(csCourse!.aliases).toEqual(['Automata 101', 'Formal Languages & Automata']);
+
+    const env = { ...process.env, PORTAL_DIR: portalDir, DATABASE_DATA_DIR: dataDir };
+    execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT], { env, encoding: 'utf8' });
+
+    const manifest = JSON.parse(fs.readFileSync(path.join(portalDir, 'data', 'manifest.json'), 'utf8'));
+    const csManifest = manifest.courses.find((c: { code: string }) => c.code === 'CS6205');
+    expect(csManifest.aliases).toEqual(['Automata 101', 'Formal Languages & Automata']);
+
+    const coursesIdxHtml = fs.readFileSync(path.join(portalDir, 'courses', 'index.html'), 'utf8');
+    expect(coursesIdxHtml).toContain('automata 101');
+    expect(coursesIdxHtml).toContain('formal languages');
+
+    const csHtml = fs.readFileSync(
+      path.join(portalDir, 'courses', 'cs', 'automata-theory-and-formal-languages-cs6205.html'),
+      'utf8'
+    );
+    expect(csHtml).toContain('Automata 101');
+    expect(csHtml).toContain('Formal Languages &amp; Automata');
+    expect(csHtml).toContain('class="course-aliases-line"');
+    const ldMatch = csHtml.match(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/);
+    expect(ldMatch).not.toBeNull();
+    const parsedLd = JSON.parse(ldMatch![1]);
+    const webPageLd = parsedLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'WebPage');
+    expect(webPageLd.alternateName).toEqual(['Automata 101', 'Formal Languages & Automata']);
+
+    const sm = JSON.parse(fs.readFileSync(path.join(portalDir, 'data', 'search-manifest.json'), 'utf8'));
+    const verifiedShard = JSON.parse(fs.readFileSync(path.join(portalDir, sm.shards.verified.path), 'utf8'));
+    expect(verifiedShard.courses.CS6205.a).toEqual(['Automata 101', 'Formal Languages & Automata']);
+  });
+
+  it('generates /programs/ & /programs/<slug>.html with boundary-safe prefixes, sitemap routes, and courses.js sort/filter support', () => {
+    const tmp = createTempDir('amaes-programs-');
+    const { dataDir } = createDualSourceDataFixture(tmp);
+    const portalDir = path.join(tmp, 'portal');
+
+    // Add ENGL210 to verify prefix "ENG" never falsely matches "ENGL210"
+    fs.writeFileSync(
+      path.join(dataDir, 'ENGL210.json'),
+      JSON.stringify({
+        subjectCode: 'ENGL210',
+        subjectName: 'Technical Writing',
+        updatedAt: '2026-12-18T00:00:00Z',
+        questions: [{ question: 'Technical writing Q?', answer: 'Clarity', verified: true }],
+      }),
+      'utf8'
+    );
+    fs.rmSync(path.join(dataDir, 'manifest.json'), { force: true });
+
+    createUpgradedPortalFixture(portalDir, {
+      programs: [
+        {
+          slug: 'computer-science',
+          name: 'Computer Science (BSCS)',
+          shortName: 'BSCS',
+          degreeCodes: ['BSCS'],
+          description: 'CS track',
+          prefixes: ['CS'],
+          includeCodes: [],
+          excludeCodes: [],
+        },
+        {
+          slug: 'engineering',
+          name: 'Engineering (BSCpE)',
+          shortName: 'Engineering',
+          degreeCodes: ['BSCpE'],
+          description: 'Engineering track',
+          prefixes: ['ENG'],
+          includeCodes: ['BAMM6301'],
+          excludeCodes: [],
+        },
+        {
+          slug: 'arts-and-sciences',
+          name: 'Arts & Sciences',
+          shortName: 'GE & Arts',
+          degreeCodes: ['GE'],
+          description: 'Arts track',
+          prefixes: ['ENGL', 'ACTG'],
+          includeCodes: [],
+          excludeCodes: [],
+        },
+      ],
+    });
+
+    const env = { ...process.env, PORTAL_DIR: portalDir, DATABASE_DATA_DIR: dataDir };
+    execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT], { env, encoding: 'utf8' });
+    execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], { env, encoding: 'utf8' });
+
+    const programsIndexHtml = fs.readFileSync(path.join(portalDir, 'programs', 'index.html'), 'utf8');
+    expect(programsIndexHtml).toContain('href="/programs/computer-science"');
+    expect(programsIndexHtml).toContain('href="/programs/engineering"');
+    expect(programsIndexHtml).toContain('href="/programs/arts-and-sciences"');
+
+    const engHtml = fs.readFileSync(path.join(portalDir, 'programs', 'engineering.html'), 'utf8');
+    expect(engHtml).toContain('data-page="program-detail"');
+    expect(engHtml).toContain('data-program-slug="engineering"');
+    expect(engHtml).toContain('data-code="BAMM6301"');
+    expect(engHtml).not.toContain('data-code="ENGL210"');
+
+    const artsHtml = fs.readFileSync(path.join(portalDir, 'programs', 'arts-and-sciences.html'), 'utf8');
+    expect(artsHtml).toContain('data-code="ENGL210"');
+    expect(artsHtml).toContain('data-code="ACTG6144"');
+
+    const sitemapXml = fs.readFileSync(path.join(portalDir, 'sitemap.xml'), 'utf8');
+    expect(sitemapXml).toContain('<loc>https://study-tool-amaes.pages.dev/programs/</loc>');
+    expect(sitemapXml).toContain('<loc>https://study-tool-amaes.pages.dev/programs/computer-science</loc>');
+    expect(sitemapXml).toContain('<loc>https://study-tool-amaes.pages.dev/programs/engineering</loc>');
+    expect(sitemapXml).toContain('<loc>https://study-tool-amaes.pages.dev/programs/arts-and-sciences</loc>');
+
+    // Negative check: uncovered course must fail --verify-only when programs.json exists
+    const programsJsonPath = path.join(portalDir, 'data', 'programs.json');
+    const origPrograms = fs.readFileSync(programsJsonPath, 'utf8');
+    const brokenPrograms = JSON.parse(origPrograms);
+    brokenPrograms.programs[0].prefixes = [];
+    fs.writeFileSync(programsJsonPath, JSON.stringify(brokenPrograms, null, 2), 'utf8');
+    expect(() =>
+      execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], { env, stdio: 'pipe' })
+    ).toThrow();
+    fs.writeFileSync(programsJsonPath, origPrograms, 'utf8');
+
+    // Verify real portal/data/programs.json covers 100% of real portal/data/manifest.json courses (when present)
+    const realProgramsPath = path.join(PORTAL_DIR, 'data', 'programs.json');
+    const realManifestPath = path.join(PORTAL_DIR, 'data', 'manifest.json');
+    if (fs.existsSync(realProgramsPath) && fs.existsSync(realManifestPath)) {
+      const realPrograms = JSON.parse(fs.readFileSync(realProgramsPath, 'utf8')).programs;
+      const realCourses = JSON.parse(fs.readFileSync(realManifestPath, 'utf8')).courses;
+      for (const c of realCourses) {
+        const matched = realPrograms.some((prog: {
+          prefixes?: string[];
+          includeCodes?: string[];
+          excludeCodes?: string[];
+        }) => {
+          if ((prog.excludeCodes || []).includes(c.code)) return false;
+          if ((prog.includeCodes || []).includes(c.code)) return true;
+          return (prog.prefixes || []).some((p: string) => new RegExp(`^${p}(?=\\d)`).test(c.code));
+        });
+        expect(matched, `Real course ${c.code} must belong to at least one program track`).toBe(true);
+      }
+    }
+  });
+
+  it('supports program-detail and sort tabs (az, popular, verified) in portal/courses.js with uncategorized pinned last', () => {
+    const coursesCode = fs.readFileSync(path.join(PORTAL_DIR, 'courses.js'), 'utf8');
+
+    const makeCard = (code: string, views: number, verified: number, total: number, isUncat = false) => {
+      const attrs: Record<string, string> = {
+        'data-code': code,
+        'data-dept': isUncat ? 'other' : 'cs',
+        'data-views': String(views),
+        'data-verified': String(verified),
+        'data-total': String(total),
+        'data-search': code.toLowerCase(),
+      };
+      return {
+        className: isUncat ? 'course-card course-card-uncategorized' : 'course-card',
+        hidden: false,
+        getAttribute: (n: string) => attrs[n] ?? null,
+        classList: {
+          contains: (cls: string) => cls === 'course-card' || (isUncat && cls === 'course-card-uncategorized'),
+        },
+      };
+    };
+
+    const cardA = makeCard('CS6100', 5, 10, 20);
+    const cardB = makeCard('CS6200', 120, 4, 10);
+    const cardC = makeCard('CS6300', 20, 50, 60);
+    const cardU = makeCard('UNCATEGORIZED', 999, 0, 7233, true);
+    const gridChildren = [cardA, cardB, cardC, cardU];
+
+    const gridEl = {
+      children: gridChildren,
+      appendChild(node: typeof cardA) {
+        const idx = gridChildren.indexOf(node);
+        if (idx >= 0) gridChildren.splice(idx, 1);
+        gridChildren.push(node);
+      },
+    };
+    const searchListeners: Record<string, Array<() => void>> = {};
+    const searchInput = {
+      value: '',
+      addEventListener(evt: string, fn: () => void) {
+        (searchListeners[evt] = searchListeners[evt] || []).push(fn);
+      },
+    };
+    interface SortBtn {
+      className: string;
+      getAttribute: (n: string) => string | null;
+      closest: (sel: string) => SortBtn | null;
+      classList: {
+        toggle: (_cls: string, force: boolean) => void;
+        _active: boolean;
+      };
+    }
+    const sortButtons: SortBtn[] = ['az', 'popular', 'verified'].map((sort) => {
+      const btn: SortBtn = {
+        className: sort === 'az' ? 'dir-sort-pill active' : 'dir-sort-pill',
+        getAttribute: (n: string) => (n === 'data-sort' ? sort : null),
+        closest: (sel: string): SortBtn | null => (sel === '.dir-sort-pill' ? btn : null),
+        classList: {
+          toggle(_cls: string, force: boolean) {
+            this._active = force;
+          },
+          _active: sort === 'az',
+        },
+      };
+      return btn;
+    });
+    const sortListeners: Record<string, Array<(e: unknown) => void>> = {};
+    const sortTabs = {
+      addEventListener(evt: string, fn: (e: unknown) => void) {
+        (sortListeners[evt] = sortListeners[evt] || []).push(fn);
+      },
+      querySelectorAll: () => sortButtons,
+    };
+
+    const byId: Record<string, unknown> = {
+      dirSearchInput: searchInput,
+      courseCardGrid: gridEl,
+      dirSortTabs: sortTabs,
+      dirEmptyState: { hidden: true },
+    };
+
+    const sandbox: Record<string, unknown> = {
+      window: { location: { search: '' } },
+      URLSearchParams,
+      console,
+      document: {
+        body: { getAttribute: (n: string) => (n === 'data-page' ? 'program-detail' : null) },
+        getElementById: (id: string) => byId[id] || null,
+        querySelectorAll: (sel: string) => (sel === '#courseCardGrid .course-card' ? gridChildren.slice() : []),
+      },
+    };
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(coursesCode, sandbox, { filename: 'portal/courses.js' });
+
+    // Trigger "popular" sort (without #dirDeptTabs!)
+    sortListeners.click[0]({ target: sortButtons[1] });
+    expect(gridChildren.map((c) => c.getAttribute('data-code'))).toEqual([
+      'CS6200',
+      'CS6300',
+      'CS6100',
+      'UNCATEGORIZED',
+    ]);
+
+    // Trigger "verified" sort
+    sortListeners.click[0]({ target: sortButtons[2] });
+    expect(gridChildren.map((c) => c.getAttribute('data-code'))).toEqual([
+      'CS6300',
+      'CS6100',
+      'CS6200',
+      'UNCATEGORIZED',
+    ]);
+  });
+
+  it('stamps cold-start vs hot-start pageviews & popular showcase in build-portal.mjs and validates sync-portal-stats.mjs', async () => {
+    const tmp = createTempDir('amaes-stats-');
+    const { dataDir } = createDualSourceDataFixture(tmp);
+
+    // 1. Cold-start (< 100 total pageviews, < 10 subject views)
+    const coldPortal = path.join(tmp, 'portal-cold');
+    createUpgradedPortalFixture(coldPortal, {
+      stats: {
+        schemaVersion: 1,
+        updatedAt: '2026-12-21T00:00:00Z',
+        lastSyncedMonth: '2026-12',
+        totals: { pageviews: 42, courseViews: 5 },
+        months: {
+          '2026-12': {
+            pageviews: 42,
+            pages: { home: 30, courses: 7, programs: 0, search: 0, install: 0, dashboard: 0, course: 5, program: 0 },
+            subjects: { CS6205: 5 },
+          },
+        },
+        topSubjects: [],
+      },
+    });
+    execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT], {
+      env: { ...process.env, PORTAL_DIR: coldPortal, DATABASE_DATA_DIR: dataDir },
+      encoding: 'utf8',
+    });
+    const coldIndex = fs.readFileSync(path.join(coldPortal, 'index.html'), 'utf8');
+    expect(coldIndex).toMatch(/data-pageviews-card[^>]*hidden/);
+    expect(coldIndex).toContain('Most Verified Courses');
+    const coldDash = fs.readFileSync(path.join(coldPortal, 'dashboard.html'), 'utf8');
+    expect(coldDash).toContain('<span data-live-pageviews>Active</span>');
+
+    // 2. Hot-start (>= 100 total pageviews, >= 10 subject views)
+    const hotPortal = path.join(tmp, 'portal-hot');
+    createUpgradedPortalFixture(hotPortal, {
+      stats: {
+        schemaVersion: 1,
+        updatedAt: '2026-12-21T00:00:00Z',
+        lastSyncedMonth: '2026-12',
+        totals: { pageviews: 250, courseViews: 40 },
+        months: {
+          '2026-12': {
+            pageviews: 250,
+            pages: { home: 150, courses: 40, programs: 10, search: 10, install: 0, dashboard: 0, course: 40, program: 0 },
+            subjects: { CS6205: 30, BAMM6301: 10 },
+          },
+        },
+        topSubjects: [],
+      },
+    });
+    execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT], {
+      env: { ...process.env, PORTAL_DIR: hotPortal, DATABASE_DATA_DIR: dataDir },
+      encoding: 'utf8',
+    });
+    execFileSync(process.execPath, [BUILD_PORTAL_SCRIPT, '--verify-only'], {
+      env: { ...process.env, PORTAL_DIR: hotPortal, DATABASE_DATA_DIR: dataDir },
+      encoding: 'utf8',
+    });
+    const hotIndex = fs.readFileSync(path.join(hotPortal, 'index.html'), 'utf8');
+    expect(hotIndex).not.toMatch(/data-pageviews-card[^>]*hidden/);
+    expect(hotIndex).toContain('<span data-live-pageviews>250</span>');
+    expect(hotIndex).toContain('Most Viewed Courses');
+    const hotDash = fs.readFileSync(path.join(hotPortal, 'dashboard.html'), 'utf8');
+    expect(hotDash).toContain('<span data-live-pageviews>250</span>');
+    const hotCoursesIdx = fs.readFileSync(path.join(hotPortal, 'courses', 'index.html'), 'utf8');
+    expect(hotCoursesIdx).toMatch(/data-code="CS6205"[^>]*data-views="30"/);
+
+    // 3. sync-portal-stats.mjs: Math.max merge, unknown code filtering, and fail-open behavior
+    const statsPath = path.join(hotPortal, 'data', 'portal-stats.json');
+    let serverMode: 'ok' | 'fail' = 'ok';
+    const server = http.createServer((_req, res) => {
+      if (serverMode === 'fail') {
+        res.writeHead(500);
+        res.end('Internal Error');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          schemaVersion: 1,
+          generatedAt: '2026-12-21T12:00:00Z',
+          months: {
+            '2026-12': {
+              pageviews: 210, // lower than local 250 -> local 250 preserved via Math.max
+              pages: { home: 120, courses: 65, course: 80 }, // courses/course higher -> updated
+              subjects: { CS6205: 25, BAMM6301: 55, BOGUS999: 999 }, // BOGUS999 filtered
+            },
+          },
+        })
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as { port: number }).port;
+    try {
+      await execFileAsync(process.execPath, [SYNC_STATS_SCRIPT], {
+        env: {
+          ...process.env,
+          PORTAL_DIR: hotPortal,
+          PORTAL_STATS_URL: `http://127.0.0.1:${port}/v1/portal-stats`,
+        },
+        encoding: 'utf8',
+      });
+      const merged = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
+      expect(merged.schemaVersion).toBe(1);
+      expect(merged.months['2026-12'].pages.home).toBe(150);
+      expect(merged.months['2026-12'].pages.courses).toBe(65);
+      expect(merged.months['2026-12'].subjects.CS6205).toBe(30);
+      expect(merged.months['2026-12'].subjects.BAMM6301).toBe(55);
+      expect(merged.months['2026-12'].subjects.BOGUS999).toBeUndefined();
+      expect(merged.topSubjects[0]).toMatchObject({ code: 'BAMM6301', views: 55 });
+
+      // Fail-open check on HTTP 500
+      const snapshotBeforeFail = fs.readFileSync(statsPath, 'utf8');
+      serverMode = 'fail';
+      await execFileAsync(process.execPath, [SYNC_STATS_SCRIPT], {
+        env: {
+          ...process.env,
+          PORTAL_DIR: hotPortal,
+          PORTAL_STATS_URL: `http://127.0.0.1:${port}/v1/portal-stats`,
+        },
+        encoding: 'utf8',
+      });
+      expect(fs.readFileSync(statsPath, 'utf8')).toBe(snapshotBeforeFail);
+    } finally {
+      server.closeAllConnections?.();
+      server.close();
+    }
+
+    // 4. Validate real portal/data/portal-stats.json schema (when present)
+    const realStatsPath = path.join(PORTAL_DIR, 'data', 'portal-stats.json');
+    if (fs.existsSync(realStatsPath)) {
+      const realStats = JSON.parse(fs.readFileSync(realStatsPath, 'utf8'));
+      expect(realStats.schemaVersion).toBe(1);
+      expect(typeof realStats.totals?.pageviews).toBe('number');
+      expect(typeof realStats.totals?.courseViews).toBe('number');
+      expect(realStats.totals.pageviews).toBeGreaterThanOrEqual(0);
+      expect(realStats.totals.courseViews).toBeGreaterThanOrEqual(0);
+      expect(typeof realStats.months).toBe('object');
+      expect(Array.isArray(realStats.topSubjects)).toBe(true);
+    }
+  });
+
+  it('enforces hostname, DNT/GPC/webdriver, sessionStorage cooldown, and prerender guards on portal/site.js beacon', () => {
+    const siteJsCode = fs.readFileSync(path.join(PORTAL_DIR, 'site.js'), 'utf8');
+
+    function runSiteJs(opts: {
+      hostname?: string;
+      protocol?: string;
+      page?: string;
+      courseCode?: string;
+      programSlug?: string;
+      doNotTrack?: string | null;
+      globalPrivacyControl?: boolean;
+      webdriver?: boolean;
+      visibilityState?: string;
+      sessionInit?: Record<string, string>;
+    } = {}) {
+      const beacons: Array<{ url: string; type: string; body: Record<string, unknown> }> = [];
+      const docListeners: Record<string, Array<(e?: unknown) => void>> = {};
+      const winListeners: Record<string, Array<(e?: unknown) => void>> = {};
+      const sessionMap = new Map<string, string>(Object.entries(opts.sessionInit || {}));
+      let visState = opts.visibilityState || 'visible';
+
+      class MockBlob {
+        parts: unknown[];
+        type: string;
+        constructor(parts: unknown[], blobOpts?: { type?: string }) {
+          this.parts = parts;
+          this.type = blobOpts?.type || '';
+        }
+      }
+
+      const sandbox: Record<string, unknown> = {
+        Blob: MockBlob,
+        URL,
+        URLSearchParams,
+        console,
+        setTimeout: (fn: () => void) => {
+          fn();
+          return 1;
+        },
+        clearTimeout: () => {},
+        requestIdleCallback: (fn: () => void) => {
+          fn();
+          return 1;
+        },
+        requestAnimationFrame: () => 1,
+        fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+        sessionStorage: {
+          getItem: (k: string) => sessionMap.get(k) ?? null,
+          setItem: (k: string, v: string) => {
+            sessionMap.set(k, String(v));
+          },
+        },
+        localStorage: {
+          getItem: () => null,
+          setItem: () => {},
+        },
+        navigator: {
+          userAgent: 'Mozilla/5.0 Chrome/126.0.0.0',
+          webdriver: Boolean(opts.webdriver),
+          doNotTrack: opts.doNotTrack ?? null,
+          globalPrivacyControl: Boolean(opts.globalPrivacyControl),
+          sendBeacon: (url: string, blob: MockBlob) => {
+            beacons.push({
+              url,
+              type: blob.type,
+              body: JSON.parse(blob.parts.map(String).join('')),
+            });
+            return true;
+          },
+        },
+        window: {
+          location: {
+            protocol: opts.protocol ?? 'https:',
+            hostname: opts.hostname ?? 'study-tool-amaes.pages.dev',
+            href: `https://${opts.hostname ?? 'study-tool-amaes.pages.dev'}/`,
+            search: '',
+          },
+          innerWidth: 1280,
+          addEventListener: (evt: string, fn: (e?: unknown) => void) => {
+            (winListeners[evt] = winListeners[evt] || []).push(fn);
+          },
+        },
+        document: {
+          documentElement: {
+            setAttribute: () => {},
+            getAttribute: () => null,
+          },
+          body: {
+            classList: { add: () => {} },
+            getAttribute: (name: string) => {
+              if (name === 'data-page') return opts.page ?? 'home';
+              if (name === 'data-course-code') return opts.courseCode ?? null;
+              if (name === 'data-program-slug') return opts.programSlug ?? null;
+              return null;
+            },
+          },
+          get visibilityState() {
+            return visState;
+          },
+          querySelector: () => null,
+          querySelectorAll: () => [],
+          getElementById: () => null,
+          addEventListener: (evt: string, fn: (e?: unknown) => void) => {
+            (docListeners[evt] = docListeners[evt] || []).push(fn);
+          },
+          removeEventListener: (evt: string, fn: (e?: unknown) => void) => {
+            if (docListeners[evt]) {
+              docListeners[evt] = docListeners[evt].filter((f) => f !== fn);
+            }
+          },
+        },
+      };
+      sandbox.globalThis = sandbox;
+      vm.runInNewContext(siteJsCode, sandbox, { filename: 'portal/site.js' });
+
+      return {
+        beacons,
+        sessionMap,
+        setVisibility(next: string) {
+          visState = next;
+          for (const fn of [...(docListeners.visibilitychange || [])]) fn();
+        },
+        triggerPageshow(persisted: boolean) {
+          for (const fn of [...(winListeners.pageshow || [])]) fn({ persisted });
+        },
+      };
+    }
+
+    // Allowed canonical host fires text/plain sendBeacon once
+    const homeRun = runSiteJs({ page: 'home' });
+    expect(homeRun.beacons).toHaveLength(1);
+    expect(homeRun.beacons[0].url).toBe('https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/portal-views');
+    expect(homeRun.beacons[0].type).toBe('text/plain');
+    expect(homeRun.beacons[0].body).toEqual({ pageType: 'home' });
+
+    // Course & program mappings
+    const courseRun = runSiteJs({ page: 'course-detail', courseCode: 'IT6205A' });
+    expect(courseRun.beacons).toHaveLength(1);
+    expect(courseRun.beacons[0].body).toEqual({ pageType: 'course', subjectCode: 'IT6205A' });
+
+    const progRun = runSiteJs({ page: 'program-detail', programSlug: 'computer-science' });
+    expect(progRun.beacons).toHaveLength(1);
+    expect(progRun.beacons[0].body).toEqual({ pageType: 'program', programSlug: 'computer-science' });
+
+    // Session cooldown blocks duplicate hit for same route within 30m
+    const cooled = runSiteJs({
+      page: 'course-detail',
+      courseCode: 'IT6205A',
+      sessionInit: Object.fromEntries(courseRun.sessionMap.entries()),
+    });
+    expect(cooled.beacons).toHaveLength(0);
+
+    // Hostname, DNT, GPC, webdriver blocks
+    expect(runSiteJs({ hostname: 'localhost' }).beacons).toHaveLength(0);
+    expect(runSiteJs({ hostname: 'preview.study-tool-amaes.pages.dev' }).beacons).toHaveLength(0);
+    expect(runSiteJs({ protocol: 'file:', hostname: '' }).beacons).toHaveLength(0);
+    expect(runSiteJs({ doNotTrack: '1' }).beacons).toHaveLength(0);
+    expect(runSiteJs({ globalPrivacyControl: true }).beacons).toHaveLength(0);
+    expect(runSiteJs({ webdriver: true }).beacons).toHaveLength(0);
+
+    // Prerender waits until visible, fires once, and ignores bfcache pageshow / repeat visibilitychanges
+    const preRun = runSiteJs({ page: 'home', visibilityState: 'prerender' });
+    expect(preRun.beacons).toHaveLength(0);
+    preRun.setVisibility('visible');
+    expect(preRun.beacons).toHaveLength(1);
+    preRun.setVisibility('hidden');
+    preRun.setVisibility('visible');
+    preRun.triggerPageshow(true);
+    expect(preRun.beacons).toHaveLength(1);
   });
 });
