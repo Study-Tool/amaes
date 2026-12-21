@@ -240,12 +240,20 @@
         empty.textContent = 'No course comments yet.';
         recentDiscEl.appendChild(empty);
       } else {
+        const FORUM_LABELS = {
+          GENERAL: 'General Lounge',
+          TOOLKIT: 'Extension & Site Feedback',
+          SHS: 'Senior High School (SHS)'
+        };
         const frag = document.createDocumentFragment();
         comments.forEach(function (c) {
+          const isForumChannel = Boolean(FORUM_LABELS[c.subjectCode]);
           const course = manifestByCode[c.subjectCode];
-          const href = course && course.canonicalPath
-            ? (course.canonicalPath + '#discussion')
-            : ('/courses/?q=' + encodeURIComponent(c.subjectCode));
+          const href = isForumChannel
+            ? ('/community?channel=' + encodeURIComponent(c.subjectCode) + '#siteForumSection')
+            : (course && course.canonicalPath
+              ? (course.canonicalPath + '#discussion')
+              : ('/courses/?q=' + encodeURIComponent(c.subjectCode)));
           const card = document.createElement('a');
           card.className = 'recent-discussion-card';
           card.href = href;
@@ -254,10 +262,10 @@
           top.className = 'request-card-top';
           const codeTag = document.createElement('span');
           codeTag.className = 'course-code-tag';
-          codeTag.textContent = c.subjectCode;
+          codeTag.textContent = isForumChannel ? FORUM_LABELS[c.subjectCode] : c.subjectCode;
           const titleSpan = document.createElement('span');
           titleSpan.className = 'comment-time';
-          titleSpan.textContent = (course ? course.title + ' · ' : '') + c.nickname + (comm ? ' · ' + comm.formatRelativeTime(c.createdAt) : '');
+          titleSpan.textContent = (!isForumChannel && course ? course.title + ' · ' : '') + c.nickname + (comm ? ' · ' + comm.formatRelativeTime(c.createdAt) : '');
           top.appendChild(codeTag);
           top.appendChild(titleSpan);
 
@@ -1068,7 +1076,13 @@
   window.addEventListener('hashchange', function () {
     if (window.location.hash === '#contribute') setHubTab('contribute', false);
     else if (window.location.hash === '#requests') setHubTab('requests', false);
-    else if (!window.location.hash) setHubTab('discussions', false);
+    else if (!window.location.hash || window.location.hash === '#siteForumSection') setHubTab('discussions', false);
+  });
+
+  window.addEventListener('amaes:guest-changed', function () {
+    renderGuestBar();
+    if (requestsPane && !requestsPane.hidden) mountRequestTurnstileIfNeeded(true);
+    if (contributePane && !contributePane.hidden) mountContribTurnstileIfNeeded(true);
   });
 
   const manifestUrl = window.location.protocol === 'file:' ? 'data/manifest.json' : '/data/manifest.json';

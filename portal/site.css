@@ -4176,6 +4176,14 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   margin: 6px 0 0;
 }
 
+.site-forum-channels {
+  padding-bottom: 4px;
+}
+
+.home-contrib-bar {
+  margin-top: 2px;
+}
+
 .qa-badge.is-coming-soon {
   background: var(--disclaimer-pill-bg);
   border-color: var(--disclaimer-border);

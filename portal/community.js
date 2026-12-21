@@ -727,12 +727,42 @@
     };
   }
 
-  // --- Per-Subject Nested Discussion Mount (/courses/<dept>/<slug>) ---
+  // --- Per-Subject & Site Forum Nested Discussion Mount ---
   if (typeof document === 'undefined') return;
-  const section = document.getElementById('subjectCommentsSection');
+  const section = document.getElementById('subjectCommentsSection') || document.getElementById('siteForumSection');
   if (!section) return;
 
-  const subjectCode = (section.getAttribute('data-subject-code') || '').trim().toUpperCase();
+  const isSiteForum = section.id === 'siteForumSection';
+  const FORUM_CHANNELS = [
+    {
+      code: 'GENERAL',
+      label: 'General Lounge',
+      placeholder: 'Start a discussion about AMAOEd, AMAES, exams, or general study tips...'
+    },
+    {
+      code: 'TOOLKIT',
+      label: 'Extension & Site Feedback',
+      placeholder: 'Ask about the browser extension, report a site issue, or suggest a feature...'
+    },
+    {
+      code: 'SHS',
+      label: 'Senior High School (SHS)',
+      placeholder: 'Discuss Grade 11 & 12 strands, subjects, or SHS study tips...'
+    }
+  ];
+
+  function getForumChannelMeta(code) {
+    for (let i = 0; i < FORUM_CHANNELS.length; i += 1) {
+      if (FORUM_CHANNELS[i].code === code) return FORUM_CHANNELS[i];
+    }
+    return FORUM_CHANNELS[0];
+  }
+
+  let subjectCode = (section.getAttribute('data-subject-code') || '').trim().toUpperCase();
+  if (isSiteForum) {
+    const reqChannel = String(new URLSearchParams(window.location.search).get('channel') || '').trim().toUpperCase();
+    subjectCode = getForumChannelMeta(reqChannel).code;
+  }
   if (!subjectCode) return;
 
   let currentSort = 'top';
@@ -783,6 +813,12 @@
     guestBarEl.appendChild(badge);
   }
 
+  function notifyGuestChanged() {
+    try {
+      window.dispatchEvent(new CustomEvent('amaes:guest-changed'));
+    } catch (_) {}
+  }
+
   function syncRootInlineBar() {
     const inlineHost = document.getElementById('rootCommentCheckinSlot');
     const guestBar = document.getElementById('discussionGuestBar');
@@ -791,10 +827,12 @@
     mountInlineCheckin(inlineHost, {
       onVerified: function () {
         if (guestBar) renderGuestBar(guestBar);
+        notifyGuestChanged();
         fetchComments();
       },
       onUpdated: function () {
         if (guestBar) renderGuestBar(guestBar);
+        notifyGuestChanged();
       }
     });
   }
@@ -808,7 +846,7 @@
     const titleWrap = document.createElement('div');
     titleWrap.className = 'discussion-title-wrap';
     const h2 = document.createElement('h2');
-    h2.textContent = 'Course Discussion';
+    h2.textContent = isSiteForum ? 'Site Forum' : 'Course Discussion';
     const countBadge = document.createElement('span');
     countBadge.className = 'discussion-count-pill';
     countBadge.id = 'discussionCountBadge';
@@ -857,8 +895,10 @@
     const textarea = document.createElement('textarea');
     textarea.rows = 3;
     textarea.maxLength = 600;
-    textarea.placeholder = 'Share a study tip, exam update, or note for ' + subjectCode + '...';
-    textarea.setAttribute('aria-label', 'Add a comment for ' + subjectCode);
+    textarea.placeholder = isSiteForum
+      ? getForumChannelMeta(subjectCode).placeholder
+      : ('Share a study tip, exam update, or note for ' + subjectCode + '...');
+    textarea.setAttribute('aria-label', isSiteForum ? 'Post in Site Forum' : ('Add a comment for ' + subjectCode));
 
     const honeypot = document.createElement('input');
     honeypot.type = 'text';
@@ -920,11 +960,62 @@
     listEl.appendChild(loadingEl);
 
     section.appendChild(head);
+    if (isSiteForum) {
+      const channelBar = document.createElement('div');
+      channelBar.className = 'qa-filter-group site-forum-channels';
+      channelBar.setAttribute('role', 'tablist');
+      channelBar.setAttribute('aria-label', 'Site forum channels');
+      FORUM_CHANNELS.forEach(function (ch) {
+        const chBtn = document.createElement('button');
+        chBtn.type = 'button';
+        chBtn.className = 'qa-filter-pill' + (subjectCode === ch.code ? ' active' : '');
+        chBtn.setAttribute('role', 'tab');
+        chBtn.setAttribute('aria-selected', subjectCode === ch.code ? 'true' : 'false');
+        chBtn.setAttribute('data-forum-channel', ch.code);
+        chBtn.textContent = ch.label;
+        chBtn.addEventListener('click', function () {
+          if (subjectCode === ch.code) return;
+          subjectCode = ch.code;
+          collapsedSet.clear();
+          channelBar.querySelectorAll('[data-forum-channel]').forEach(function (b) {
+            const on = b === chBtn;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+          });
+          textarea.placeholder = ch.placeholder;
+          const listNode = document.getElementById('discussionList');
+          if (listNode) {
+            listNode.textContent = '';
+            const loading = document.createElement('div');
+            loading.className = 'empty-state';
+            loading.textContent = 'Loading ' + ch.label + '...';
+            listNode.appendChild(loading);
+          }
+          fetchComments();
+        });
+        channelBar.appendChild(chBtn);
+      });
+      section.appendChild(channelBar);
+    }
     section.appendChild(checkinHost);
     section.appendChild(form);
     section.appendChild(listEl);
 
     syncRootInlineBar();
+    window.addEventListener('amaes:guest-changed', function () {
+      const gb = document.getElementById('discussionGuestBar');
+      if (gb) renderGuestBar(gb);
+      const inlineHost = document.getElementById('rootCommentCheckinSlot');
+      const sess = loadGuestSession();
+      if (inlineHost && sess) {
+        renderVerifiedInlineBar(inlineHost, sess, {
+          onUpdated: function () {
+            if (gb) renderGuestBar(gb);
+            notifyGuestChanged();
+          }
+        });
+      }
+    });
   }
 
   function submitComment(opts) {
@@ -1210,7 +1301,9 @@
     if (loadedComments.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = 'No comments yet for ' + subjectCode + '. Start the thread above.';
+      empty.textContent = isSiteForum
+        ? ('No posts in ' + getForumChannelMeta(subjectCode).label + ' yet. Start the conversation above.')
+        : ('No comments yet for ' + subjectCode + '. Start the thread above.');
       listEl.appendChild(empty);
       return;
     }
@@ -1322,7 +1415,9 @@
     }
   }
 
-  if ('IntersectionObserver' in window) {
+  if (isSiteForum) {
+    mountDiscussion();
+  } else if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver(function (entries) {
       for (let i = 0; i < entries.length; i += 1) {
         if (entries[i].isIntersecting) {
