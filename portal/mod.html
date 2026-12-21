@@ -9,7 +9,7 @@
   <meta name="amaes-root" content=".">
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.77986a32.css">
+  <link rel="stylesheet" href="assets/site.1b184e4d.css">
 </head>
 <body data-page="mod" class="mod-body">
   <section id="modAuthGate" class="mod-auth-gate" aria-label="Moderator sign-in">
@@ -52,6 +52,8 @@
           <button type="button" id="modPreApproveBtn" class="button outline compact-btn" title="Toggle whether guest images show immediately or require moderator pre-approval before public display">Images: Auto-Show</button>
           <button type="button" id="modPauseBtn" class="button outline compact-btn">Community: Live</button>
           <button type="button" id="modAutoArchiveBtn" class="button outline compact-btn is-active" aria-pressed="true" title="Automatically archives normal reviewed comments as you scroll past them. Pending images and flagged items are never auto-approved.">Auto-Archive: ON</button>
+          <button type="button" id="modUndoBtn" class="button outline compact-btn" disabled title="Undo last moderation action (Z)">Undo (Z)</button>
+          <button type="button" id="modLogBtn" class="button outline compact-btn" title="Open moderation action log (L)">Log (0)</button>
           <button type="button" id="modRefreshBtn" class="button outline compact-btn">Refresh</button>
           <button type="button" id="modLockBtn" class="button outline compact-btn">Lock</button>
         </div>
@@ -62,15 +64,29 @@
         <button type="button" class="qa-filter-pill" data-mod-filter="media" role="tab" aria-selected="false">Pending Images <span id="modCountMedia"></span></button>
         <button type="button" class="qa-filter-pill" data-mod-filter="flagged" role="tab" aria-selected="false">Flagged <span id="modCountFlagged"></span></button>
         <button type="button" class="qa-filter-pill" data-mod-filter="submissions" role="tab" aria-selected="false">Contributions <span id="modCountSubs"></span></button>
-        <button type="button" class="qa-filter-pill" data-mod-filter="archived" role="tab" aria-selected="false">Archived</button>
+        <button type="button" class="qa-filter-pill" data-mod-filter="hidden" role="tab" aria-selected="false">Hidden <span id="modCountHidden"></span></button>
+        <button type="button" class="qa-filter-pill" data-mod-filter="archived" role="tab" aria-selected="false">Archived <span id="modCountArchived"></span></button>
+        <button type="button" class="qa-filter-pill" data-mod-filter="deleted" role="tab" aria-selected="false">Deleted <span id="modCountDeleted"></span></button>
+        <button type="button" class="qa-filter-pill" data-mod-filter="all" role="tab" aria-selected="false">All</button>
       </div>
     </header>
 
     <div id="modToast" class="mod-toast" role="status" aria-live="polite" hidden></div>
 
+    <aside id="modLogDrawer" class="mod-log-drawer" aria-label="Moderation action log" hidden>
+      <div class="mod-log-head">
+        <strong>Action Log</strong>
+        <div class="mod-log-head-actions">
+          <button type="button" id="modLogClearBtn" class="button outline compact-btn">Clear</button>
+          <button type="button" id="modLogCloseBtn" class="button outline compact-btn">Close</button>
+        </div>
+      </div>
+      <div id="modLogList" class="mod-log-list"></div>
+    </aside>
+
     <main id="modDeckFeed" class="mod-deck-feed" aria-label="Scrollable moderation cards"></main>
   </div>
 
-  <script src="assets/mod.a29eb8e7.js" defer></script>
+  <script src="assets/mod.92ea28a9.js" defer></script>
 </body>
 </html>
