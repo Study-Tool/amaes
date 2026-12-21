@@ -46,6 +46,42 @@
   let archivedSet = new Set();
   let blobUrlCache = new Map();
   let pendingDeleteConfirm = new Map();
+  let inFlightBgCount = 0;
+
+  function setRailBtnLabel(btn, text, hotkey) {
+    btn.textContent = '';
+    const span = document.createElement('span');
+    span.textContent = text;
+    btn.appendChild(span);
+    if (hotkey) {
+      const kbd = document.createElement('kbd');
+      kbd.className = 'mod-kbd';
+      kbd.textContent = hotkey.toUpperCase();
+      btn.appendChild(kbd);
+    }
+  }
+
+  function runInBackground(reqFn, onFail) {
+    inFlightBgCount += 1;
+    updatePositionHud();
+    Promise.resolve()
+      .then(reqFn)
+      .then(function (res) {
+        if (!res || !res.ok) {
+          const errMsg = (res && res.data && res.data.error) || 'Background sync failed';
+          showToast(errMsg);
+          if (typeof onFail === 'function') onFail();
+        }
+      })
+      .catch(function () {
+        showToast('Network error syncing action');
+        if (typeof onFail === 'function') onFail();
+      })
+      .finally(function () {
+        inFlightBgCount = Math.max(0, inFlightBgCount - 1);
+        updatePositionHud();
+      });
+  }
 
   try {
     const savedPref = localStorage.getItem(STORAGE_AUTO_ARCHIVE);
@@ -175,7 +211,7 @@
     if (!posBadge) return;
     const total = feedItems.length;
     const cur = total === 0 ? 0 : Math.min(total, activeCardIndex + 1);
-    posBadge.textContent = cur + ' / ' + total;
+    posBadge.textContent = cur + ' / ' + total + (inFlightBgCount > 0 ? (' · Syncing ' + inFlightBgCount) : '');
   }
 
   function scrollToCardIndex(idx) {
@@ -340,7 +376,7 @@
         drawerEl.setAttribute('data-loaded', '1');
         drawerEl.textContent = '';
         const list = res.data.comments;
-        if (btnEl) btnEl.textContent = 'Replies (' + Math.max(0, list.length - 1) + ')';
+        if (btnEl) setRailBtnLabel(btnEl, 'Replies (' + Math.max(0, list.length - 1) + ')', 's');
         if (list.length <= 1) {
           const empty = document.createElement('div');
           empty.className = 'comment-time';
@@ -637,13 +673,22 @@
     const rail = document.createElement('div');
     rail.className = 'mod-action-rail';
 
-    function makeActionBtn(label, cls, onClick) {
+    function makeActionBtn(label, cls, hotkey, onClick) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'mod-rail-btn ' + (cls || '');
-      b.textContent = label;
+      if (hotkey) b.setAttribute('data-hotkey', hotkey.toLowerCase());
+      setRailBtnLabel(b, label, hotkey);
       b.addEventListener('click', function () { onClick(b); });
       return b;
+    }
+
+    function rollbackHandled(prevHandled) {
+      if (!prevHandled) {
+        card.classList.remove('is-handled');
+        handledPill.hidden = true;
+        archivedSet.delete(item.id);
+      }
     }
 
     function markHandledAndAdvance(labelText) {
@@ -652,210 +697,230 @@
       handledPill.textContent = labelText;
       item.canAutoArchive = false;
       archivedSet.add(item.id);
-      setTimeout(function () {
+      if (nextCursor && !isLoadingFeed && idx >= feedItems.length - 4) {
+        loadFeed(false);
+      }
+      if (idx + 1 < feedItems.length) {
         scrollToCardIndex(idx + 1);
-      }, 220);
+      }
     }
 
     if (item.itemType === 'comment') {
       if (item.media && item.media.status === 'pending') {
-        rail.appendChild(makeActionBtn('Approve Image', 'is-approve', function (btn) {
-          btn.disabled = true;
-          modFetch('/admin/community/moderate', {
-            method: 'POST',
-            body: { targetType: 'comment', targetId: item.id, action: 'approve_media' }
-          }).then(function (res) {
-            if (res.ok) {
-              item.media.status = 'approved';
-              showToast('Image approved and live');
-              markHandledAndAdvance('Approved');
-            }
-          }).finally(function () { btn.disabled = false; });
+        rail.appendChild(makeActionBtn('Approve Image', 'is-approve', 'a', function () {
+          const prevHandled = card.classList.contains('is-handled');
+          item.media.status = 'approved';
+          showToast('Image approved');
+          markHandledAndAdvance('Approved');
+          runInBackground(function () {
+            return modFetch('/admin/community/moderate', {
+              method: 'POST',
+              body: { targetType: 'comment', targetId: item.id, action: 'approve_media' }
+            });
+          }, function () {
+            item.media.status = 'pending';
+            rollbackHandled(prevHandled);
+          });
         }));
-        rail.appendChild(makeActionBtn('Reject Image', 'is-danger', function (btn) {
-          btn.disabled = true;
-          modFetch('/admin/community/moderate', {
-            method: 'POST',
-            body: { targetType: 'comment', targetId: item.id, action: 'reject_media' }
-          }).then(function (res) {
-            if (res.ok) {
-              item.media.status = 'rejected';
-              showToast('Image rejected and purged from D1');
-              markHandledAndAdvance('Rejected');
-            }
-          }).finally(function () { btn.disabled = false; });
+        rail.appendChild(makeActionBtn('Reject Image', 'is-danger', 'x', function () {
+          const prevHandled = card.classList.contains('is-handled');
+          item.media.status = 'rejected';
+          showToast('Image rejected');
+          markHandledAndAdvance('Rejected');
+          runInBackground(function () {
+            return modFetch('/admin/community/moderate', {
+              method: 'POST',
+              body: { targetType: 'comment', targetId: item.id, action: 'reject_media' }
+            });
+          }, function () {
+            item.media.status = 'pending';
+            rollbackHandled(prevHandled);
+          });
         }));
       }
 
       if (!item.parentId) {
-        rail.appendChild(makeActionBtn(item.isPinned ? 'Unpin' : 'Pin Thread', '', function (btn) {
-          const act = item.isPinned ? 'unpin' : 'pin';
-          btn.disabled = true;
-          modFetch('/admin/community/moderate', {
-            method: 'POST',
-            body: { targetType: 'comment', targetId: item.id, action: act }
-          }).then(function (res) {
-            if (res.ok) {
-              item.isPinned = act === 'pin';
-              btn.textContent = item.isPinned ? 'Unpin' : 'Pin Thread';
-              showToast(item.isPinned ? 'Discussion pinned to top' : 'Discussion unpinned');
-            }
-          }).finally(function () { btn.disabled = false; });
+        rail.appendChild(makeActionBtn(item.isPinned ? 'Unpin' : 'Pin Thread', '', 'p', function (btn) {
+          const prevPinned = Boolean(item.isPinned);
+          const act = prevPinned ? 'unpin' : 'pin';
+          item.isPinned = !prevPinned;
+          setRailBtnLabel(btn, item.isPinned ? 'Unpin' : 'Pin Thread', 'p');
+          showToast(item.isPinned ? 'Pinned to top' : 'Unpinned');
+          runInBackground(function () {
+            return modFetch('/admin/community/moderate', {
+              method: 'POST',
+              body: { targetType: 'comment', targetId: item.id, action: act }
+            });
+          }, function () {
+            item.isPinned = prevPinned;
+            setRailBtnLabel(btn, item.isPinned ? 'Unpin' : 'Pin Thread', 'p');
+          });
         }));
       }
 
-      const repliesBtn = makeActionBtn('Replies (' + Number(item.replyCount || 0) + ')', '', function (btn) {
+      const repliesBtn = makeActionBtn('Replies (' + Number(item.replyCount || 0) + ')', '', 's', function (btn) {
         toggleRepliesDrawer(item, repliesDrawer, btn);
       });
       rail.appendChild(repliesBtn);
 
-      rail.appendChild(makeActionBtn('Reply', '', function () {
+      rail.appendChild(makeActionBtn('Reply', '', 'r', function () {
         maintainerReplyBox.hidden = !maintainerReplyBox.hidden;
         if (!maintainerReplyBox.hidden) mText.focus();
       }));
 
       if (Number(item.flagCount || 0) > 0) {
-        rail.appendChild(makeActionBtn('Keep & Clear Flags', 'is-approve', function (btn) {
-          btn.disabled = true;
-          modFetch('/admin/community/moderate', {
-            method: 'POST',
-            body: { targetType: 'comment', targetId: item.id, action: 'dismiss_flags' }
-          }).then(function (res) {
-            if (res.ok) {
-              item.flagCount = 0;
-              showToast('Flags cleared & archived');
-              markHandledAndAdvance('Kept');
-            }
-          }).finally(function () { btn.disabled = false; });
+        rail.appendChild(makeActionBtn('Keep & Clear', 'is-approve', item.media && item.media.status === 'pending' ? '' : 'a', function () {
+          const prevHandled = card.classList.contains('is-handled');
+          const prevFlags = item.flagCount;
+          item.flagCount = 0;
+          showToast('Flags cleared');
+          markHandledAndAdvance('Kept');
+          runInBackground(function () {
+            return modFetch('/admin/community/moderate', {
+              method: 'POST',
+              body: { targetType: 'comment', targetId: item.id, action: 'dismiss_flags' }
+            });
+          }, function () {
+            item.flagCount = prevFlags;
+            rollbackHandled(prevHandled);
+          });
         }));
       }
 
-      rail.appendChild(makeActionBtn('Archive', '', function (btn) {
-        btn.disabled = true;
-        modFetch('/admin/community/moderate', {
-          method: 'POST',
-          body: { targetType: 'comment', targetId: item.id, action: 'archive' }
-        }).then(function (res) {
-          if (res.ok) {
-            showToast('Archived');
-            markHandledAndAdvance('Archived');
-          }
-        }).finally(function () { btn.disabled = false; });
+      rail.appendChild(makeActionBtn('Archive', '', 'n', function () {
+        const prevHandled = card.classList.contains('is-handled');
+        showToast('Archived');
+        markHandledAndAdvance('Archived');
+        runInBackground(function () {
+          return modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'comment', targetId: item.id, action: 'archive' }
+          });
+        }, function () {
+          rollbackHandled(prevHandled);
+        });
       }));
 
-      rail.appendChild(makeActionBtn(item.status === 'hidden' ? 'Restore' : 'Hide', 'is-warn', function (btn) {
-        const act = item.status === 'hidden' ? 'restore' : 'hide';
-        btn.disabled = true;
-        modFetch('/admin/community/moderate', {
-          method: 'POST',
-          body: { targetType: 'comment', targetId: item.id, action: act }
-        }).then(function (res) {
-          if (res.ok) {
-            item.status = act === 'hide' ? 'hidden' : 'active';
-            btn.textContent = item.status === 'hidden' ? 'Restore' : 'Hide';
-            showToast(act === 'hide' ? 'Comment hidden' : 'Comment restored');
-            if (act === 'hide') markHandledAndAdvance('Hidden');
-          }
-        }).finally(function () { btn.disabled = false; });
+      rail.appendChild(makeActionBtn(item.status === 'hidden' ? 'Restore' : 'Hide', 'is-warn', 'h', function (btn) {
+        const prevStatus = item.status;
+        const prevHandled = card.classList.contains('is-handled');
+        const act = prevStatus === 'hidden' ? 'restore' : 'hide';
+        item.status = act === 'hide' ? 'hidden' : 'active';
+        setRailBtnLabel(btn, item.status === 'hidden' ? 'Restore' : 'Hide', 'h');
+        showToast(act === 'hide' ? 'Hidden' : 'Restored');
+        if (act === 'hide') markHandledAndAdvance('Hidden');
+        runInBackground(function () {
+          return modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'comment', targetId: item.id, action: act }
+          });
+        }, function () {
+          item.status = prevStatus;
+          setRailBtnLabel(btn, item.status === 'hidden' ? 'Restore' : 'Hide', 'h');
+          rollbackHandled(prevHandled);
+        });
       }));
 
-      rail.appendChild(makeActionBtn('Delete', 'is-danger', function (btn) {
+      rail.appendChild(makeActionBtn('Delete', 'is-danger', 'd', function (btn) {
         if (!pendingDeleteConfirm.get(item.id)) {
           pendingDeleteConfirm.set(item.id, true);
-          btn.textContent = 'Confirm Delete';
+          setRailBtnLabel(btn, 'Confirm Delete', 'd');
+          showToast('Press D or click Delete again to confirm');
           setTimeout(function () {
             pendingDeleteConfirm.delete(item.id);
-            if (btn.isConnected) btn.textContent = 'Delete';
+            if (btn.isConnected) setRailBtnLabel(btn, 'Delete', 'd');
           }, 3500);
           return;
         }
         pendingDeleteConfirm.delete(item.id);
-        btn.disabled = true;
-        modFetch('/admin/community/moderate', {
-          method: 'POST',
-          body: { targetType: 'comment', targetId: item.id, action: 'delete' }
-        }).then(function (res) {
-          if (res.ok) {
-            showToast('Comment deleted');
-            markHandledAndAdvance('Deleted');
-          }
-        }).finally(function () { btn.disabled = false; });
+        setRailBtnLabel(btn, 'Delete', 'd');
+        const prevHandled = card.classList.contains('is-handled');
+        showToast('Deleted');
+        markHandledAndAdvance('Deleted');
+        runInBackground(function () {
+          return modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'comment', targetId: item.id, action: 'delete' }
+          });
+        }, function () {
+          rollbackHandled(prevHandled);
+        });
       }));
     } else if (item.itemType === 'request') {
-      rail.appendChild(makeActionBtn('Fulfill', 'is-approve', function (btn) {
-        btn.disabled = true;
-        modFetch('/admin/community/moderate', {
-          method: 'POST',
-          body: { targetType: 'request', targetId: item.id, action: 'fulfill' }
-        }).then(function (res) {
-          if (res.ok) {
-            showToast('Request marked fulfilled');
-            markHandledAndAdvance('Fulfilled');
-          }
-        }).finally(function () { btn.disabled = false; });
+      rail.appendChild(makeActionBtn('Fulfill', 'is-approve', 'a', function () {
+        const prevHandled = card.classList.contains('is-handled');
+        showToast('Fulfilled');
+        markHandledAndAdvance('Fulfilled');
+        runInBackground(function () {
+          return modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'request', targetId: item.id, action: 'fulfill' }
+          });
+        }, function () { rollbackHandled(prevHandled); });
       }));
-      rail.appendChild(makeActionBtn('Archive', '', function (btn) {
-        btn.disabled = true;
-        modFetch('/admin/community/moderate', {
-          method: 'POST',
-          body: { targetType: 'request', targetId: item.id, action: 'archive' }
-        }).then(function (res) {
-          if (res.ok) {
-            showToast('Request archived');
-            markHandledAndAdvance('Archived');
-          }
-        }).finally(function () { btn.disabled = false; });
+      rail.appendChild(makeActionBtn('Archive', '', 'n', function () {
+        const prevHandled = card.classList.contains('is-handled');
+        showToast('Archived');
+        markHandledAndAdvance('Archived');
+        runInBackground(function () {
+          return modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'request', targetId: item.id, action: 'archive' }
+          });
+        }, function () { rollbackHandled(prevHandled); });
       }));
-      rail.appendChild(makeActionBtn(item.status === 'hidden' ? 'Restore' : 'Hide', 'is-warn', function (btn) {
-        const act = item.status === 'hidden' ? 'restore' : 'hide';
-        btn.disabled = true;
-        modFetch('/admin/community/moderate', {
-          method: 'POST',
-          body: { targetType: 'request', targetId: item.id, action: act }
-        }).then(function (res) {
-          if (res.ok) {
-            item.status = act === 'hide' ? 'hidden' : 'open';
-            showToast(act === 'hide' ? 'Request hidden' : 'Request restored');
-            if (act === 'hide') markHandledAndAdvance('Hidden');
-          }
-        }).finally(function () { btn.disabled = false; });
+      rail.appendChild(makeActionBtn(item.status === 'hidden' ? 'Restore' : 'Hide', 'is-warn', 'h', function (btn) {
+        const prevStatus = item.status;
+        const prevHandled = card.classList.contains('is-handled');
+        const act = prevStatus === 'hidden' ? 'restore' : 'hide';
+        item.status = act === 'hide' ? 'hidden' : 'open';
+        setRailBtnLabel(btn, item.status === 'hidden' ? 'Restore' : 'Hide', 'h');
+        showToast(act === 'hide' ? 'Hidden' : 'Restored');
+        if (act === 'hide') markHandledAndAdvance('Hidden');
+        runInBackground(function () {
+          return modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'request', targetId: item.id, action: act }
+          });
+        }, function () {
+          item.status = prevStatus;
+          setRailBtnLabel(btn, item.status === 'hidden' ? 'Restore' : 'Hide', 'h');
+          rollbackHandled(prevHandled);
+        });
       }));
     } else if (item.itemType === 'submission') {
-      rail.appendChild(makeActionBtn('Merged + Purge', 'is-approve', function (btn) {
-        btn.disabled = true;
-        modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
-          method: 'POST',
-          body: { status: 'merged', reviewNote: 'Merged via Moderation Deck' }
-        }).then(function (res) {
-          if (res.ok) {
-            showToast('Submission merged & D1 binary files purged');
-            markHandledAndAdvance('Merged');
-          }
-        }).finally(function () { btn.disabled = false; });
+      rail.appendChild(makeActionBtn('Merged + Purge', 'is-approve', 'a', function () {
+        const prevHandled = card.classList.contains('is-handled');
+        showToast('Merged & files purged');
+        markHandledAndAdvance('Merged');
+        runInBackground(function () {
+          return modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
+            method: 'POST',
+            body: { status: 'merged', reviewNote: 'Merged via Moderation Deck' }
+          });
+        }, function () { rollbackHandled(prevHandled); });
       }));
-      rail.appendChild(makeActionBtn('Approve', '', function (btn) {
-        btn.disabled = true;
-        modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
-          method: 'POST',
-          body: { status: 'approved', reviewNote: 'Approved for merge' }
-        }).then(function (res) {
-          if (res.ok) {
-            showToast('Submission approved');
-            markHandledAndAdvance('Approved');
-          }
-        }).finally(function () { btn.disabled = false; });
+      rail.appendChild(makeActionBtn('Approve', '', 'n', function () {
+        const prevHandled = card.classList.contains('is-handled');
+        showToast('Approved');
+        markHandledAndAdvance('Approved');
+        runInBackground(function () {
+          return modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
+            method: 'POST',
+            body: { status: 'approved', reviewNote: 'Approved for merge' }
+          });
+        }, function () { rollbackHandled(prevHandled); });
       }));
-      rail.appendChild(makeActionBtn('Reject + Purge', 'is-danger', function (btn) {
-        btn.disabled = true;
-        modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
-          method: 'POST',
-          body: { status: 'rejected', reviewNote: 'Declined via Moderation Deck' }
-        }).then(function (res) {
-          if (res.ok) {
-            showToast('Submission rejected & D1 files purged');
-            markHandledAndAdvance('Rejected');
-          }
-        }).finally(function () { btn.disabled = false; });
+      rail.appendChild(makeActionBtn('Reject + Purge', 'is-danger', 'd', function () {
+        const prevHandled = card.classList.contains('is-handled');
+        showToast('Rejected & files purged');
+        markHandledAndAdvance('Rejected');
+        runInBackground(function () {
+          return modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
+            method: 'POST',
+            body: { status: 'rejected', reviewNote: 'Declined via Moderation Deck' }
+          });
+        }, function () { rollbackHandled(prevHandled); });
       }));
     }
 
@@ -1061,17 +1126,40 @@
     });
   }
 
-  // Desktop keyboard navigation for rapid TikTok-style triage
+  // Desktop keyboard navigation & instant hotkeys for rapid TikTok-style triage
   document.addEventListener('keydown', function (e) {
-    if (appShell.hidden) return;
+    if (appShell.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = (e.target && e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (e.key === 'j' || e.key === 'ArrowDown') {
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+      if (e.key === 'Escape') {
+        e.target.blur();
+        const form = e.target.closest('.mod-maintainer-reply');
+        if (form) form.hidden = true;
+      }
+      return;
+    }
+    const key = String(e.key || '').toLowerCase();
+    if (key === 'j' || e.key === 'ArrowDown') {
       e.preventDefault();
       scrollToCardIndex(activeCardIndex + 1);
-    } else if (e.key === 'k' || e.key === 'ArrowUp') {
+      return;
+    }
+    if (key === 'k' || e.key === 'ArrowUp') {
       e.preventDefault();
       scrollToCardIndex(activeCardIndex - 1);
+      return;
+    }
+    if (['n', 'h', 'd', 's', 'p', 'a', 'r', 'x'].includes(key)) {
+      const activeCard = deckFeed.querySelector('.mod-snap-card[data-card-index="' + activeCardIndex + '"]');
+      if (!activeCard) return;
+      const btn = activeCard.querySelector('.mod-rail-btn[data-hotkey="' + key + '"]');
+      if (btn) {
+        e.preventDefault();
+        btn.click();
+      } else if (key === 'n') {
+        e.preventDefault();
+        scrollToCardIndex(activeCardIndex + 1);
+      }
     }
   });
 
