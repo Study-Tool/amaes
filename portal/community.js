@@ -736,17 +736,17 @@
   const FORUM_CHANNELS = [
     {
       code: 'GENERAL',
-      label: 'General Lounge',
+      label: 'General',
       placeholder: 'Start a discussion about AMAOEd, AMAES, exams, or general study tips...'
     },
     {
       code: 'TOOLKIT',
-      label: 'Extension & Site Feedback',
-      placeholder: 'Ask about the browser extension, report a site issue, or suggest a feature...'
+      label: 'Help & Feedback',
+      placeholder: 'Have a question about the website or extension, or want to suggest a feature?'
     },
     {
       code: 'SHS',
-      label: 'Senior High School (SHS)',
+      label: 'Senior High (SHS)',
       placeholder: 'Discuss Grade 11 & 12 strands, subjects, or SHS study tips...'
     }
   ];
@@ -846,7 +846,7 @@
     const titleWrap = document.createElement('div');
     titleWrap.className = 'discussion-title-wrap';
     const h2 = document.createElement('h2');
-    h2.textContent = isSiteForum ? 'Site Forum' : 'Course Discussion';
+    h2.textContent = isSiteForum ? 'Forum' : 'Course Discussion';
     const countBadge = document.createElement('span');
     countBadge.className = 'discussion-count-pill';
     countBadge.id = 'discussionCountBadge';

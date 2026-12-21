@@ -241,9 +241,9 @@
         recentDiscEl.appendChild(empty);
       } else {
         const FORUM_LABELS = {
-          GENERAL: 'General Lounge',
-          TOOLKIT: 'Extension & Site Feedback',
-          SHS: 'Senior High School (SHS)'
+          GENERAL: 'General',
+          TOOLKIT: 'Help & Feedback',
+          SHS: 'Senior High (SHS)'
         };
         const frag = document.createDocumentFragment();
         comments.forEach(function (c) {

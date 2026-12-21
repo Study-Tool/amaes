@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Community Discussions &amp; Course Requests — AMAES Toolkit</title>
-  <meta name="description" content="Join AMAOEd and AMAES course discussions, see active study threads, and request missing subjects or upvote open requests.">
+  <title>Forum, Course Requests &amp; Contributions — AMAES Toolkit</title>
+  <meta name="description" content="Join the AMAES Toolkit Forum, ask questions about the site or extension, request missing subjects, or contribute quiz answers.">
   <meta name="robots" content="index, follow">
   <meta name="amaes-version" content="0.1.12">
   <meta name="amaes-root" content=".">
@@ -12,12 +12,12 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:url" content="https://study-tool-amaes.pages.dev/community">
-  <meta property="og:title" content="Community Discussions &amp; Course Requests — AMAES Toolkit">
-  <meta property="og:description" content="Join AMAOEd and AMAES course discussions, browse active study threads, and request missing subjects.">
+  <meta property="og:title" content="Forum, Course Requests &amp; Contributions — AMAES Toolkit">
+  <meta property="og:description" content="Join the AMAES Toolkit Forum, request missing subjects, or contribute quiz answers.">
   <meta property="og:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Community Discussions &amp; Course Requests — AMAES Toolkit">
-  <meta name="twitter:description" content="Active AMAOEd &amp; AMAES course discussions and missing course requests.">
+  <meta name="twitter:title" content="Forum, Course Requests &amp; Contributions — AMAES Toolkit">
+  <meta name="twitter:description" content="AMAES Toolkit Forum, course requests, and manual answer contributions.">
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
   <link rel="stylesheet" href="assets/site.5dd4bd8b.css">
@@ -29,12 +29,11 @@
       <a class="github-link" href="/" data-local-href="index.html">Home</a>
       <a class="github-link" href="/courses/" data-local-href="courses/index.html">Courses</a>
       <a class="github-link" href="/programs/" data-local-href="programs/index.html">Programs</a>
-      <a class="github-link" href="/search" data-local-href="search.html">Search All</a>
-      <a class="github-link active" href="/community" data-local-href="community.html" aria-current="page">Community</a>
+      <a class="github-link" href="/search" data-local-href="search.html">Search</a>
+      <a class="github-link active" href="/community" data-local-href="community.html" aria-current="page">Forum</a>
       <a class="github-link" href="/community#contribute" data-local-href="community.html#contribute">Contribute</a>
       <a class="github-link" href="/install" data-local-href="install.html">Get Extension</a>
       <a class="github-link" href="/dashboard" data-local-href="dashboard.html">Dashboard</a>
-      <a class="github-link" href="/#terms" data-local-href="index.html#terms">Terms of Use</a>
     </nav>
     <div class="topbar-actions">
       <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light</button>
@@ -48,19 +47,19 @@
 
   <main>
     <section class="courses-hero requests-hero">
-      <div class="eyebrow courses-kicker">Community · <span data-live-courses>134</span> Courses · Discussions, Requests &amp; Contributions</div>
-      <h1>Community Hub</h1>
-      <div class="course-view-tabs" id="communityHubTabs" role="tablist" aria-label="Community sections">
-        <button type="button" class="course-view-tab active" data-hub-tab="discussions" role="tab" aria-selected="true">Discussions <span id="hubDiscussionsCount"></span></button>
-        <button type="button" class="course-view-tab" data-hub-tab="requests" role="tab" aria-selected="false">Open Requests <span id="hubRequestsCount"></span></button>
-        <button type="button" class="course-view-tab" data-hub-tab="contribute" role="tab" aria-selected="false">Contribute Answers</button>
+      <div class="eyebrow courses-kicker">Forum · <span data-live-courses>134</span> Courses · Discussions, Requests &amp; Contributions</div>
+      <h1>Forum</h1>
+      <div class="course-view-tabs" id="communityHubTabs" role="tablist" aria-label="Forum sections">
+        <button type="button" class="course-view-tab active" data-hub-tab="discussions" role="tab" aria-selected="true">Forum <span id="hubDiscussionsCount"></span></button>
+        <button type="button" class="course-view-tab" data-hub-tab="requests" role="tab" aria-selected="false">Requests <span id="hubRequestsCount"></span></button>
+        <button type="button" class="course-view-tab" data-hub-tab="contribute" role="tab" aria-selected="false">Contribute</button>
       </div>
     </section>
 
-    <section id="hubDiscussionsPane" class="community-hub-pane" aria-label="Site forum and active course discussions">
-      <section class="course-discussion is-primary-view site-forum-section" id="siteForumSection" aria-label="Site Forum">
+    <section id="hubDiscussionsPane" class="community-hub-pane" aria-label="Forum and active course discussions">
+      <section class="course-discussion is-primary-view site-forum-section" id="siteForumSection" aria-label="Forum">
         <div class="discussion-head">
-          <h2>Site Forum</h2>
+          <h2>Forum</h2>
         </div>
       </section>
 
@@ -212,7 +211,7 @@
       <ul>
         <li><a href="/courses/" data-local-href="courses/index.html">Courses</a></li>
         <li><a href="/programs/" data-local-href="programs/index.html">Academic Programs</a></li>
-        <li><a href="/community" data-local-href="community.html">Community &amp; Requests</a></li>
+        <li><a href="/community" data-local-href="community.html">Forum &amp; Requests</a></li>
         <li><a href="/community#contribute" data-local-href="community.html#contribute">Contribute Answers</a></li>
         <li><a href="/courses/other/uncategorized" data-local-href="courses/other/uncategorized.html">Uncategorized Archive</a></li>
       </ul>
@@ -245,7 +244,7 @@
 <!-- PORTAL:FOOTER:END -->
 
   <script src="assets/site.7b2f6aae.js" defer></script>
-  <script src="assets/community.44d61492.js" defer></script>
-  <script src="assets/requests.791f9958.js" defer></script>
+  <script src="assets/community.0bd1e893.js" defer></script>
+  <script src="assets/requests.56eda99a.js" defer></script>
 </body>
 </html>

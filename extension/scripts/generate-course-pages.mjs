@@ -149,7 +149,7 @@ const DEFAULT_FOOTER_TEMPLATE = `<footer class="site-footer">
       <ul>
         <li><a href="/courses/" data-local-href="{{COURSES_REL}}">Courses</a></li>
         <li><a href="/programs/" data-local-href="{{PROGRAMS_REL}}">Academic Programs</a></li>
-        <li><a href="/community" data-local-href="{{ROOT_REL}}community.html">Community &amp; Requests</a></li>
+        <li><a href="/community" data-local-href="{{ROOT_REL}}community.html">Forum &amp; Requests</a></li>
         <li><a href="/community#contribute" data-local-href="{{ROOT_REL}}community.html#contribute">Contribute Answers</a></li>
         <li><a href="/courses/other/uncategorized" data-local-href="{{COURSES_REL_DIR}}other/uncategorized.html">Uncategorized Archive</a></li>
       </ul>
@@ -224,12 +224,11 @@ export function renderUnifiedHeader({ rootRel, coursesRel, programsRel, activeSe
       <a class="github-link${isHome ? ' active' : ''}" href="/" data-local-href="${rootRel}index.html"${isHome ? ' aria-current="page"' : ''}>Home</a>
       <a class="github-link${isCourses ? ' active' : ''}" href="/courses/" data-local-href="${coursesRel}"${isCourses ? ' aria-current="page"' : ''}>Courses</a>
       <a class="github-link${isPrograms ? ' active' : ''}" href="/programs/" data-local-href="${resolvedProgramsRel}"${isPrograms ? ' aria-current="page"' : ''}>Programs</a>
-      <a class="github-link${isSearch ? ' active' : ''}" href="/search" data-local-href="${rootRel}search.html"${isSearch ? ' aria-current="page"' : ''}>Search All</a>
-      <a class="github-link${isCommunity ? ' active' : ''}" href="/community" data-local-href="${rootRel}community.html"${isCommunity ? ' aria-current="page"' : ''}>Community</a>
+      <a class="github-link${isSearch ? ' active' : ''}" href="/search" data-local-href="${rootRel}search.html"${isSearch ? ' aria-current="page"' : ''}>Search</a>
+      <a class="github-link${isCommunity ? ' active' : ''}" href="/community" data-local-href="${rootRel}community.html"${isCommunity ? ' aria-current="page"' : ''}>Forum</a>
       <a class="github-link" href="/community#contribute" data-local-href="${rootRel}community.html#contribute">Contribute</a>
       <a class="github-link${isInstall ? ' active' : ''}" href="/install" data-local-href="${rootRel}install.html"${isInstall ? ' aria-current="page"' : ''}>Get Extension</a>
       <a class="github-link${isDashboard ? ' active' : ''}" href="/dashboard" data-local-href="${rootRel}dashboard.html"${isDashboard ? ' aria-current="page"' : ''}>Dashboard</a>
-      <a class="github-link" href="/#terms" data-local-href="${rootRel}index.html#terms">Terms of Use</a>
     </nav>
     <div class="topbar-actions">
       <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light</button>

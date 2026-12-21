@@ -175,12 +175,11 @@
       <a class="github-link active" href="/" data-local-href="index.html" aria-current="page">Home</a>
       <a class="github-link" href="/courses/" data-local-href="courses/index.html">Courses</a>
       <a class="github-link" href="/programs/" data-local-href="programs/index.html">Programs</a>
-      <a class="github-link" href="/search" data-local-href="search.html">Search All</a>
-      <a class="github-link" href="/community" data-local-href="community.html">Community</a>
+      <a class="github-link" href="/search" data-local-href="search.html">Search</a>
+      <a class="github-link" href="/community" data-local-href="community.html">Forum</a>
       <a class="github-link" href="/community#contribute" data-local-href="community.html#contribute">Contribute</a>
       <a class="github-link" href="/install" data-local-href="install.html">Get Extension</a>
       <a class="github-link" href="/dashboard" data-local-href="dashboard.html">Dashboard</a>
-      <a class="github-link" href="/#terms" data-local-href="index.html#terms">Terms of Use</a>
     </nav>
     <div class="topbar-actions">
       <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light</button>
@@ -207,7 +206,6 @@
         <div class="landing-cta-row">
           <a class="button primary landing-btn cta-install" href="/install">Get Free Extension (60s)</a>
           <a class="button outline landing-btn cta-search" href="/courses/">Search Course Answers</a>
-          <a class="button outline landing-btn" href="/community#contribute" data-local-href="community.html#contribute">Contribute Answers</a>
         </div>
         <p class="mobile-ext-note">Browser extensions install on Windows, Mac, or Linux laptops. Tap <strong>Search Course Answers</strong> above to look up answers right on your phone.</p>
 
@@ -253,13 +251,6 @@
         <p class="muted">Works on Chrome, Edge, Brave, Opera, and Firefox (109+) · <a class="inline-text-link" href="/install">Go to 3-step install guide</a></p>
       </div>
     </section>
-
-    <aside class="migration-notice" aria-label="Active extension status and legacy migration notice">
-      <div class="migration-badge">OFFICIAL ACTIVE SITE · REPLACES OLD USERSCRIPT</div>
-      <div class="migration-copy">
-        <strong>AMAES Toolkit is actively maintained at <code>study-tool-amaes.pages.dev</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a>.</strong> Install directly from the <a href="/install">Get Extension page</a>—no Violentmonkey or Tampermonkey needed. (The older userscript <code>Acads-Tools/amaes-toolkit</code>, its Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> have been retired.)
-      </div>
-    </aside>
 
     <!-- PORTAL:POPULAR:START -->
   <section class="popular-showcase" aria-label="Most Verified Courses and Academic Programs">
@@ -363,16 +354,16 @@
   </section>
   <!-- PORTAL:POPULAR:END -->
 
-    <section class="popular-showcase home-community-pulse" id="homeCommunityPulse" aria-label="Active Community Discussions and Requests">
+    <section class="popular-showcase home-community-pulse" id="homeCommunityPulse" aria-label="Forum Discussions and Course Requests">
       <div class="popular-showcase-head">
         <div>
-          <div class="card-kicker">COMMUNITY ACTIVITY</div>
-          <h2>Most Active Discussions &amp; Open Requests</h2>
+          <div class="card-kicker">FORUM &amp; REQUESTS</div>
+          <h2>Active Forum &amp; Open Requests</h2>
         </div>
         <div class="home-community-links">
-          <a class="button outline compact-btn" href="/community" data-local-href="community.html">All Discussions</a>
-          <a class="button outline compact-btn" href="/community#requests" data-local-href="community.html#requests">Request a Course</a>
-          <a class="button primary compact-btn" href="/community#contribute" data-local-href="community.html#contribute">Contribute Answers</a>
+          <a class="button outline compact-btn" href="/community" data-local-href="community.html">Open Forum</a>
+          <a class="button outline compact-btn" href="/community#requests" data-local-href="community.html#requests">Requests</a>
+          <a class="button primary compact-btn" href="/community#contribute" data-local-href="community.html#contribute">Contribute</a>
         </div>
       </div>
       <div class="home-community-grid">
@@ -427,6 +418,13 @@
           <p>Auto-highlights correct choices on Moodle, with instant shortcuts like <kbd>C</kbd> to copy for AI, <kbd>V</kbd> to paste answers, and 1-click lecture completion.</p>
         </div>
       </div>
+
+      <aside class="migration-notice" aria-label="Active extension status and legacy migration notice">
+        <div class="migration-badge">OFFICIAL ACTIVE SITE · REPLACES OLD USERSCRIPT</div>
+        <div class="migration-copy">
+          <strong>AMAES Toolkit is actively maintained at <code>study-tool-amaes.pages.dev</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a>.</strong> Install directly from the <a href="/install">Get Extension page</a>—no Violentmonkey or Tampermonkey needed. (The older userscript <code>Acads-Tools/amaes-toolkit</code>, its Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> have been retired.)
+        </div>
+      </aside>
 
       <div class="entity-comparison" aria-label="Legacy userscript vs official extension comparison">
         <div class="entity-comparison-header">
@@ -524,6 +522,10 @@
           <p>Search verified course answers directly on <a href="/courses/">Courses</a> (covering <strong data-live-courses>134</strong> courses and <strong data-live-verified>11,430</strong> verified answers), check the <a href="/dashboard">Dashboard</a>, or inspect the raw archive at <a id="about-database-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Study-Tool/database</a>.</p>
         </div>
       </div>
+      <div class="extension-upsell home-contrib-bar">
+        <p><strong>Still have a question or feedback?</strong> Ask in the Forum — get help with the extension, suggest features, or chat with other students.</p>
+        <a class="button primary compact-btn" href="/community?channel=TOOLKIT#siteForumSection" data-local-href="community.html?channel=TOOLKIT#siteForumSection">Ask in the Forum</a>
+      </div>
     </section>
 
     <section class="action-card qr-card" id="share-step" aria-label="Share AMAES Toolkit">
@@ -564,7 +566,7 @@
       <ul>
         <li><a href="/courses/" data-local-href="courses/index.html">Courses</a></li>
         <li><a href="/programs/" data-local-href="programs/index.html">Academic Programs</a></li>
-        <li><a href="/community" data-local-href="community.html">Community &amp; Requests</a></li>
+        <li><a href="/community" data-local-href="community.html">Forum &amp; Requests</a></li>
         <li><a href="/community#contribute" data-local-href="community.html#contribute">Contribute Answers</a></li>
         <li><a href="/courses/other/uncategorized" data-local-href="courses/other/uncategorized.html">Uncategorized Archive</a></li>
       </ul>
