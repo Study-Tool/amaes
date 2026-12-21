@@ -1107,15 +1107,16 @@
         infoRow.className = 'mod-ticket-info-row';
         const hintChip = document.createElement('span');
         hintChip.className = 'mod-ticket-chip';
-        hintChip.textContent = 'Reply contact: ' + item.contactHint;
+        const isEmailHint = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.contactHint);
+        hintChip.textContent = (isEmailHint ? 'Email: ' : 'Contact: ') + item.contactHint;
         const copyContactBtn = document.createElement('button');
         copyContactBtn.type = 'button';
         copyContactBtn.className = 'button outline compact-btn';
-        copyContactBtn.textContent = 'Copy';
+        copyContactBtn.textContent = isEmailHint ? 'Copy Email' : 'Copy';
         copyContactBtn.addEventListener('click', function () {
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(item.contactHint).then(function () {
-              showToast('Contact copied');
+              showToast(isEmailHint ? 'Email copied' : 'Contact copied');
             }).catch(function () {});
           }
         });

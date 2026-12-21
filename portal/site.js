@@ -1508,6 +1508,7 @@
 
         // MODE B: NEW TICKET FORM
         if (activeModalMode === 'new') {
+          const formOpenedAt = Date.now();
           const guestSession = getSavedGuestSession();
           const form = document.createElement('form');
           form.className = 'contact-form';
@@ -1553,11 +1554,12 @@
           const hintField = document.createElement('label');
           hintField.className = 'request-field';
           const hintLbl = document.createElement('span');
-          hintLbl.textContent = 'External Reply Contact (optional)';
+          hintLbl.textContent = 'Email (optional)';
           const hintInput = document.createElement('input');
-          hintInput.type = 'text';
+          hintInput.type = 'email';
           hintInput.maxLength = 120;
-          hintInput.placeholder = 'Optional email or Discord (not needed if you reply in this ticket)';
+          hintInput.autocomplete = 'email';
+          hintInput.placeholder = 'you@example.com (optional — you can also chat right here in this ticket)';
           hintField.appendChild(hintLbl);
           hintField.appendChild(hintInput);
           form.appendChild(hintField);
@@ -1651,14 +1653,20 @@
               errEl.textContent = 'Please enter at least 10 characters.';
               return;
             }
+            const emailVal = hintInput.value.trim();
+            if (emailVal && !/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,24}$/.test(emailVal)) {
+              errEl.textContent = 'Enter a valid email address or leave Email blank.';
+              return;
+            }
             const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
             const payload = {
               category: catSel.value,
               senderLabel: nameInput.value.trim(),
-              contactHint: hintInput.value.trim(),
+              email: emailVal,
               pagePath: (window.location.pathname || '/') + (window.location.hash && window.location.hash !== '#contact-maintainer' ? window.location.hash : ''),
               message: msgVal,
-              website: hp.value
+              website: hp.value,
+              formOpenedAt: formOpenedAt
             };
             if (guestSession.sessionToken) {
               headers['X-AMAES-Guest-Session'] = guestSession.sessionToken;
