@@ -4191,6 +4191,14 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   margin-top: 2px;
 }
 
+.share-simple-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 10px;
+}
+
 .qa-badge.is-coming-soon {
   background: var(--disclaimer-pill-bg);
   border-color: var(--disclaimer-border);

@@ -645,13 +645,58 @@
     });
   });
 
-  // 10. QR Modal
+  // 10. Simple Share Actions & QR Modal
+  const SHARE_URL = 'https://study-tool-amaes.pages.dev/';
+  const shareCopyBtn = document.getElementById('share-copy-link-btn');
+  const shareNativeBtn = document.getElementById('share-native-btn');
+  const shareQrOpenBtn = document.getElementById('share-qr-open-btn');
   const qrLink = document.getElementById('qr-card-link');
   const qrModal = document.getElementById('qr-modal');
   const qrModalClose = document.getElementById('qr-modal-close');
   const qrModalDismiss = document.getElementById('qr-modal-dismiss-btn');
   const qrModalFullscreen = document.getElementById('qr-modal-fullscreen-btn');
   const qrModalFullscreenText = document.getElementById('qr-modal-fullscreen-text');
+
+  if (shareCopyBtn) {
+    shareCopyBtn.addEventListener('click', function () {
+      const markCopied = function () {
+        shareCopyBtn.textContent = 'Link Copied';
+        setTimeout(function () { shareCopyBtn.textContent = 'Copy Link'; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(SHARE_URL).then(markCopied).catch(function () {
+          const tmp = document.createElement('textarea');
+          tmp.value = SHARE_URL;
+          tmp.style.position = 'fixed';
+          tmp.style.opacity = '0';
+          document.body.appendChild(tmp);
+          tmp.select();
+          try { if (document.execCommand('copy')) markCopied(); } catch (_) {}
+          tmp.remove();
+        });
+      } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = SHARE_URL;
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        try { if (document.execCommand('copy')) markCopied(); } catch (_) {}
+        tmp.remove();
+      }
+    });
+  }
+
+  if (shareNativeBtn && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    shareNativeBtn.hidden = false;
+    shareNativeBtn.addEventListener('click', function () {
+      navigator.share({
+        title: 'AMAES Toolkit',
+        text: 'Free AMAOEd & AMAES course answers and study toolkit',
+        url: SHARE_URL
+      }).catch(function () {});
+    });
+  }
 
   function openQrModal(e) {
     if (!qrModal) return;
@@ -686,6 +731,7 @@
   }
 
   if (qrLink) qrLink.addEventListener('click', openQrModal);
+  if (shareQrOpenBtn) shareQrOpenBtn.addEventListener('click', openQrModal);
   if (qrModalClose) qrModalClose.addEventListener('click', closeQrModal);
   if (qrModalDismiss) qrModalDismiss.addEventListener('click', closeQrModal);
   if (qrModalFullscreen) qrModalFullscreen.addEventListener('click', toggleFullscreen);
