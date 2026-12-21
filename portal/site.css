@@ -2645,6 +2645,74 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   }
 }
 
+/* Soft Ad-Blocker Gate (5-Second Delay, Respectful & Mobile-Safe) */
+.adblock-gate-backdrop {
+  align-items: center;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  background: rgba(8, 9, 12, .78);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 18px;
+  position: fixed;
+  z-index: 9998;
+}
+
+.adblock-gate-card {
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 460px;
+  padding: 24px 22px;
+  text-align: center;
+  width: 100%;
+}
+
+.adblock-gate-card h2 {
+  color: var(--text);
+  font-size: 20px;
+  letter-spacing: -.025em;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.adblock-gate-card p {
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.adblock-gate-steps {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 10px 12px;
+}
+
+.adblock-gate-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.adblock-gate-actions .button {
+  width: 100%;
+}
+
+.adblock-gate-skip:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
 /* Unified Multi-Column Footer (full-bleed edge-to-edge surface, inner content aligned to 1200px) */
 .site-footer {
   background: var(--bg-subtle);

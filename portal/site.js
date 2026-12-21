@@ -1038,15 +1038,128 @@
     }
   } catch (_) {}
 
-  // 13. Non-intrusive ad-blocker / tracking-shield fallback reveal (Zen, Firefox ETP, Brave, uBlock)
+  // 13. Non-intrusive ad-blocker / tracking-shield detection + 5-second Soft Gate
   try {
     const adIframes = document.querySelectorAll('.sponsor-banner-frame iframe[data-aa]');
+    const pageId = (document.body && document.body.getAttribute('data-page')) || '';
+    const skipGatePages = pageId === 'mod' || pageId === 'privacy' || pageId === 'terms' || pageId === 'about';
+    const isLikelyBot = Boolean(navigator && navigator.webdriver) || /bot|crawl|spider|slurp|lighthouse|pagespeed/i.test((navigator && navigator.userAgent) || '');
+
     if (adIframes.length > 0 && window.location.protocol !== 'file:' && typeof fetch === 'function') {
+      const SOFT_GATE_KEY = 'amaes_adblock_soft_ack_at';
+      const SOFT_GATE_TTL_MS = 30 * 60 * 1000;
+
+      const openSoftAdblockGate = function () {
+        if (skipGatePages || isLikelyBot || document.getElementById('amaesAdblockGate')) return;
+        try {
+          const ackAt = Number(sessionStorage.getItem(SOFT_GATE_KEY) || 0);
+          if (Number.isFinite(ackAt) && (Date.now() - ackAt) < SOFT_GATE_TTL_MS) return;
+        } catch (_) {}
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'amaesAdblockGate';
+        backdrop.className = 'adblock-gate-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-labelledby', 'amaesAdblockGateTitle');
+
+        const card = document.createElement('div');
+        card.className = 'adblock-gate-card';
+
+        const kicker = document.createElement('span');
+        kicker.className = 'eyebrow';
+        kicker.textContent = 'SUPPORT FREE ACCESS';
+
+        const title = document.createElement('h2');
+        title.id = 'amaesAdblockGateTitle';
+        title.textContent = 'Ad Blocker or Tracking Shield Detected';
+
+        const lead = document.createElement('p');
+        lead.textContent = 'AMAES Toolkit is 100% free with zero login and zero popups, supported only by static, tracker-free banner ads (no cookies, no redirects).';
+
+        const steps = document.createElement('p');
+        steps.className = 'adblock-gate-steps';
+        steps.textContent = 'Pause your ad blocker (uBlock, Brave Shields, or browser Tracking Protection) for study-tool-amaes.pages.dev, then reload.';
+
+        const actions = document.createElement('div');
+        actions.className = 'adblock-gate-actions';
+
+        const reloadBtn = document.createElement('button');
+        reloadBtn.type = 'button';
+        reloadBtn.className = 'button primary';
+        reloadBtn.textContent = "I've Paused It — Reload";
+        reloadBtn.addEventListener('click', function () {
+          window.location.reload();
+        });
+
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'button outline adblock-gate-skip';
+        skipBtn.disabled = true;
+        let remaining = 5;
+        skipBtn.textContent = 'Continue anyway (' + remaining + 's)';
+
+        const timer = setInterval(function () {
+          remaining -= 1;
+          if (remaining <= 0) {
+            clearInterval(timer);
+            skipBtn.disabled = false;
+            skipBtn.textContent = 'Continue anyway';
+          } else {
+            skipBtn.textContent = 'Continue anyway (' + remaining + 's)';
+          }
+        }, 1000);
+
+        skipBtn.addEventListener('click', function () {
+          if (skipBtn.disabled) return;
+          clearInterval(timer);
+          try { sessionStorage.setItem(SOFT_GATE_KEY, String(Date.now())); } catch (_) {}
+          backdrop.remove();
+          document.body.style.overflow = '';
+        });
+
+        actions.appendChild(reloadBtn);
+        actions.appendChild(skipBtn);
+        card.appendChild(kicker);
+        card.appendChild(title);
+        card.appendChild(lead);
+        card.appendChild(steps);
+        card.appendChild(actions);
+        backdrop.appendChild(card);
+
+        document.body.style.overflow = 'hidden';
+        document.body.appendChild(backdrop);
+      };
+
+      const onBlocked = function () {
+        adIframes.forEach(function (frame) {
+          frame.hidden = true;
+        });
+        openSoftAdblockGate();
+      };
+
+      const checkDomCollapse = function () {
+        if (navigator && navigator.onLine === false) return false;
+        for (let i = 0; i < adIframes.length; i += 1) {
+          const f = adIframes[i];
+          if (f.hidden) return true;
+          const st = window.getComputedStyle ? window.getComputedStyle(f) : null;
+          if ((st && (st.display === 'none' || st.visibility === 'hidden')) || f.offsetHeight === 0) {
+            return true;
+          }
+        }
+        return false;
+      };
+
       fetch('https://acceptable.a-ads.com/favicon.ico', { mode: 'no-cors', cache: 'no-store' })
+        .then(function () {
+          setTimeout(function () {
+            if (checkDomCollapse()) onBlocked();
+          }, 900);
+        })
         .catch(function () {
-          adIframes.forEach(function (frame) {
-            frame.hidden = true;
-          });
+          if (navigator && navigator.onLine === false) return;
+          onBlocked();
         });
     }
   } catch (_) {}
