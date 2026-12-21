@@ -9,7 +9,7 @@
   <meta name="amaes-root" content=".">
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.e3cf293c.css">
+  <link rel="stylesheet" href="assets/site.c21eba31.css">
 </head>
 <body data-page="mod" class="mod-body">
   <section id="modAuthGate" class="mod-auth-gate" aria-label="Moderator sign-in">
@@ -43,35 +43,126 @@
       <div class="mod-hud-row">
         <div class="mod-hud-title">
           <a class="mod-home-link" href="/" data-local-href="index.html" title="Back to Portal">AMAES</a>
-          <strong>Mod Deck</strong>
+          <strong>Mod</strong>
           <span id="modPositionBadge" class="mod-hud-pill">0 / 0</span>
+          <span id="modStatusChip" class="mod-hud-pill" title="Current public community status">Live</span>
         </div>
+
+        <div class="mod-search-wrap">
+          <input id="modSearchInput" type="search" placeholder="Search subject, handle, or text..." aria-label="Filter moderation items" autocomplete="off">
+        </div>
+
         <div class="mod-hud-meters">
-          <span id="modWritesMeter" class="mod-hud-pill" title="Daily D1 community writes vs 70% automatic circuit breaker">Writes: --</span>
-          <span id="modMediaMeter" class="mod-hud-pill" title="D1 community media storage vs 300 MB hard cap">Media: --</span>
-          <button type="button" id="modPreApproveBtn" class="button outline compact-btn" title="Toggle whether guest images show immediately or require moderator pre-approval before public display">Images: Auto-Show</button>
-          <button type="button" id="modPauseBtn" class="button outline compact-btn">Community: Live</button>
-          <button type="button" id="modAutoArchiveBtn" class="button outline compact-btn is-active" aria-pressed="true" title="Automatically archives normal reviewed comments as you scroll past them. Pending images and flagged items are never auto-approved.">Auto-Archive: ON</button>
-          <button type="button" id="modUndoBtn" class="button outline compact-btn" disabled title="Undo last moderation action (Z)">Undo (Z)</button>
+          <div class="mod-view-toggle" role="group" aria-label="Layout mode">
+            <button type="button" id="modViewDeckBtn" class="mod-seg-btn is-active" aria-pressed="true" title="Vertical snap deck (V)">Deck</button>
+            <button type="button" id="modViewListBtn" class="mod-seg-btn" aria-pressed="false" title="Compact list view (V)">List</button>
+          </div>
+          <button type="button" id="modNewPostBtn" class="button primary compact-btn" title="Post official announcement or megathread as AMAES Maintainer (C)">+ Post</button>
+          <button type="button" id="modUndoBtn" class="button outline compact-btn" disabled title="Undo last moderation action (Z)">Undo</button>
           <button type="button" id="modLogBtn" class="button outline compact-btn" title="Open moderation action log (L)">Log (0)</button>
-          <button type="button" id="modRefreshBtn" class="button outline compact-btn">Refresh</button>
-          <button type="button" id="modLockBtn" class="button outline compact-btn">Lock</button>
+          <button type="button" id="modControlsBtn" class="button outline compact-btn" title="Site safety controls, quotas, backup, and shortcuts">Controls</button>
+          <button type="button" id="modRefreshBtn" class="button outline compact-btn" title="Reload queue">Refresh</button>
+          <button type="button" id="modLockBtn" class="button outline compact-btn" title="Lock console and clear key">Lock</button>
         </div>
       </div>
 
-      <div class="mod-hud-tabs" id="modFilterTabs" role="tablist" aria-label="Moderation queues">
-        <button type="button" class="qa-filter-pill active" data-mod-filter="pending" role="tab" aria-selected="true">Queue <span id="modCountPending"></span></button>
-        <button type="button" class="qa-filter-pill" data-mod-filter="media" role="tab" aria-selected="false">Pending Images <span id="modCountMedia"></span></button>
-        <button type="button" class="qa-filter-pill" data-mod-filter="flagged" role="tab" aria-selected="false">Flagged <span id="modCountFlagged"></span></button>
-        <button type="button" class="qa-filter-pill" data-mod-filter="submissions" role="tab" aria-selected="false">Contributions <span id="modCountSubs"></span></button>
-        <button type="button" class="qa-filter-pill" data-mod-filter="hidden" role="tab" aria-selected="false">Hidden <span id="modCountHidden"></span></button>
-        <button type="button" class="qa-filter-pill" data-mod-filter="archived" role="tab" aria-selected="false">Archived <span id="modCountArchived"></span></button>
-        <button type="button" class="qa-filter-pill" data-mod-filter="deleted" role="tab" aria-selected="false">Deleted <span id="modCountDeleted"></span></button>
-        <button type="button" class="qa-filter-pill" data-mod-filter="all" role="tab" aria-selected="false">All</button>
+      <div class="mod-hud-tabs-row">
+        <div class="mod-hud-tabs" id="modFilterTabs" role="tablist" aria-label="Moderation queues">
+          <button type="button" class="qa-filter-pill active" data-mod-filter="pending" role="tab" aria-selected="true">Queue <span id="modCountPending"></span></button>
+          <button type="button" class="qa-filter-pill" data-mod-filter="media" role="tab" aria-selected="false">Pending Images <span id="modCountMedia"></span></button>
+          <button type="button" class="qa-filter-pill" data-mod-filter="flagged" role="tab" aria-selected="false">Flagged <span id="modCountFlagged"></span></button>
+          <button type="button" class="qa-filter-pill" data-mod-filter="submissions" role="tab" aria-selected="false">Contributions <span id="modCountSubs"></span></button>
+          <button type="button" class="qa-filter-pill" data-mod-filter="hidden" role="tab" aria-selected="false">Hidden <span id="modCountHidden"></span></button>
+          <button type="button" class="qa-filter-pill" data-mod-filter="archived" role="tab" aria-selected="false">Archived <span id="modCountArchived"></span></button>
+          <button type="button" class="qa-filter-pill" data-mod-filter="deleted" role="tab" aria-selected="false">Deleted <span id="modCountDeleted"></span></button>
+          <button type="button" class="qa-filter-pill" data-mod-filter="all" role="tab" aria-selected="false">All</button>
+        </div>
+        <button type="button" id="modArchiveAllBtn" class="button outline compact-btn mod-archive-all-btn" hidden title="Archive all normal unflagged items currently loaded in Queue">Archive All Safe</button>
       </div>
     </header>
 
     <div id="modToast" class="mod-toast" role="status" aria-live="polite" hidden></div>
+
+    <aside id="modControlsDrawer" class="mod-log-drawer" aria-label="Site controls and safety settings" hidden>
+      <div class="mod-log-head">
+        <strong>Site Controls &amp; Safety</strong>
+        <button type="button" id="modControlsCloseBtn" class="button outline compact-btn">Close</button>
+      </div>
+      <div class="mod-controls-body">
+        <div class="mod-control-group">
+          <div class="mod-control-kicker">Quota Health</div>
+          <div class="mod-meter-card">
+            <div class="mod-meter-row">
+              <span>Daily D1 Writes</span>
+              <strong id="modWritesMeter">--</strong>
+            </div>
+            <div class="mod-meter-track"><div id="modWritesBar" class="mod-meter-fill" style="width:0%"></div></div>
+          </div>
+          <div class="mod-meter-card">
+            <div class="mod-meter-row">
+              <span>Media Storage</span>
+              <strong id="modMediaMeter">--</strong>
+            </div>
+            <div class="mod-meter-track"><div id="modMediaBar" class="mod-meter-fill" style="width:0%"></div></div>
+          </div>
+        </div>
+
+        <div class="mod-control-group">
+          <div class="mod-control-kicker">Moderation Switches</div>
+          <div class="mod-switch-card">
+            <div>
+              <strong>Community Posting</strong>
+              <p>Pause all public comments, requests, and uploads immediately while keeping course answers 100% online.</p>
+            </div>
+            <button type="button" id="modPauseBtn" class="button outline compact-btn">Community: Live</button>
+          </div>
+          <div class="mod-switch-card">
+            <div>
+              <strong>Guest Image Policy</strong>
+              <p>Auto-Show displays guest images blurred behind a 2-click disclaimer; Pre-Approve hides them until you approve.</p>
+            </div>
+            <button type="button" id="modPreApproveBtn" class="button outline compact-btn">Images: Auto-Show</button>
+          </div>
+          <div class="mod-switch-card">
+            <div>
+              <strong>Auto-Archive on Scroll</strong>
+              <p>Marks normal reviewed items archived automatically as you scroll past them in Deck view.</p>
+            </div>
+            <button type="button" id="modAutoArchiveBtn" class="button outline compact-btn is-active" aria-pressed="true">Auto-Archive: ON</button>
+          </div>
+          <div class="mod-switch-card">
+            <div>
+              <strong>Console Theme</strong>
+              <p>Switch between Dark and Light mode for the moderation deck.</p>
+            </div>
+            <button type="button" id="modThemeBtn" class="button outline compact-btn">Light Mode</button>
+          </div>
+        </div>
+
+        <div class="mod-control-group">
+          <div class="mod-control-kicker">Data &amp; Recovery</div>
+          <button type="button" id="modBackupBtn" class="button outline compact-btn">Download Sanitized JSON Backup</button>
+        </div>
+
+        <div class="mod-control-group">
+          <div class="mod-control-kicker">Keyboard Shortcuts</div>
+          <div class="mod-shortcuts-grid">
+            <span><kbd class="mod-kbd">J</kbd> / <kbd class="mod-kbd">K</kbd> Next / Prev</span>
+            <span><kbd class="mod-kbd">N</kbd> Archive / Unarchive</span>
+            <span><kbd class="mod-kbd">H</kbd> Hide / Restore</span>
+            <span><kbd class="mod-kbd">D</kbd> x2 Delete</span>
+            <span><kbd class="mod-kbd">P</kbd> Pin / Unpin</span>
+            <span><kbd class="mod-kbd">S</kbd> Show Replies</span>
+            <span><kbd class="mod-kbd">R</kbd> Maintainer Reply</span>
+            <span><kbd class="mod-kbd">A</kbd> / <kbd class="mod-kbd">X</kbd> Approve / Reject</span>
+            <span><kbd class="mod-kbd">Z</kbd> Instant Undo</span>
+            <span><kbd class="mod-kbd">L</kbd> Action Log</span>
+            <span><kbd class="mod-kbd">C</kbd> New Official Post</span>
+            <span><kbd class="mod-kbd">V</kbd> Deck / List View</span>
+          </div>
+        </div>
+      </div>
+    </aside>
 
     <aside id="modLogDrawer" class="mod-log-drawer" aria-label="Moderation action log" hidden>
       <div class="mod-log-head">
@@ -84,9 +175,62 @@
       <div id="modLogList" class="mod-log-list"></div>
     </aside>
 
+    <div id="modComposeModal" class="mod-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modComposeTitle" hidden>
+      <div class="mod-modal-card">
+        <div class="mod-log-head">
+          <strong id="modComposeTitle">New Post as AMAES Maintainer</strong>
+          <button type="button" id="modComposeCloseBtn" class="button outline compact-btn">Close</button>
+        </div>
+        <form id="modComposeForm" class="mod-compose-form">
+          <div class="mod-compose-row">
+            <label class="request-field">
+              <span>Channel or Subject Code</span>
+              <input id="modComposeSubject" type="text" value="GENERAL" maxlength="24" list="modSubjectDatalist" required placeholder="GENERAL, TOOLKIT, SHS, or CS6205">
+              <datalist id="modSubjectDatalist">
+                <option value="GENERAL">General Forum</option>
+                <option value="TOOLKIT">Help &amp; Feedback</option>
+                <option value="SHS">Senior High (SHS)</option>
+              </datalist>
+            </label>
+            <label class="request-field">
+              <span>Topic Flair (optional)</span>
+              <select id="modComposeFlair">
+                <option value="">None</option>
+                <option value="Megathread">Megathread (Official)</option>
+                <option value="Discussion">Discussion</option>
+                <option value="Question">Question</option>
+                <option value="Study Tip">Study Tip</option>
+                <option value="Exam Alert">Exam Alert</option>
+                <option value="Bug Report">Bug Report</option>
+                <option value="Feature Idea">Feature Idea</option>
+                <option value="Answer Key">Answer Key</option>
+              </select>
+            </label>
+          </div>
+          <label class="request-field">
+            <span>Thread Title (optional)</span>
+            <input id="modComposeThreadTitle" type="text" maxlength="100" placeholder="e.g. Term Update / Exam Megathread">
+          </label>
+          <label class="request-field">
+            <span>Message</span>
+            <textarea id="modComposeBody" rows="4" maxlength="1000" required placeholder="Write your official announcement or note (supports @CS6205 and @CS6205#14 mentions)..."></textarea>
+          </label>
+          <label class="guest-remember-row">
+            <input id="modComposePin" type="checkbox">
+            <span>Pin this thread to the top of the channel</span>
+          </label>
+          <div id="modComposeStatus" class="comment-form-msg" role="alert"></div>
+          <div class="comment-composer-foot">
+            <button type="button" id="modComposeCancelBtn" class="button outline compact-btn">Cancel</button>
+            <button type="submit" id="modComposeSubmitBtn" class="button primary compact-btn">Publish as Maintainer</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <main id="modDeckFeed" class="mod-deck-feed" aria-label="Scrollable moderation cards"></main>
   </div>
 
-  <script src="assets/mod.92ea28a9.js" defer></script>
+  <script src="assets/mod.a735740c.js" defer></script>
 </body>
 </html>

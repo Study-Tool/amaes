@@ -6,6 +6,7 @@
   const STORAGE_LOCAL_KEY = 'amaes_mod_key_local';
   const STORAGE_AUTO_ARCHIVE = 'amaes_mod_auto_archive';
   const STORAGE_ACTION_LOG = 'amaes_mod_action_log';
+  const STORAGE_VIEW_MODE = 'amaes_mod_view_mode';
 
   const authGate = document.getElementById('modAuthGate');
   const authForm = document.getElementById('modAuthForm');
@@ -18,11 +19,24 @@
   const deckFeed = document.getElementById('modDeckFeed');
   const filterTabs = document.getElementById('modFilterTabs');
   const posBadge = document.getElementById('modPositionBadge');
+  const statusChip = document.getElementById('modStatusChip');
+  const searchInput = document.getElementById('modSearchInput');
+  const viewDeckBtn = document.getElementById('modViewDeckBtn');
+  const viewListBtn = document.getElementById('modViewListBtn');
+  const newPostBtn = document.getElementById('modNewPostBtn');
+  const controlsBtn = document.getElementById('modControlsBtn');
+  const controlsDrawer = document.getElementById('modControlsDrawer');
+  const controlsCloseBtn = document.getElementById('modControlsCloseBtn');
+  const archiveAllBtn = document.getElementById('modArchiveAllBtn');
   const writesMeter = document.getElementById('modWritesMeter');
+  const writesBar = document.getElementById('modWritesBar');
   const mediaMeter = document.getElementById('modMediaMeter');
+  const mediaBar = document.getElementById('modMediaBar');
   const preApproveBtn = document.getElementById('modPreApproveBtn');
   const pauseBtn = document.getElementById('modPauseBtn');
   const autoArchiveBtn = document.getElementById('modAutoArchiveBtn');
+  const themeBtn = document.getElementById('modThemeBtn');
+  const backupBtn = document.getElementById('modBackupBtn');
   const undoBtn = document.getElementById('modUndoBtn');
   const logBtn = document.getElementById('modLogBtn');
   const logDrawer = document.getElementById('modLogDrawer');
@@ -32,6 +46,19 @@
   const refreshBtn = document.getElementById('modRefreshBtn');
   const lockBtn = document.getElementById('modLockBtn');
   const toastEl = document.getElementById('modToast');
+
+  const composeModal = document.getElementById('modComposeModal');
+  const composeForm = document.getElementById('modComposeForm');
+  const composeCloseBtn = document.getElementById('modComposeCloseBtn');
+  const composeCancelBtn = document.getElementById('modComposeCancelBtn');
+  const composeSubject = document.getElementById('modComposeSubject');
+  const composeFlair = document.getElementById('modComposeFlair');
+  const composeThreadTitle = document.getElementById('modComposeThreadTitle');
+  const composeBody = document.getElementById('modComposeBody');
+  const composePin = document.getElementById('modComposePin');
+  const composeStatus = document.getElementById('modComposeStatus');
+  const composeSubmitBtn = document.getElementById('modComposeSubmitBtn');
+  const subjectDatalist = document.getElementById('modSubjectDatalist');
 
   const countPendingEl = document.getElementById('modCountPending');
   const countMediaEl = document.getElementById('modCountMedia');
@@ -43,6 +70,8 @@
 
   let activeKey = '';
   let activeFilter = 'pending';
+  let viewMode = 'deck';
+  let searchQuery = '';
   let feedItems = [];
   let seenIds = new Set();
   let nextCursor = null;
@@ -58,6 +87,11 @@
   let pendingDeleteConfirm = new Map();
   let inFlightBgCount = 0;
   let actionLog = [];
+
+  try {
+    const savedMode = localStorage.getItem(STORAGE_VIEW_MODE);
+    if (savedMode === 'list' || savedMode === 'deck') viewMode = savedMode;
+  } catch (_) {}
 
   try {
     const rawLog = sessionStorage.getItem(STORAGE_ACTION_LOG);
@@ -541,23 +575,113 @@
     autoArchiveBtn.classList.toggle('is-active', autoArchiveEnabled);
   }
 
+  function applyViewMode(nextMode) {
+    viewMode = nextMode === 'list' ? 'list' : 'deck';
+    try { localStorage.setItem(STORAGE_VIEW_MODE, viewMode); } catch (_) {}
+    if (deckFeed) deckFeed.classList.toggle('is-list-mode', viewMode === 'list');
+    if (viewDeckBtn) {
+      viewDeckBtn.classList.toggle('is-active', viewMode === 'deck');
+      viewDeckBtn.setAttribute('aria-pressed', viewMode === 'deck' ? 'true' : 'false');
+    }
+    if (viewListBtn) {
+      viewListBtn.classList.toggle('is-active', viewMode === 'list');
+      viewListBtn.setAttribute('aria-pressed', viewMode === 'list' ? 'true' : 'false');
+    }
+  }
+
+  function applySearchFilter() {
+    const q = searchQuery.trim().toLowerCase();
+    const cards = deckFeed ? deckFeed.querySelectorAll('.mod-snap-card') : [];
+    let visibleCount = 0;
+    cards.forEach(function (card) {
+      const hay = card.getAttribute('data-search') || '';
+      const match = !q || hay.indexOf(q) !== -1;
+      card.hidden = !match;
+      if (match) visibleCount += 1;
+    });
+    const prevEmpty = deckFeed ? deckFeed.querySelector('.mod-search-empty') : null;
+    if (prevEmpty) prevEmpty.remove();
+    if (q && visibleCount === 0 && feedItems.length > 0 && deckFeed) {
+      const empty = document.createElement('div');
+      empty.className = 'mod-empty-card mod-search-empty';
+      empty.textContent = 'No loaded items matched "' + searchQuery.trim() + '".';
+      deckFeed.appendChild(empty);
+    }
+    updateArchiveAllVisibility();
+  }
+
+  function updateArchiveAllVisibility() {
+    if (!archiveAllBtn) return;
+    if (activeFilter !== 'pending') {
+      archiveAllBtn.hidden = true;
+      return;
+    }
+    const safeCount = feedItems.filter(function (it) {
+      return it.canAutoArchive && !archivedSet.has(it.id) && (it.itemType === 'comment' || it.itemType === 'request');
+    }).length;
+    archiveAllBtn.hidden = safeCount < 2;
+    if (safeCount >= 2) {
+      archiveAllBtn.textContent = 'Archive ' + safeCount + ' Safe';
+    }
+  }
+
+  function resolveLiveUrlForItem(item) {
+    if (!item || item.itemType === 'submission') return '';
+    const code = String(item.subjectCode || '').toUpperCase();
+    if (item.itemType === 'request') return '/community#requests';
+    const hash = '#comment-' + encodeURIComponent(item.id);
+    if (code === 'GENERAL' || code === 'TOOLKIT' || code === 'SHS') {
+      return '/community?channel=' + encodeURIComponent(code) + hash;
+    }
+    if (modCourseMap && modCourseMap.has(code)) {
+      return modCourseMap.get(code).href + hash;
+    }
+    return '/courses/?q=' + encodeURIComponent(code);
+  }
+
+  function updateThemeButtonLabel() {
+    if (!themeBtn) return;
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    themeBtn.textContent = isLight ? 'Dark Mode' : 'Light Mode';
+  }
+
   function updateHud(snapshot) {
     if (!snapshot) return;
     if (snapshot.safety) {
       safetyState = snapshot.safety;
       const writes = Number(safetyState.dailyWrites || 0);
       const cap = Number(safetyState.dailyWriteCap || 70000);
-      writesMeter.textContent = 'Writes: ' + writes.toLocaleString('en-US') + ' / ' + cap.toLocaleString('en-US');
-      writesMeter.classList.toggle('is-warn', writes >= cap * 0.75);
+      const writePct = Math.min(100, Math.round((writes / Math.max(1, cap)) * 100));
+      if (writesMeter) {
+        writesMeter.textContent = writes.toLocaleString('en-US') + ' / ' + cap.toLocaleString('en-US');
+        writesMeter.classList.toggle('is-warn', writes >= cap * 0.75);
+      }
+      if (writesBar) {
+        writesBar.style.width = writePct + '%';
+        writesBar.classList.toggle('is-warn', writes >= cap * 0.75);
+      }
 
       const mBytes = Number(safetyState.mediaBytes || 0);
       const mCap = Number(safetyState.mediaCapBytes || (300 * 1024 * 1024));
-      mediaMeter.textContent = 'Media: ' + formatMb(mBytes) + ' / ' + Math.round(mCap / (1024 * 1024)) + ' MB';
-      mediaMeter.classList.toggle('is-warn', mBytes >= mCap * 0.75);
+      const mediaPct = Math.min(100, Math.round((mBytes / Math.max(1, mCap)) * 100));
+      if (mediaMeter) {
+        mediaMeter.textContent = formatMb(mBytes) + ' / ' + Math.round(mCap / (1024 * 1024)) + ' MB';
+        mediaMeter.classList.toggle('is-warn', mBytes >= mCap * 0.75);
+      }
+      if (mediaBar) {
+        mediaBar.style.width = mediaPct + '%';
+        mediaBar.classList.toggle('is-warn', mBytes >= mCap * 0.75);
+      }
 
       const paused = Boolean(safetyState.communityReadOnly);
-      pauseBtn.textContent = paused ? 'Community: PAUSED' : 'Community: Live';
-      pauseBtn.classList.toggle('is-danger-pill', paused);
+      if (pauseBtn) {
+        pauseBtn.textContent = paused ? 'Community: PAUSED' : 'Community: Live';
+        pauseBtn.classList.toggle('is-danger-pill', paused);
+      }
+      if (statusChip) {
+        statusChip.textContent = paused ? 'PAUSED' : 'Live';
+        statusChip.classList.toggle('is-warn', paused);
+      }
 
       if (preApproveBtn) {
         const preApprove = Boolean(safetyState.requireImagePreApproval);
@@ -826,6 +950,15 @@
     card.className = 'mod-snap-card' + (item.reviewedAt && activeFilter === 'pending' ? ' is-handled' : '');
     card.setAttribute('data-card-index', String(idx));
     card.setAttribute('data-item-id', item.id);
+    card.setAttribute('data-search', [
+      item.subjectCode || '',
+      item.subjectTitle || '',
+      item.title || '',
+      item.flair || '',
+      item.nickname || '',
+      item.body || '',
+      item.status || ''
+    ].join(' ').toLowerCase());
 
     const inner = document.createElement('div');
     inner.className = 'mod-card-inner';
@@ -883,6 +1016,17 @@
     handledPill.hidden = !item.reviewedAt;
     handledPill.textContent = 'Archived';
     metaRow.appendChild(handledPill);
+
+    const liveHref = resolveLiveUrlForItem(item);
+    if (liveHref) {
+      const openLive = document.createElement('a');
+      openLive.className = 'mod-open-live-link';
+      openLive.href = liveHref;
+      openLive.target = '_blank';
+      openLive.rel = 'noopener noreferrer';
+      openLive.textContent = 'Open live';
+      metaRow.appendChild(openLive);
+    }
 
     const authorRow = document.createElement('div');
     authorRow.className = 'mod-card-author';
@@ -1514,6 +1658,7 @@
           deckFeed.appendChild(frag);
           setupCardObserver();
         }
+        applySearchFilter();
         updatePositionHud();
       })
       .catch(function () {
@@ -1544,9 +1689,23 @@
         saveKey(candidateKey, persistLocal);
         authGate.hidden = true;
         appShell.hidden = false;
+        applyViewMode(viewMode);
+        updateThemeButtonLabel();
         updateAutoArchiveButton();
         updateHud(res.data);
-        loadFeed(true);
+        loadModCourseMap().then(function (map) {
+          if (subjectDatalist && map && map.size > 0 && !subjectDatalist.getAttribute('data-loaded')) {
+            subjectDatalist.setAttribute('data-loaded', '1');
+            map.forEach(function (entry, code) {
+              if (code === 'GENERAL' || code === 'TOOLKIT' || code === 'SHS' || code === 'HELP') return;
+              const opt = document.createElement('option');
+              opt.value = code;
+              opt.textContent = code + ' — ' + entry.title;
+              subjectDatalist.appendChild(opt);
+            });
+          }
+          loadFeed(true);
+        });
       })
       .catch(function () {
         activeKey = '';
@@ -1629,6 +1788,187 @@
     });
   }
 
+  if (viewDeckBtn) {
+    viewDeckBtn.addEventListener('click', function () { applyViewMode('deck'); });
+  }
+  if (viewListBtn) {
+    viewListBtn.addEventListener('click', function () { applyViewMode('list'); });
+  }
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      searchQuery = searchInput.value || '';
+      applySearchFilter();
+    });
+  }
+
+  function closeAllOverlays() {
+    if (logDrawer) logDrawer.hidden = true;
+    if (controlsDrawer) controlsDrawer.hidden = true;
+    if (composeModal) composeModal.hidden = true;
+  }
+
+  if (controlsBtn && controlsDrawer) {
+    controlsBtn.addEventListener('click', function () {
+      const opening = controlsDrawer.hidden;
+      closeAllOverlays();
+      controlsDrawer.hidden = !opening;
+    });
+  }
+  if (controlsCloseBtn && controlsDrawer) {
+    controlsCloseBtn.addEventListener('click', function () { controlsDrawer.hidden = true; });
+  }
+
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      if (isLight) {
+        document.documentElement.removeAttribute('data-theme');
+        try { localStorage.setItem('amaes_portal_theme', 'dark'); } catch (_) {}
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+        try { localStorage.setItem('amaes_portal_theme', 'light'); } catch (_) {}
+      }
+      updateThemeButtonLabel();
+    });
+  }
+
+  if (backupBtn) {
+    backupBtn.addEventListener('click', function () {
+      backupBtn.disabled = true;
+      showToast('Generating sanitized JSON backup...');
+      modFetch('/admin/community/backup')
+        .then(function (res) {
+          if (!res.ok || !res.data) {
+            showToast((res.data && res.data.error) || 'Backup failed');
+            return;
+          }
+          const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const day = new Date().toISOString().slice(0, 10);
+          a.href = url;
+          a.download = 'amaes-community-backup-' + day + '.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+          showToast('Backup downloaded');
+        })
+        .finally(function () { backupBtn.disabled = false; });
+    });
+  }
+
+  if (archiveAllBtn) {
+    archiveAllBtn.addEventListener('click', function () {
+      const safeItems = feedItems.filter(function (it) {
+        return it.canAutoArchive && !archivedSet.has(it.id) && (it.itemType === 'comment' || it.itemType === 'request');
+      });
+      if (safeItems.length === 0) return;
+      archiveAllBtn.disabled = true;
+      safeItems.forEach(function (it) {
+        archivedSet.add(it.id);
+        it.canAutoArchive = false;
+        const cEl = deckFeed.querySelector('.mod-snap-card[data-item-id="' + it.id + '"]');
+        if (cEl) {
+          cEl.classList.add('is-handled');
+          const hp = cEl.querySelector('.mod-handled-pill');
+          if (hp) { hp.hidden = false; hp.textContent = 'Archived'; }
+        }
+      });
+      updateArchiveAllVisibility();
+      showToast('Archiving ' + safeItems.length + ' safe items...');
+      runInBackground(function () {
+        return modFetch('/admin/community/review-ack', {
+          method: 'POST',
+          body: {
+            items: safeItems.map(function (it) { return { targetType: it.itemType, targetId: it.id }; })
+          }
+        }).then(function (res) {
+          if (res.ok) {
+            safeItems.forEach(function (it) {
+              recordAction({
+                itemType: it.itemType,
+                targetId: it.id,
+                subjectCode: it.subjectCode,
+                nickname: it.nickname,
+                snippet: String(it.title || it.subjectTitle || it.body || '[Attachment]').replace(/\s+/g, ' ').slice(0, 90),
+                actionLabel: 'Batch Archived',
+                undoLabel: 'Unarchive',
+                undoEndpoint: '/admin/community/moderate',
+                undoBody: { targetType: it.itemType, targetId: it.id, action: 'unarchive' }
+              });
+            });
+            showToast('Archived ' + safeItems.length + ' safe items');
+            loadFeed(true);
+          }
+          archiveAllBtn.disabled = false;
+          return res;
+        });
+      }, function () {
+        archiveAllBtn.disabled = false;
+      });
+    });
+  }
+
+  function openComposeModal() {
+    if (!composeModal) return;
+    closeAllOverlays();
+    composeModal.hidden = false;
+    if (composeStatus) composeStatus.textContent = '';
+    if (composeBody) composeBody.focus();
+  }
+
+  if (newPostBtn) newPostBtn.addEventListener('click', openComposeModal);
+  if (composeCloseBtn && composeModal) composeCloseBtn.addEventListener('click', function () { composeModal.hidden = true; });
+  if (composeCancelBtn && composeModal) composeCancelBtn.addEventListener('click', function () { composeModal.hidden = true; });
+  if (composeModal) {
+    composeModal.addEventListener('click', function (e) {
+      if (e.target === composeModal) composeModal.hidden = true;
+    });
+  }
+  if (composeForm) {
+    composeForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const subj = String(composeSubject && composeSubject.value || '').trim().toUpperCase();
+      const body = String(composeBody && composeBody.value || '').trim();
+      const title = String(composeThreadTitle && composeThreadTitle.value || '').trim();
+      const flair = String(composeFlair && composeFlair.value || '').trim();
+      const pinned = Boolean(composePin && composePin.checked);
+      if (!subj || !body) {
+        if (composeStatus) composeStatus.textContent = 'Subject/channel and message are required.';
+        return;
+      }
+      composeSubmitBtn.disabled = true;
+      if (composeStatus) composeStatus.textContent = '';
+      modFetch('/admin/community/post', {
+        method: 'POST',
+        body: {
+          subjectCode: subj,
+          title: title || undefined,
+          flair: flair || undefined,
+          body: body,
+          pinned: pinned
+        }
+      }).then(function (res) {
+        if (!res.ok || !res.data) {
+          if (composeStatus) composeStatus.textContent = (res.data && res.data.error) || 'Failed to publish post.';
+          return;
+        }
+        composeThreadTitle.value = '';
+        composeBody.value = '';
+        composeFlair.value = '';
+        composePin.checked = false;
+        composeModal.hidden = true;
+        showToast('Published official post to ' + subj + (pinned ? ' (Pinned)' : ''));
+        loadFeed(true);
+      }).catch(function () {
+        if (composeStatus) composeStatus.textContent = 'Network error publishing post.';
+      }).finally(function () {
+        composeSubmitBtn.disabled = false;
+      });
+    });
+  }
+
   if (undoBtn) {
     undoBtn.addEventListener('click', function () {
       const latest = getLatestUndoableEntry();
@@ -1638,8 +1978,10 @@
 
   if (logBtn && logDrawer) {
     logBtn.addEventListener('click', function () {
-      logDrawer.hidden = !logDrawer.hidden;
-      if (!logDrawer.hidden) renderLogDrawer();
+      const opening = logDrawer.hidden;
+      closeAllOverlays();
+      logDrawer.hidden = !opening;
+      if (opening) renderLogDrawer();
     });
   }
 
@@ -1695,12 +2037,25 @@
     }
     if (key === 'l' && logDrawer) {
       e.preventDefault();
-      logDrawer.hidden = !logDrawer.hidden;
-      if (!logDrawer.hidden) renderLogDrawer();
+      const opening = logDrawer.hidden;
+      closeAllOverlays();
+      logDrawer.hidden = !opening;
+      if (opening) renderLogDrawer();
       return;
     }
-    if (e.key === 'Escape' && logDrawer && !logDrawer.hidden) {
-      logDrawer.hidden = true;
+    if (key === 'c' && composeModal) {
+      e.preventDefault();
+      openComposeModal();
+      return;
+    }
+    if (key === 'v') {
+      e.preventDefault();
+      applyViewMode(viewMode === 'deck' ? 'list' : 'deck');
+      showToast(viewMode === 'list' ? 'Switched to Compact List view' : 'Switched to Snap Deck view');
+      return;
+    }
+    if (e.key === 'Escape') {
+      closeAllOverlays();
       return;
     }
     if (key === 'j' || e.key === 'ArrowDown') {
