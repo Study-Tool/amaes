@@ -150,7 +150,7 @@ const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
           <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
           <span>If you use an ad blocker, please consider pausing it for this site.</span>
         </div>
-        <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->`;
@@ -158,7 +158,7 @@ const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
 const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div id="frame" class="sponsor-banner-frame">
-    <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->

@@ -712,10 +712,19 @@
     posBadge.textContent = cur + ' / ' + total + (inFlightBgCount > 0 ? (' · Syncing ' + inFlightBgCount) : '');
   }
 
-  function scrollToCardIndex(idx) {
+  function scrollToCardIndex(idx, direction) {
     const cards = deckFeed.querySelectorAll('.mod-snap-card');
-    if (idx < 0 || idx >= cards.length) return;
-    cards[idx].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (cards.length === 0) return;
+    let target = idx;
+    if (direction === 1 || direction === -1) {
+      while (target >= 0 && target < cards.length && cards[target].hidden) {
+        target += direction;
+      }
+    }
+    if (target < 0 || target >= cards.length || cards[target].hidden) return;
+    activeCardIndex = target;
+    updatePositionHud();
+    cards[target].scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function base64ToBlobUrl(b64, mimeType) {
@@ -1128,7 +1137,43 @@
       const threadBox = document.createElement('div');
       threadBox.className = 'mod-ticket-thread';
 
-      function appendTicketBubble(senderRole, senderLabel, bodyText, createdAtIso) {
+      function loadModTicketAttachmentInto(ticketId, att, btnEl, slotEl) {
+        const isImg = String(att.mimeType || '').startsWith('image/');
+        btnEl.disabled = true;
+        modFetch('/admin/community/messages/' + encodeURIComponent(ticketId) + '/files/' + encodeURIComponent(att.fileId))
+          .then(function (res) {
+            if (!res.ok || !res.data || !res.data.dataBase64) {
+              slotEl.textContent = 'Attachment unavailable or already purged.';
+              return;
+            }
+            const url = base64ToBlobUrl(res.data.dataBase64, res.data.mimeType);
+            if (isImg) {
+              slotEl.textContent = '';
+              const img = document.createElement('img');
+              img.src = url;
+              img.alt = res.data.fileName || 'Attachment';
+              img.className = 'mod-media-preview-img';
+              slotEl.appendChild(img);
+              btnEl.hidden = true;
+            } else {
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = res.data.fileName || 'document';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+            }
+          })
+          .catch(function () {
+            slotEl.textContent = 'Failed to load attachment.';
+          })
+          .finally(function () {
+            if (btnEl.isConnected && !btnEl.hidden) btnEl.disabled = false;
+          });
+      }
+
+      function appendTicketBubble(senderRole, senderLabel, bodyText, createdAtIso, attachments) {
         const isMaint = senderRole === 'maintainer';
         const bubble = document.createElement('div');
         bubble.className = 'contact-bubble ' + (isMaint ? 'is-maintainer' : 'is-user');
@@ -1145,13 +1190,36 @@
         bBody.textContent = bodyText || '';
         bubble.appendChild(bHead);
         bubble.appendChild(bBody);
+
+        if (Array.isArray(attachments) && attachments.length > 0) {
+          const attHost = document.createElement('div');
+          attHost.className = 'contact-bubble-attachments';
+          attachments.forEach(function (att) {
+            const attRow = document.createElement('div');
+            attRow.className = 'contact-bubble-att-item';
+            const isImg = String(att.mimeType || '').startsWith('image/');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'button outline compact-btn';
+            btn.textContent = (isImg ? 'Preview ' : 'Download ') + att.fileName + ' (' + Math.max(1, Math.round((att.sizeBytes || 0) / 1024)) + ' KB)';
+            const slot = document.createElement('div');
+            btn.addEventListener('click', function () {
+              loadModTicketAttachmentInto(item.id, att, btn, slot);
+            });
+            attRow.appendChild(btn);
+            attRow.appendChild(slot);
+            attHost.appendChild(attRow);
+          });
+          bubble.appendChild(attHost);
+        }
+
         threadBox.appendChild(bubble);
       }
 
-      appendTicketBubble('user', item.nickname, item.body, item.openedAt || item.createdAt);
+      appendTicketBubble('user', item.nickname, item.body, item.openedAt || item.createdAt, item.attachments);
       if (Array.isArray(item.replies)) {
         item.replies.forEach(function (rep) {
-          appendTicketBubble(rep.senderRole, rep.senderLabel, rep.body, rep.createdAt);
+          appendTicketBubble(rep.senderRole, rep.senderLabel, rep.body, rep.createdAt, rep.attachments);
         });
       }
       mainCol.appendChild(threadBox);
@@ -1217,6 +1285,9 @@
               handledPill.textContent = 'Replied';
             }
             showToast(closeChk.checked ? 'Replied & closed ticket' : 'Private reply sent to ticket');
+            modFetch('/admin/community/health').then(function (hRes) {
+              if (hRes.ok && hRes.data) updateHud(hRes.data);
+            }).catch(function () {});
           } else {
             showToast((res.data && res.data.error) || 'Failed to send reply');
           }
@@ -2326,12 +2397,12 @@
     }
     if (key === 'j' || e.key === 'ArrowDown') {
       e.preventDefault();
-      scrollToCardIndex(activeCardIndex + 1);
+      scrollToCardIndex(activeCardIndex + 1, 1);
       return;
     }
     if (key === 'k' || e.key === 'ArrowUp') {
       e.preventDefault();
-      scrollToCardIndex(activeCardIndex - 1);
+      scrollToCardIndex(activeCardIndex - 1, -1);
       return;
     }
     if (['n', 'h', 'd', 's', 'p', 'a', 'r', 'x'].includes(key)) {

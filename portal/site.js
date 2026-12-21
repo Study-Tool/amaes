@@ -1181,11 +1181,251 @@
 
       let contactTsPromise = null;
       let contactModalEl = null;
+      let contactEscHandler = null;
       let activeTicketId = null;
       let activeModalMode = 'chat'; // 'chat' | 'new' | 'restore'
+      let prefillCategory = '';
       let loadedTicketsMap = Object.create(null);
       let activeTsWidgetId = null;
       let activeTsToken = '';
+
+      function arrayBufferToBase64(buf) {
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 8192) {
+          const slice = bytes.subarray(i, Math.min(bytes.length, i + 8192));
+          for (let j = 0; j < slice.length; j += 1) bin += String.fromCharCode(slice[j]);
+        }
+        return btoa(bin);
+      }
+
+      function base64ToBlob(b64, mimeType) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: mimeType || 'application/octet-stream' });
+      }
+
+      function inferTicketMime(file) {
+        const t = String((file && file.type) || '').toLowerCase();
+        if (t) return t;
+        const n = String((file && file.name) || '').toLowerCase();
+        if (n.endsWith('.pdf')) return 'application/pdf';
+        if (n.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        if (n.endsWith('.txt')) return 'text/plain';
+        if (n.endsWith('.png')) return 'image/png';
+        if (n.endsWith('.webp')) return 'image/webp';
+        if (n.endsWith('.jpg') || n.endsWith('.jpeg')) return 'image/jpeg';
+        return '';
+      }
+
+      function prepareTicketFile(file) {
+        const ALLOWED = [
+          'image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        ];
+        const mime = inferTicketMime(file);
+        if (ALLOWED.indexOf(mime) === -1) {
+          return Promise.reject(new Error('Unsupported file type. Use PNG, JPG, WebP, PDF, DOCX, or TXT.'));
+        }
+        if (mime.startsWith('image/') && typeof createImageBitmap === 'function') {
+          return createImageBitmap(file)
+            .then(function (bmp) {
+              const maxDim = 1280;
+              let w = bmp.width;
+              let h = bmp.height;
+              if (w > maxDim || h > maxDim) {
+                const scale = Math.min(maxDim / w, maxDim / h);
+                w = Math.max(1, Math.round(w * scale));
+                h = Math.max(1, Math.round(h * scale));
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(bmp, 0, 0, w, h);
+              if (bmp.close) bmp.close();
+              return new Promise(function (resolve, reject) {
+                canvas.toBlob(function (blob) {
+                  if (!blob) { reject(new Error('Image optimization failed.')); return; }
+                  const outMime = blob.type || 'image/webp';
+                  if (blob.size > 1200000) { reject(new Error('Image is still over 1.2 MB after compression.')); return; }
+                  blob.arrayBuffer().then(function (ab) {
+                    const baseName = String(file.name || 'screenshot').replace(/\.[^.]+$/, '') + (outMime === 'image/webp' ? '.webp' : '.jpg');
+                    resolve({ fileName: baseName, mimeType: outMime, sizeBytes: blob.size, dataBase64: arrayBufferToBase64(ab) });
+                  }, reject);
+                }, 'image/webp', 0.82);
+              });
+            })
+            .catch(function () {
+              if (file.size > 1200000) return Promise.reject(new Error('Image exceeds 1.2 MB limit.'));
+              return file.arrayBuffer().then(function (ab) {
+                return { fileName: file.name || 'image', mimeType: mime, sizeBytes: file.size, dataBase64: arrayBufferToBase64(ab) };
+              });
+            });
+        }
+        if (file.size > 1200000) {
+          return Promise.reject(new Error('File "' + (file.name || 'attachment') + '" exceeds the 1.2 MB per-file limit.'));
+        }
+        return file.arrayBuffer().then(function (ab) {
+          return { fileName: file.name || 'document', mimeType: mime, sizeBytes: file.size, dataBase64: arrayBufferToBase64(ab) };
+        });
+      }
+
+      function createAttachmentPicker(errEl) {
+        const pendingFiles = [];
+        const wrap = document.createElement('div');
+        wrap.className = 'contact-attach-wrap';
+
+        const bar = document.createElement('div');
+        bar.className = 'contact-attach-bar';
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.multiple = true;
+        fileInput.accept = 'image/png,image/jpeg,image/webp,application/pdf,.docx,.txt';
+        fileInput.hidden = true;
+
+        const pickBtn = document.createElement('button');
+        pickBtn.type = 'button';
+        pickBtn.className = 'button outline compact-btn';
+        pickBtn.textContent = '+ Attach Image / Document';
+        pickBtn.addEventListener('click', function () { fileInput.click(); });
+
+        const hint = document.createElement('span');
+        hint.className = 'contact-muted-note';
+        hint.textContent = 'Optional · up to 2 files (PNG/JPG/WebP, PDF, DOCX, TXT · max 1.2 MB each)';
+
+        bar.appendChild(fileInput);
+        bar.appendChild(pickBtn);
+        bar.appendChild(hint);
+
+        const chips = document.createElement('div');
+        chips.className = 'contact-attach-chips';
+
+        function renderChips() {
+          chips.textContent = '';
+          pendingFiles.forEach(function (f, i) {
+            const chip = document.createElement('span');
+            chip.className = 'contact-attach-chip';
+            const lbl = document.createElement('span');
+            lbl.textContent = f.fileName + ' (' + Math.max(1, Math.round(f.sizeBytes / 1024)) + ' KB)';
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'contact-attach-remove';
+            rm.textContent = 'Remove';
+            rm.addEventListener('click', function () {
+              pendingFiles.splice(i, 1);
+              renderChips();
+            });
+            chip.appendChild(lbl);
+            chip.appendChild(rm);
+            chips.appendChild(chip);
+          });
+          pickBtn.disabled = pendingFiles.length >= 2;
+        }
+
+        fileInput.addEventListener('change', function () {
+          const picked = Array.from(fileInput.files || []);
+          fileInput.value = '';
+          if (picked.length === 0) return;
+          if (errEl) errEl.textContent = '';
+          const slots = Math.max(0, 2 - pendingFiles.length);
+          const toProcess = picked.slice(0, slots);
+          if (picked.length > slots && errEl) {
+            errEl.textContent = 'Maximum 2 files per message.';
+          }
+          pickBtn.disabled = true;
+          pickBtn.textContent = 'Preparing...';
+          Promise.all(toProcess.map(function (f) {
+            return prepareTicketFile(f).then(function (prep) {
+              const totalNow = pendingFiles.reduce(function (s, x) { return s + x.sizeBytes; }, 0);
+              if (totalNow + prep.sizeBytes > 1500000) {
+                throw new Error('Total attachments exceed 1.5 MB.');
+              }
+              pendingFiles.push(prep);
+            });
+          }))
+            .catch(function (err) {
+              if (errEl) errEl.textContent = (err && err.message) || 'Could not attach file.';
+            })
+            .finally(function () {
+              pickBtn.textContent = '+ Attach Image / Document';
+              renderChips();
+            });
+        });
+
+        wrap.appendChild(bar);
+        wrap.appendChild(chips);
+
+        return {
+          el: wrap,
+          getAttachments: function () {
+            return pendingFiles.map(function (f) {
+              return { fileName: f.fileName, mimeType: f.mimeType, dataBase64: f.dataBase64 };
+            });
+          },
+          clear: function () {
+            pendingFiles.length = 0;
+            renderChips();
+          }
+        };
+      }
+
+      function renderTicketBubbleAttachments(container, ticketId, accessToken, attachments) {
+        if (!Array.isArray(attachments) || attachments.length === 0) return;
+        const host = document.createElement('div');
+        host.className = 'contact-bubble-attachments';
+        attachments.forEach(function (att) {
+          const item = document.createElement('div');
+          item.className = 'contact-bubble-att-item';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'button outline compact-btn';
+          const isImg = String(att.mimeType || '').startsWith('image/');
+          btn.textContent = (isImg ? 'View ' : 'Download ') + att.fileName + ' (' + Math.max(1, Math.round((att.sizeBytes || 0) / 1024)) + ' KB)';
+          const previewSlot = document.createElement('div');
+          btn.addEventListener('click', function () {
+            btn.disabled = true;
+            fetch(`${RELAY_BASE_URL}/v1/contact/${encodeURIComponent(ticketId)}/files/${encodeURIComponent(att.fileId)}`, {
+              method: 'GET',
+              cache: 'no-store',
+              headers: { Accept: 'application/json', 'X-AMAES-Ticket-Token': accessToken }
+            })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (data) {
+                if (!data || !data.dataBase64) {
+                  previewSlot.textContent = 'File unavailable or expired.';
+                  return;
+                }
+                const blob = base64ToBlob(data.dataBase64, data.mimeType);
+                const url = URL.createObjectURL(blob);
+                if (isImg) {
+                  previewSlot.textContent = '';
+                  const img = document.createElement('img');
+                  img.src = url;
+                  img.alt = data.fileName;
+                  img.className = 'contact-att-preview-img';
+                  previewSlot.appendChild(img);
+                  btn.hidden = true;
+                } else {
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = data.fileName || 'document';
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+                }
+              })
+              .catch(function () { previewSlot.textContent = 'Failed to load attachment.'; })
+              .finally(function () { if (btn.isConnected && !btn.hidden) btn.disabled = false; });
+          });
+          item.appendChild(btn);
+          item.appendChild(previewSlot);
+          host.appendChild(item);
+        });
+        container.appendChild(host);
+      }
 
       function readStoredTickets() {
         let raw = null;
@@ -1326,11 +1566,17 @@
 
       function closeContactModal() {
         clearContactTurnstile();
+        if (contactEscHandler) {
+          document.removeEventListener('keydown', contactEscHandler);
+          contactEscHandler = null;
+        }
         if (contactModalEl) {
           contactModalEl.remove();
           contactModalEl = null;
         }
-        document.body.style.overflow = '';
+        if (!document.getElementById('amaesAdblockGate')) {
+          document.body.style.overflow = '';
+        }
         if (window.location.hash === '#contact-maintainer') {
           try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) {}
         }
@@ -1530,8 +1776,10 @@
             const o = document.createElement('option');
             o.value = k;
             o.textContent = CATEGORY_LABELS[k];
+            if (prefillCategory && prefillCategory === k) o.selected = true;
             catSel.appendChild(o);
           });
+          prefillCategory = '';
           catField.appendChild(catLbl);
           catField.appendChild(catSel);
 
@@ -1585,6 +1833,13 @@
           msgField.appendChild(counter);
           form.appendChild(msgField);
 
+          const errEl = document.createElement('div');
+          errEl.className = 'comment-form-msg';
+          errEl.setAttribute('role', 'alert');
+
+          const newAttachPicker = createAttachmentPicker(errEl);
+          form.appendChild(newAttachPicker.el);
+
           // Hidden honeypot
           const hp = document.createElement('input');
           hp.type = 'text';
@@ -1596,7 +1851,7 @@
 
           const disclaimer = document.createElement('p');
           disclaimer.className = 'contact-disclaimer';
-          disclaimer.textContent = 'Private to the maintainer — not shown publicly. Do not include passwords or sensitive student credentials.';
+          disclaimer.textContent = 'Private to the maintainer — not shown publicly. Attachments are stored privately and auto-purged within 30 days. Do not share passwords.';
           form.appendChild(disclaimer);
 
           const tsWrap = document.createElement('div');
@@ -1630,10 +1885,6 @@
               });
           }
           form.appendChild(tsWrap);
-
-          const errEl = document.createElement('div');
-          errEl.className = 'comment-form-msg';
-          errEl.setAttribute('role', 'alert');
           form.appendChild(errEl);
 
           const foot = document.createElement('div');
@@ -1665,6 +1916,7 @@
               email: emailVal,
               pagePath: (window.location.pathname || '/') + (window.location.hash && window.location.hash !== '#contact-maintainer' ? window.location.hash : ''),
               message: msgVal,
+              attachments: newAttachPicker.getAttachments(),
               website: hp.value,
               formOpenedAt: formOpenedAt
             };
@@ -1826,6 +2078,9 @@
 
             bubble.appendChild(bHead);
             bubble.appendChild(bBody);
+            if (Array.isArray(m.attachments) && m.attachments.length > 0) {
+              renderTicketBubbleAttachments(bubble, tk.id, meta.accessToken, m.attachments);
+            }
             feedEl.appendChild(bubble);
           });
           feedEl.scrollTop = feedEl.scrollHeight;
@@ -1844,11 +2099,11 @@
           const rInput = document.createElement('textarea');
           rInput.rows = 2;
           rInput.maxLength = 1500;
-          rInput.required = true;
           rInput.placeholder = 'Write a follow-up message...';
           const rErr = document.createElement('div');
           rErr.className = 'comment-form-msg';
           rErr.setAttribute('role', 'alert');
+          const replyAttachPicker = createAttachmentPicker(rErr);
           const rFoot = document.createElement('div');
           rFoot.className = 'contact-reply-foot';
           const rNote = document.createElement('span');
@@ -1861,6 +2116,7 @@
           rFoot.appendChild(rNote);
           rFoot.appendChild(rBtn);
           replyForm.appendChild(rInput);
+          replyForm.appendChild(replyAttachPicker.el);
           replyForm.appendChild(rErr);
           replyForm.appendChild(rFoot);
 
@@ -1868,8 +2124,9 @@
             e.preventDefault();
             rErr.textContent = '';
             const val = rInput.value.trim();
-            if (val.length < 2) {
-              rErr.textContent = 'Enter a message before sending.';
+            const replyAtts = replyAttachPicker.getAttachments();
+            if (val.length < 2 && replyAtts.length === 0) {
+              rErr.textContent = 'Enter a message or attach a file before sending.';
               return;
             }
             rBtn.disabled = true;
@@ -1881,7 +2138,7 @@
                 Accept: 'application/json',
                 'X-AMAES-Ticket-Token': meta.accessToken
               },
-              body: JSON.stringify({ message: val })
+              body: JSON.stringify({ message: val, attachments: replyAtts })
             })
               .then(function (res) {
                 return res.json().catch(function () { return {}; }).then(function (data) {
@@ -1966,12 +2223,15 @@
         syncTicket();
       }
 
-      function openContactModal() {
+      function openContactModal(requestedCategory) {
         if (window.location.protocol === 'file:') return;
         if (contactModalEl) return;
 
         const stored = readStoredTickets();
-        if (stored.length > 0) {
+        if (requestedCategory && CATEGORY_LABELS[requestedCategory]) {
+          prefillCategory = requestedCategory;
+          activeModalMode = 'new';
+        } else if (stored.length > 0) {
           activeTicketId = activeTicketId || stored[0].id;
           activeModalMode = 'chat';
         } else {
@@ -2025,12 +2285,12 @@
         backdrop.addEventListener('click', function (e) {
           if (e.target === backdrop) closeContactModal();
         });
-        document.addEventListener('keydown', function onEsc(e) {
+        contactEscHandler = function (e) {
           if (e.key === 'Escape' && contactModalEl) {
-            document.removeEventListener('keydown', onEsc);
             closeContactModal();
           }
-        });
+        };
+        document.addEventListener('keydown', contactEscHandler);
 
         contactModalEl = backdrop;
         document.body.style.overflow = 'hidden';
@@ -2042,7 +2302,8 @@
         const trigger = e.target && e.target.closest ? e.target.closest('[data-open-contact]') : null;
         if (!trigger) return;
         e.preventDefault();
-        openContactModal();
+        const cat = trigger.getAttribute('data-open-contact') || '';
+        openContactModal(cat);
       });
 
       updateContactTriggerBadges();
