@@ -1782,23 +1782,26 @@
     }
 
     if (!node.removed && node.media) {
-      if (node.media.status === 'approved' && node.media.url) {
+      if ((node.media.status === 'approved' || node.media.status === 'unreviewed') && node.media.url) {
         const resolvedUrl = node.media.url.startsWith('/v1/media/')
           ? (RELAY_BASE_URL + node.media.url)
           : node.media.url;
+        const needsSpoiler = node.media.status === 'unreviewed' && node.media.type !== 'gif';
         const mediaWrap = document.createElement('div');
-        mediaWrap.className = 'comment-media-wrap';
+        mediaWrap.className = 'comment-media-wrap' + (needsSpoiler ? ' is-spoiler' : '');
         const imgEl = document.createElement('img');
         imgEl.src = resolvedUrl;
         imgEl.alt = node.media.alt || (node.media.type === 'gif' ? 'GIF' : 'Attached image');
         imgEl.loading = 'lazy';
         imgEl.decoding = 'async';
         imgEl.referrerPolicy = 'no-referrer';
-        imgEl.className = 'comment-media-img';
+        imgEl.className = 'comment-media-img' + (needsSpoiler ? ' is-blurred' : '');
         imgEl.addEventListener('click', function () {
+          if (imgEl.classList.contains('is-blurred')) return;
           openMediaLightbox(resolvedUrl, imgEl.alt);
         });
         imgEl.addEventListener('error', function () {
+          mediaWrap.classList.remove('is-spoiler');
           mediaWrap.textContent = '';
           mediaWrap.appendChild(createExpiredMediaPlaceholder(
             node.media.type === 'gif'
@@ -1807,6 +1810,69 @@
           ));
         });
         mediaWrap.appendChild(imgEl);
+
+        if (needsSpoiler) {
+          const shield = document.createElement('div');
+          shield.className = 'comment-media-shield';
+
+          function showStep1() {
+            shield.textContent = '';
+            const lbl = document.createElement('strong');
+            lbl.textContent = 'Unmoderated Image';
+            const sub = document.createElement('span');
+            sub.className = 'comment-media-shield-sub';
+            sub.textContent = 'Not yet reviewed by a moderator.';
+            const step1Btn = document.createElement('button');
+            step1Btn.type = 'button';
+            step1Btn.className = 'button outline compact-btn';
+            step1Btn.textContent = 'Click to view';
+            step1Btn.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              showStep2();
+            });
+            shield.appendChild(lbl);
+            shield.appendChild(sub);
+            shield.appendChild(step1Btn);
+          }
+
+          function showStep2() {
+            shield.textContent = '';
+            const warn = document.createElement('strong');
+            warn.textContent = 'Viewer Disclaimer';
+            const desc = document.createElement('span');
+            desc.className = 'comment-media-shield-sub';
+            desc.textContent = 'This user-submitted image has not been checked by a moderator yet and may contain unexpected content. Show anyway?';
+            const btnRow = document.createElement('div');
+            btnRow.className = 'comment-media-shield-actions';
+            const confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.className = 'button primary compact-btn';
+            confirmBtn.textContent = 'Show Image';
+            confirmBtn.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              imgEl.classList.remove('is-blurred');
+              mediaWrap.classList.remove('is-spoiler');
+              shield.remove();
+            });
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'button outline compact-btn';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              showStep1();
+            });
+            btnRow.appendChild(confirmBtn);
+            btnRow.appendChild(cancelBtn);
+            shield.appendChild(warn);
+            shield.appendChild(desc);
+            shield.appendChild(btnRow);
+          }
+
+          showStep1();
+          mediaWrap.appendChild(shield);
+        }
+
         card.appendChild(mediaWrap);
       } else if (node.media.status === 'pending') {
         const pendingNote = document.createElement('div');

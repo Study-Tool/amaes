@@ -895,14 +895,14 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta property="og:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?course=${encodeURIComponent(course.code)}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="AMAES Toolkit — Course Answers and Discussions">
+  <meta property="og:image:alt" content="${escapeHtml(course.code)} — ${escapeHtml(course.title)} | AMAES Toolkit">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
-  <meta name="twitter:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?course=${encodeURIComponent(course.code)}">
   <link rel="icon" type="image/png" href="../../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../../${assets.siteCss}">
@@ -1177,14 +1177,14 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta property="og:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?course=UNCATEGORIZED">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="AMAES Toolkit — Course Answers and Discussions">
+  <meta property="og:image:alt" content="Uncategorized Study Archive | AMAES Toolkit">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
-  <meta name="twitter:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?course=UNCATEGORIZED">
   <link rel="icon" type="image/png" href="${rootRel}assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="${rootRel}${assets.siteCss}">
@@ -1398,14 +1398,14 @@ function renderCoursesIndex(
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta property="og:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=courses">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="AMAES Toolkit — Course Answers and Discussions">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
-  <meta name="twitter:image" content="${SITE_BASE}/assets/og-courses.png">
+  <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=courses">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1589,14 +1589,14 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta property="og:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=programs">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="AMAES Toolkit — Academic Programs and Senior High School">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
-  <meta name="twitter:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=programs">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1751,14 +1751,14 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta property="og:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=shs">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="AMAES Toolkit — Senior High School Grade 11 and Grade 12">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
-  <meta name="twitter:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=shs">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">
@@ -1886,14 +1886,14 @@ function renderProgramDetail(
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDesc)}">
-  <meta property="og:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta property="og:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?program=${encodeURIComponent(program.slug)}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="AMAES Toolkit — Academic Programs and Senior High School">
+  <meta property="og:image:alt" content="${escapeHtml(program.name)} | AMAES Toolkit">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
-  <meta name="twitter:image" content="${SITE_BASE}/assets/og-programs.png">
+  <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?program=${encodeURIComponent(program.slug)}">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   ${themeInitScript()}
   <link rel="stylesheet" href="../${assets.siteCss}">

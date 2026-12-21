@@ -289,20 +289,22 @@
             card.appendChild(body);
           }
 
-          if (c.media && c.media.status === 'approved' && c.media.url) {
+          if (c.media && (c.media.status === 'approved' || c.media.status === 'unreviewed') && c.media.url) {
             const resolvedUrl = c.media.url.startsWith('/v1/media/') && comm
               ? (comm.RELAY_BASE_URL + c.media.url)
               : c.media.url;
+            const isUnreviewedImg = c.media.status === 'unreviewed' && c.media.type !== 'gif';
             const thumbWrap = document.createElement('div');
-            thumbWrap.className = 'recent-discussion-media';
+            thumbWrap.className = 'recent-discussion-media' + (isUnreviewedImg ? ' is-blurred-preview' : '');
             const img = document.createElement('img');
             img.src = resolvedUrl;
             img.alt = c.media.alt || (c.media.type === 'gif' ? 'GIF' : 'Attached image');
             img.loading = 'lazy';
             img.decoding = 'async';
             img.referrerPolicy = 'no-referrer';
-            img.className = 'recent-discussion-img';
+            img.className = 'recent-discussion-img' + (isUnreviewedImg ? ' is-blurred' : '');
             img.addEventListener('error', function () {
+              thumbWrap.classList.remove('is-blurred-preview');
               thumbWrap.textContent = '';
               const ph = document.createElement('span');
               ph.className = 'comment-media-pending';
@@ -310,6 +312,12 @@
               thumbWrap.appendChild(ph);
             });
             thumbWrap.appendChild(img);
+            if (isUnreviewedImg) {
+              const tag = document.createElement('span');
+              tag.className = 'recent-unmod-tag';
+              tag.textContent = 'Unmoderated image · open discussion to view';
+              thumbWrap.appendChild(tag);
+            }
             card.appendChild(thumbWrap);
           } else if (!c.body) {
             const body = document.createElement('p');

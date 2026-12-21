@@ -478,10 +478,10 @@
       flairPill.textContent = item.flair;
       metaRow.appendChild(flairPill);
     }
-    if (item.media && item.media.status === 'pending') {
+    if (item.media && (item.media.status === 'pending' || item.media.status === 'unreviewed')) {
       const mPill = document.createElement('span');
       mPill.className = 'qa-badge is-coming-soon';
-      mPill.textContent = 'Pending Image Approval';
+      mPill.textContent = item.media.status === 'pending' ? 'Pending Image Approval' : 'Unmoderated Image (Blurred)';
       metaRow.appendChild(mPill);
     }
     if (Number(item.flagCount || 0) > 0) {
@@ -706,11 +706,12 @@
     }
 
     if (item.itemType === 'comment') {
-      if (item.media && item.media.status === 'pending') {
+      if (item.media && (item.media.status === 'pending' || item.media.status === 'unreviewed')) {
+        const prevMediaStatus = item.media.status;
         rail.appendChild(makeActionBtn('Approve Image', 'is-approve', 'a', function () {
           const prevHandled = card.classList.contains('is-handled');
           item.media.status = 'approved';
-          showToast('Image approved');
+          showToast('Image approved (blur removed)');
           markHandledAndAdvance('Approved');
           runInBackground(function () {
             return modFetch('/admin/community/moderate', {
@@ -718,7 +719,7 @@
               body: { targetType: 'comment', targetId: item.id, action: 'approve_media' }
             });
           }, function () {
-            item.media.status = 'pending';
+            item.media.status = prevMediaStatus;
             rollbackHandled(prevHandled);
           });
         }));
@@ -733,7 +734,7 @@
               body: { targetType: 'comment', targetId: item.id, action: 'reject_media' }
             });
           }, function () {
-            item.media.status = 'pending';
+            item.media.status = prevMediaStatus;
             rollbackHandled(prevHandled);
           });
         }));
