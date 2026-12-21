@@ -111,6 +111,11 @@ jobs:
             echo "portal/data/portal-stats.json unchanged."
             exit 0
           fi
+          GIT_MB=$(du -sm .git | awk '{print $1}')
+          if [ "$GIT_MB" -ge 500 ]; then
+            echo "::warning::Repository .git size is ${GIT_MB} MB (>= 500 MB soft ceiling). Skipping automated portal-stats commit."
+            exit 0
+          fi
           git config user.name "RealGoodStudent"
           git config user.email "357379015+RealGoodStudent@users.noreply.github.com"
           git add portal/data/portal-stats.json

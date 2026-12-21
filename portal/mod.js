@@ -1,0 +1,1044 @@
+(function () {
+  'use strict';
+
+  const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
+  const STORAGE_SESSION_KEY = 'amaes_mod_key_session';
+  const STORAGE_LOCAL_KEY = 'amaes_mod_key_local';
+  const STORAGE_AUTO_ARCHIVE = 'amaes_mod_auto_archive';
+
+  const authGate = document.getElementById('modAuthGate');
+  const authForm = document.getElementById('modAuthForm');
+  const keyInput = document.getElementById('modKeyInput');
+  const rememberChk = document.getElementById('modRememberKey');
+  const authErr = document.getElementById('modAuthError');
+  const unlockBtn = document.getElementById('modUnlockBtn');
+
+  const appShell = document.getElementById('modAppShell');
+  const deckFeed = document.getElementById('modDeckFeed');
+  const filterTabs = document.getElementById('modFilterTabs');
+  const posBadge = document.getElementById('modPositionBadge');
+  const writesMeter = document.getElementById('modWritesMeter');
+  const mediaMeter = document.getElementById('modMediaMeter');
+  const pauseBtn = document.getElementById('modPauseBtn');
+  const autoArchiveBtn = document.getElementById('modAutoArchiveBtn');
+  const refreshBtn = document.getElementById('modRefreshBtn');
+  const lockBtn = document.getElementById('modLockBtn');
+  const toastEl = document.getElementById('modToast');
+
+  const countPendingEl = document.getElementById('modCountPending');
+  const countMediaEl = document.getElementById('modCountMedia');
+  const countFlaggedEl = document.getElementById('modCountFlagged');
+  const countSubsEl = document.getElementById('modCountSubs');
+
+  let activeKey = '';
+  let activeFilter = 'pending';
+  let feedItems = [];
+  let seenIds = new Set();
+  let nextCursor = null;
+  let isLoadingFeed = false;
+  let safetyState = null;
+  let autoArchiveEnabled = true;
+  let activeCardIndex = 0;
+  let toastTimer = null;
+  let cardObserver = null;
+  let autoArchiveTimers = new Map();
+  let archivedSet = new Set();
+  let blobUrlCache = new Map();
+  let pendingDeleteConfirm = new Map();
+
+  try {
+    const savedPref = localStorage.getItem(STORAGE_AUTO_ARCHIVE);
+    if (savedPref === '0') autoArchiveEnabled = false;
+  } catch (_) {}
+
+  function readSavedKey() {
+    try {
+      const s = sessionStorage.getItem(STORAGE_SESSION_KEY);
+      if (s) return s.trim();
+      const l = localStorage.getItem(STORAGE_LOCAL_KEY);
+      if (l) return l.trim();
+    } catch (_) {}
+    return '';
+  }
+
+  function saveKey(key, persistLocal) {
+    activeKey = key;
+    try {
+      sessionStorage.setItem(STORAGE_SESSION_KEY, key);
+      if (persistLocal) localStorage.setItem(STORAGE_LOCAL_KEY, key);
+      else localStorage.removeItem(STORAGE_LOCAL_KEY);
+    } catch (_) {}
+  }
+
+  function clearKey() {
+    activeKey = '';
+    try {
+      sessionStorage.removeItem(STORAGE_SESSION_KEY);
+      localStorage.removeItem(STORAGE_LOCAL_KEY);
+    } catch (_) {}
+    blobUrlCache.forEach(function (url) {
+      try { URL.revokeObjectURL(url); } catch (_) {}
+    });
+    blobUrlCache.clear();
+  }
+
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.hidden = true;
+    }, 2400);
+  }
+
+  function formatRelTime(iso) {
+    const ts = Date.parse(iso || '');
+    if (!Number.isFinite(ts)) return '';
+    const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diff < 60) return 'Just now';
+    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+    if (diff < 2592000) return Math.floor(diff / 86400) + 'd ago';
+    return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function formatMb(bytes) {
+    const mb = (Number(bytes || 0) / (1024 * 1024));
+    return mb < 0.1 && bytes > 0 ? '<0.1 MB' : (mb.toFixed(1) + ' MB');
+  }
+
+  function modFetch(path, options) {
+    const opts = options || {};
+    const headers = Object.assign({
+      Accept: 'application/json',
+      Authorization: 'Bearer ' + activeKey
+    }, opts.headers || {});
+    if (opts.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    return fetch(RELAY_BASE_URL + path, {
+      method: opts.method || 'GET',
+      cache: 'no-store',
+      headers: headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        return { ok: res.ok, status: res.status, data: data };
+      });
+    });
+  }
+
+  function updateAutoArchiveButton() {
+    if (!autoArchiveBtn) return;
+    autoArchiveBtn.textContent = autoArchiveEnabled ? 'Auto-Archive: ON' : 'Auto-Archive: OFF';
+    autoArchiveBtn.setAttribute('aria-pressed', autoArchiveEnabled ? 'true' : 'false');
+    autoArchiveBtn.classList.toggle('is-active', autoArchiveEnabled);
+  }
+
+  function updateHud(snapshot) {
+    if (!snapshot) return;
+    if (snapshot.safety) {
+      safetyState = snapshot.safety;
+      const writes = Number(safetyState.dailyWrites || 0);
+      const cap = Number(safetyState.dailyWriteCap || 70000);
+      writesMeter.textContent = 'Writes: ' + writes.toLocaleString('en-US') + ' / ' + cap.toLocaleString('en-US');
+      writesMeter.classList.toggle('is-warn', writes >= cap * 0.75);
+
+      const mBytes = Number(safetyState.mediaBytes || 0);
+      const mCap = Number(safetyState.mediaCapBytes || (300 * 1024 * 1024));
+      mediaMeter.textContent = 'Media: ' + formatMb(mBytes) + ' / ' + Math.round(mCap / (1024 * 1024)) + ' MB';
+      mediaMeter.classList.toggle('is-warn', mBytes >= mCap * 0.75);
+
+      const paused = Boolean(safetyState.communityReadOnly);
+      pauseBtn.textContent = paused ? 'Community: PAUSED' : 'Community: Live';
+      pauseBtn.classList.toggle('is-danger-pill', paused);
+    }
+    if (snapshot.counts) {
+      const c = snapshot.counts;
+      const totalQueue = Number(c.unreviewedComments || 0) + Number(c.unreviewedRequests || 0) + Number(c.pendingSubmissions || 0);
+      countPendingEl.textContent = totalQueue > 0 ? (' (' + totalQueue + ')') : '';
+      countMediaEl.textContent = Number(c.pendingMedia || 0) > 0 ? (' (' + c.pendingMedia + ')') : '';
+      countFlaggedEl.textContent = Number(c.flagged || 0) > 0 ? (' (' + c.flagged + ')') : '';
+      countSubsEl.textContent = Number(c.pendingSubmissions || 0) > 0 ? (' (' + c.pendingSubmissions + ')') : '';
+    }
+  }
+
+  function updatePositionHud() {
+    if (!posBadge) return;
+    const total = feedItems.length;
+    const cur = total === 0 ? 0 : Math.min(total, activeCardIndex + 1);
+    posBadge.textContent = cur + ' / ' + total;
+  }
+
+  function scrollToCardIndex(idx) {
+    const cards = deckFeed.querySelectorAll('.mod-snap-card');
+    if (idx < 0 || idx >= cards.length) return;
+    cards[idx].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function base64ToBlobUrl(b64, mimeType) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: mimeType || 'image/webp' });
+    return URL.createObjectURL(blob);
+  }
+
+  function loadProtectedMediaInto(mediaId, imgEl, statusEl) {
+    if (blobUrlCache.has(mediaId)) {
+      imgEl.src = blobUrlCache.get(mediaId);
+      imgEl.hidden = false;
+      if (statusEl) statusEl.textContent = '';
+      return;
+    }
+    if (statusEl) statusEl.textContent = 'Loading private preview...';
+    modFetch('/admin/community/media/' + encodeURIComponent(mediaId))
+      .then(function (res) {
+        if (!res.ok || !res.data || !res.data.dataBase64) {
+          if (statusEl) statusEl.textContent = 'Preview unavailable or already purged.';
+          return;
+        }
+        const objUrl = base64ToBlobUrl(res.data.dataBase64, res.data.mimeType);
+        blobUrlCache.set(mediaId, objUrl);
+        imgEl.src = objUrl;
+        imgEl.hidden = false;
+        if (statusEl) {
+          statusEl.textContent = Math.max(1, Math.round((res.data.sizeBytes || 0) / 1024)) + ' KB · ' +
+            res.data.mimeType + ' · status: ' + res.data.status;
+        }
+      })
+      .catch(function () {
+        if (statusEl) statusEl.textContent = 'Failed to load private preview.';
+      });
+  }
+
+  function loadProtectedSubmissionFileInto(subId, fileId, hostEl) {
+    const cacheKey = subId + ':' + fileId;
+    if (blobUrlCache.has(cacheKey)) {
+      const img = document.createElement('img');
+      img.src = blobUrlCache.get(cacheKey);
+      img.className = 'mod-media-preview-img';
+      hostEl.textContent = '';
+      hostEl.appendChild(img);
+      return;
+    }
+    hostEl.textContent = 'Loading attachment...';
+    modFetch('/admin/community/submissions/' + encodeURIComponent(subId) + '/files/' + encodeURIComponent(fileId))
+      .then(function (res) {
+        if (!res.ok || !res.data || !res.data.dataBase64) {
+          hostEl.textContent = 'Attachment unavailable or purged.';
+          return;
+        }
+        const objUrl = base64ToBlobUrl(res.data.dataBase64, res.data.mimeType);
+        blobUrlCache.set(cacheKey, objUrl);
+        hostEl.textContent = '';
+        if (String(res.data.mimeType || '').startsWith('image/')) {
+          const img = document.createElement('img');
+          img.src = objUrl;
+          img.alt = res.data.fileName || 'Submission image';
+          img.className = 'mod-media-preview-img';
+          hostEl.appendChild(img);
+        } else {
+          const link = document.createElement('a');
+          link.href = objUrl;
+          link.target = '_blank';
+          link.rel = 'noreferrer';
+          link.className = 'button outline compact-btn';
+          link.textContent = 'Open PDF (' + res.data.fileName + ')';
+          hostEl.appendChild(link);
+        }
+      })
+      .catch(function () {
+        hostEl.textContent = 'Failed to load attachment.';
+      });
+  }
+
+  function archiveCardIfEligible(item, cardEl) {
+    if (!autoArchiveEnabled || activeFilter !== 'pending') return;
+    if (!item || !item.canAutoArchive || archivedSet.has(item.id)) return;
+    archivedSet.add(item.id);
+    modFetch('/admin/community/review-ack', {
+      method: 'POST',
+      body: { items: [{ targetType: item.itemType, targetId: item.id }] }
+    }).then(function (res) {
+      if (res.ok && res.data && res.data.archivedCount > 0) {
+        item.reviewedAt = res.data.reviewedAt;
+        item.canAutoArchive = false;
+        if (cardEl) cardEl.classList.add('is-handled');
+        const badge = cardEl ? cardEl.querySelector('.mod-handled-pill') : null;
+        if (badge) {
+          badge.hidden = false;
+          badge.textContent = 'Auto-Archived';
+        }
+      }
+    }).catch(function () {});
+  }
+
+  function setupCardObserver() {
+    if (cardObserver) cardObserver.disconnect();
+    if (!('IntersectionObserver' in window)) return;
+    cardObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        const cardEl = entry.target;
+        const idx = Number(cardEl.getAttribute('data-card-index') || 0);
+        const item = feedItems[idx];
+        if (!item) return;
+
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
+          activeCardIndex = idx;
+          updatePositionHud();
+          // Infinite scroll trigger when 3 cards from bottom
+          if (nextCursor && !isLoadingFeed && idx >= feedItems.length - 3) {
+            loadFeed(false);
+          }
+          // Cancel pending leave-timer if user scrolled back up
+          if (autoArchiveTimers.has(item.id)) {
+            clearTimeout(autoArchiveTimers.get(item.id));
+            autoArchiveTimers.delete(item.id);
+          }
+        } else if (!entry.isIntersecting && entry.boundingClientRect.top < 0) {
+          // Card scrolled upward out of viewport -> auto-archive safe reviewed items after 1.1s
+          if (autoArchiveEnabled && item.canAutoArchive && !archivedSet.has(item.id)) {
+            const t = setTimeout(function () {
+              autoArchiveTimers.delete(item.id);
+              archiveCardIfEligible(item, cardEl);
+            }, 1100);
+            autoArchiveTimers.set(item.id, t);
+          }
+        }
+      });
+    }, { root: deckFeed, threshold: [0.1, 0.55] });
+
+    deckFeed.querySelectorAll('.mod-snap-card').forEach(function (el) {
+      cardObserver.observe(el);
+    });
+  }
+
+  function toggleRepliesDrawer(item, drawerEl, btnEl) {
+    if (!drawerEl.hidden) {
+      drawerEl.hidden = true;
+      return;
+    }
+    drawerEl.hidden = false;
+    if (drawerEl.getAttribute('data-loaded') === '1') return;
+    drawerEl.textContent = 'Loading replies...';
+    const rootId = item.rootId || item.id;
+    modFetch('/admin/community/thread/' + encodeURIComponent(rootId))
+      .then(function (res) {
+        if (!res.ok || !res.data || !Array.isArray(res.data.comments)) {
+          drawerEl.textContent = 'Could not load thread replies.';
+          return;
+        }
+        drawerEl.setAttribute('data-loaded', '1');
+        drawerEl.textContent = '';
+        const list = res.data.comments;
+        if (btnEl) btnEl.textContent = 'Replies (' + Math.max(0, list.length - 1) + ')';
+        if (list.length <= 1) {
+          const empty = document.createElement('div');
+          empty.className = 'comment-time';
+          empty.textContent = 'No replies in this thread yet.';
+          drawerEl.appendChild(empty);
+          return;
+        }
+        const frag = document.createDocumentFragment();
+        list.forEach(function (c) {
+          const row = document.createElement('div');
+          row.className = 'mod-thread-reply' + (c.id === item.id ? ' is-current' : '') + (c.status !== 'active' ? ' is-dim' : '');
+          row.style.marginLeft = (Math.min(3, Number(c.depth || 0)) * 12) + 'px';
+
+          const head = document.createElement('div');
+          head.className = 'mod-thread-reply-head';
+          const who = document.createElement('strong');
+          who.textContent = c.nickname + (c.authorRole === 'maintainer' ? ' [Maintainer]' : '');
+          const meta = document.createElement('span');
+          meta.className = 'comment-time';
+          meta.textContent = formatRelTime(c.createdAt) + (c.status !== 'active' ? (' · ' + c.status) : '');
+          head.appendChild(who);
+          head.appendChild(meta);
+
+          const body = document.createElement('p');
+          body.className = 'mod-thread-reply-body';
+          body.textContent = c.body || (c.media ? '[Media attachment]' : '');
+
+          const acts = document.createElement('div');
+          acts.className = 'mod-thread-reply-actions';
+          const toggleHideBtn = document.createElement('button');
+          toggleHideBtn.type = 'button';
+          toggleHideBtn.className = 'comment-action-btn';
+          toggleHideBtn.textContent = c.status === 'hidden' ? 'Restore' : 'Hide';
+          toggleHideBtn.addEventListener('click', function () {
+            const act = c.status === 'hidden' ? 'restore' : 'hide';
+            toggleHideBtn.disabled = true;
+            modFetch('/admin/community/moderate', {
+              method: 'POST',
+              body: { targetType: 'comment', targetId: c.id, action: act }
+            }).then(function (mRes) {
+              if (mRes.ok) {
+                c.status = act === 'hide' ? 'hidden' : 'active';
+                toggleHideBtn.textContent = c.status === 'hidden' ? 'Restore' : 'Hide';
+                row.classList.toggle('is-dim', c.status !== 'active');
+                showToast('Reply ' + (act === 'hide' ? 'hidden' : 'restored'));
+              }
+            }).finally(function () { toggleHideBtn.disabled = false; });
+          });
+          acts.appendChild(toggleHideBtn);
+
+          row.appendChild(head);
+          row.appendChild(body);
+          row.appendChild(acts);
+          frag.appendChild(row);
+        });
+        drawerEl.appendChild(frag);
+      })
+      .catch(function () {
+        drawerEl.textContent = 'Network error loading replies.';
+      });
+  }
+
+  function renderModCard(item, idx) {
+    const card = document.createElement('article');
+    card.className = 'mod-snap-card' + (item.reviewedAt && activeFilter === 'pending' ? ' is-handled' : '');
+    card.setAttribute('data-card-index', String(idx));
+    card.setAttribute('data-item-id', item.id);
+
+    const inner = document.createElement('div');
+    inner.className = 'mod-card-inner';
+
+    const mainCol = document.createElement('div');
+    mainCol.className = 'mod-card-main';
+
+    // Top metadata badges
+    const metaRow = document.createElement('div');
+    metaRow.className = 'mod-card-meta';
+
+    const typePill = document.createElement('span');
+    typePill.className = 'qa-badge';
+    if (item.itemType === 'comment') {
+      typePill.textContent = (item.subjectCode || 'FORUM') + (item.parentId ? ' · Reply' : ' · Thread');
+    } else if (item.itemType === 'request') {
+      typePill.textContent = 'Request · ' + item.subjectCode;
+    } else {
+      typePill.textContent = 'Contribution · ' + item.subjectCode;
+    }
+    metaRow.appendChild(typePill);
+
+    if (item.isPinned) {
+      const pinPill = document.createElement('span');
+      pinPill.className = 'comment-guest-tag is-pinned';
+      pinPill.textContent = 'Pinned';
+      metaRow.appendChild(pinPill);
+    }
+    if (item.media && item.media.status === 'pending') {
+      const mPill = document.createElement('span');
+      mPill.className = 'qa-badge is-coming-soon';
+      mPill.textContent = 'Pending Image Approval';
+      metaRow.appendChild(mPill);
+    }
+    if (Number(item.flagCount || 0) > 0) {
+      const fPill = document.createElement('span');
+      fPill.className = 'qa-badge is-danger-badge';
+      fPill.textContent = item.flagCount + (item.flagCount === 1 ? ' flag' : ' flags');
+      metaRow.appendChild(fPill);
+    }
+    if (item.status && item.status !== 'active' && item.status !== 'open') {
+      const sPill = document.createElement('span');
+      sPill.className = 'comment-guest-tag';
+      sPill.textContent = item.status;
+      metaRow.appendChild(sPill);
+    }
+    const handledPill = document.createElement('span');
+    handledPill.className = 'comment-guest-tag is-maintainer mod-handled-pill';
+    handledPill.hidden = !item.reviewedAt;
+    handledPill.textContent = 'Archived';
+    metaRow.appendChild(handledPill);
+
+    const authorRow = document.createElement('div');
+    authorRow.className = 'mod-card-author';
+    const who = document.createElement('strong');
+    who.textContent = item.nickname || 'Guest';
+    authorRow.appendChild(who);
+    if (item.authorRole === 'maintainer') {
+      const mTag = document.createElement('span');
+      mTag.className = 'comment-guest-tag is-maintainer';
+      mTag.textContent = 'Maintainer';
+      authorRow.appendChild(mTag);
+    }
+    const when = document.createElement('span');
+    when.className = 'comment-time';
+    when.textContent = formatRelTime(item.createdAt) + (Number.isFinite(item.upvotes) ? (' · ' + item.upvotes + ' upvotes') : '');
+    authorRow.appendChild(when);
+
+    mainCol.appendChild(metaRow);
+    mainCol.appendChild(authorRow);
+
+    if (item.parentPreview) {
+      const parentBox = document.createElement('div');
+      parentBox.className = 'mod-parent-quote';
+      parentBox.textContent = 'Replying to ' + item.parentPreview.nickname + ': "' + item.parentPreview.body + '"';
+      mainCol.appendChild(parentBox);
+    }
+
+    if (item.subjectTitle) {
+      const titleH = document.createElement('h3');
+      titleH.className = 'mod-card-title';
+      titleH.textContent = item.subjectCode + ' — ' + item.subjectTitle;
+      mainCol.appendChild(titleH);
+    }
+
+    if (item.body) {
+      const bodyP = document.createElement('p');
+      bodyP.className = 'mod-card-body';
+      bodyP.textContent = item.body;
+      mainCol.appendChild(bodyP);
+    }
+
+    // Media preview area (comment GIF / uploaded WebP / image link)
+    if (item.media && item.media.type) {
+      const mediaBox = document.createElement('div');
+      mediaBox.className = 'mod-media-box';
+      const mediaStatus = document.createElement('div');
+      mediaStatus.className = 'comment-time';
+      const img = document.createElement('img');
+      img.className = 'mod-media-preview-img';
+      img.referrerPolicy = 'no-referrer';
+      img.alt = item.media.alt || 'Media attachment';
+
+      if (item.media.type === 'image_upload' && item.media.mediaId) {
+        img.hidden = true;
+        mediaBox.appendChild(img);
+        mediaBox.appendChild(mediaStatus);
+        loadProtectedMediaInto(item.media.mediaId, img, mediaStatus);
+      } else if (item.media.url) {
+        img.src = item.media.url;
+        mediaStatus.textContent = item.media.type + ' · ' + item.media.url;
+        mediaBox.appendChild(img);
+        mediaBox.appendChild(mediaStatus);
+      } else {
+        mediaStatus.textContent = 'Media status: ' + item.media.status;
+        mediaBox.appendChild(mediaStatus);
+      }
+      mainCol.appendChild(mediaBox);
+    }
+
+    // Contribution details (parsed Q&A + raw text + attachments)
+    if (item.itemType === 'submission') {
+      const subStats = document.createElement('div');
+      subStats.className = 'mod-sub-stats';
+      subStats.textContent = 'Format: ' + item.format + ' · Level: ' + item.level +
+        ' · Parsed Q&A: ' + item.questionCount + ' · Attachments: ' + item.attachmentCount +
+        (item.attachmentBytes > 0 ? (' (' + formatMb(item.attachmentBytes) + ')') : '');
+      mainCol.appendChild(subStats);
+
+      if (item.rawTextPreview) {
+        const pre = document.createElement('pre');
+        pre.className = 'mod-sub-preview';
+        pre.textContent = item.rawTextPreview;
+        mainCol.appendChild(pre);
+      }
+      if (Array.isArray(item.attachments) && item.attachments.length > 0) {
+        const attList = document.createElement('div');
+        attList.className = 'mod-sub-attachments';
+        item.attachments.forEach(function (att) {
+          const attWrap = document.createElement('div');
+          attWrap.className = 'mod-sub-att-item';
+          const loadBtn = document.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.className = 'button outline compact-btn';
+          loadBtn.textContent = 'Preview ' + att.fileName + ' (' + Math.max(1, Math.round((att.sizeBytes || 0) / 1024)) + ' KB)';
+          const host = document.createElement('div');
+          loadBtn.addEventListener('click', function () {
+            loadProtectedSubmissionFileInto(item.id, att.fileId, host);
+          });
+          attWrap.appendChild(loadBtn);
+          attWrap.appendChild(host);
+          attList.appendChild(attWrap);
+        });
+        mainCol.appendChild(attList);
+      }
+    }
+
+    // Optimized Replies Drawer + Inline Maintainer Reply box for comments
+    const repliesDrawer = document.createElement('div');
+    repliesDrawer.className = 'mod-replies-drawer';
+    repliesDrawer.hidden = true;
+
+    const maintainerReplyBox = document.createElement('form');
+    maintainerReplyBox.className = 'mod-maintainer-reply';
+    maintainerReplyBox.hidden = true;
+    const mText = document.createElement('textarea');
+    mText.rows = 2;
+    mText.maxLength = 1000;
+    mText.placeholder = 'Reply officially as AMAES Maintainer...';
+    const mFoot = document.createElement('div');
+    mFoot.className = 'comment-composer-foot';
+    const mCancel = document.createElement('button');
+    mCancel.type = 'button';
+    mCancel.className = 'button outline compact-btn';
+    mCancel.textContent = 'Cancel';
+    mCancel.addEventListener('click', function () { maintainerReplyBox.hidden = true; });
+    const mSend = document.createElement('button');
+    mSend.type = 'submit';
+    mSend.className = 'button primary compact-btn';
+    mSend.textContent = 'Post as Maintainer';
+    mFoot.appendChild(mCancel);
+    mFoot.appendChild(mSend);
+    maintainerReplyBox.appendChild(mText);
+    maintainerReplyBox.appendChild(mFoot);
+
+    maintainerReplyBox.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const body = mText.value.trim();
+      if (body.length < 5) {
+        showToast('Reply must be at least 5 characters.');
+        return;
+      }
+      mSend.disabled = true;
+      modFetch('/admin/community/post', {
+        method: 'POST',
+        body: { subjectCode: item.subjectCode, body: body, parentId: item.id }
+      }).then(function (res) {
+        if (res.ok) {
+          mText.value = '';
+          maintainerReplyBox.hidden = true;
+          repliesDrawer.removeAttribute('data-loaded');
+          showToast('Posted as AMAES Maintainer');
+        } else {
+          showToast((res.data && res.data.error) || 'Failed to reply');
+        }
+      }).finally(function () { mSend.disabled = false; });
+    });
+
+    mainCol.appendChild(maintainerReplyBox);
+    mainCol.appendChild(repliesDrawer);
+
+    // Right-Side TikTok-Style Floating Action Rail
+    const rail = document.createElement('div');
+    rail.className = 'mod-action-rail';
+
+    function makeActionBtn(label, cls, onClick) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mod-rail-btn ' + (cls || '');
+      b.textContent = label;
+      b.addEventListener('click', function () { onClick(b); });
+      return b;
+    }
+
+    function markHandledAndAdvance(labelText) {
+      card.classList.add('is-handled');
+      handledPill.hidden = false;
+      handledPill.textContent = labelText;
+      item.canAutoArchive = false;
+      archivedSet.add(item.id);
+      setTimeout(function () {
+        scrollToCardIndex(idx + 1);
+      }, 220);
+    }
+
+    if (item.itemType === 'comment') {
+      if (item.media && item.media.status === 'pending') {
+        rail.appendChild(makeActionBtn('Approve Image', 'is-approve', function (btn) {
+          btn.disabled = true;
+          modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'comment', targetId: item.id, action: 'approve_media' }
+          }).then(function (res) {
+            if (res.ok) {
+              item.media.status = 'approved';
+              showToast('Image approved and live');
+              markHandledAndAdvance('Approved');
+            }
+          }).finally(function () { btn.disabled = false; });
+        }));
+        rail.appendChild(makeActionBtn('Reject Image', 'is-danger', function (btn) {
+          btn.disabled = true;
+          modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'comment', targetId: item.id, action: 'reject_media' }
+          }).then(function (res) {
+            if (res.ok) {
+              item.media.status = 'rejected';
+              showToast('Image rejected and purged from D1');
+              markHandledAndAdvance('Rejected');
+            }
+          }).finally(function () { btn.disabled = false; });
+        }));
+      }
+
+      if (!item.parentId) {
+        rail.appendChild(makeActionBtn(item.isPinned ? 'Unpin' : 'Pin Thread', '', function (btn) {
+          const act = item.isPinned ? 'unpin' : 'pin';
+          btn.disabled = true;
+          modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'comment', targetId: item.id, action: act }
+          }).then(function (res) {
+            if (res.ok) {
+              item.isPinned = act === 'pin';
+              btn.textContent = item.isPinned ? 'Unpin' : 'Pin Thread';
+              showToast(item.isPinned ? 'Discussion pinned to top' : 'Discussion unpinned');
+            }
+          }).finally(function () { btn.disabled = false; });
+        }));
+      }
+
+      const repliesBtn = makeActionBtn('Replies (' + Number(item.replyCount || 0) + ')', '', function (btn) {
+        toggleRepliesDrawer(item, repliesDrawer, btn);
+      });
+      rail.appendChild(repliesBtn);
+
+      rail.appendChild(makeActionBtn('Reply', '', function () {
+        maintainerReplyBox.hidden = !maintainerReplyBox.hidden;
+        if (!maintainerReplyBox.hidden) mText.focus();
+      }));
+
+      if (Number(item.flagCount || 0) > 0) {
+        rail.appendChild(makeActionBtn('Keep & Clear Flags', 'is-approve', function (btn) {
+          btn.disabled = true;
+          modFetch('/admin/community/moderate', {
+            method: 'POST',
+            body: { targetType: 'comment', targetId: item.id, action: 'dismiss_flags' }
+          }).then(function (res) {
+            if (res.ok) {
+              item.flagCount = 0;
+              showToast('Flags cleared & archived');
+              markHandledAndAdvance('Kept');
+            }
+          }).finally(function () { btn.disabled = false; });
+        }));
+      }
+
+      rail.appendChild(makeActionBtn('Archive', '', function (btn) {
+        btn.disabled = true;
+        modFetch('/admin/community/moderate', {
+          method: 'POST',
+          body: { targetType: 'comment', targetId: item.id, action: 'archive' }
+        }).then(function (res) {
+          if (res.ok) {
+            showToast('Archived');
+            markHandledAndAdvance('Archived');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+
+      rail.appendChild(makeActionBtn(item.status === 'hidden' ? 'Restore' : 'Hide', 'is-warn', function (btn) {
+        const act = item.status === 'hidden' ? 'restore' : 'hide';
+        btn.disabled = true;
+        modFetch('/admin/community/moderate', {
+          method: 'POST',
+          body: { targetType: 'comment', targetId: item.id, action: act }
+        }).then(function (res) {
+          if (res.ok) {
+            item.status = act === 'hide' ? 'hidden' : 'active';
+            btn.textContent = item.status === 'hidden' ? 'Restore' : 'Hide';
+            showToast(act === 'hide' ? 'Comment hidden' : 'Comment restored');
+            if (act === 'hide') markHandledAndAdvance('Hidden');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+
+      rail.appendChild(makeActionBtn('Delete', 'is-danger', function (btn) {
+        if (!pendingDeleteConfirm.get(item.id)) {
+          pendingDeleteConfirm.set(item.id, true);
+          btn.textContent = 'Confirm Delete';
+          setTimeout(function () {
+            pendingDeleteConfirm.delete(item.id);
+            if (btn.isConnected) btn.textContent = 'Delete';
+          }, 3500);
+          return;
+        }
+        pendingDeleteConfirm.delete(item.id);
+        btn.disabled = true;
+        modFetch('/admin/community/moderate', {
+          method: 'POST',
+          body: { targetType: 'comment', targetId: item.id, action: 'delete' }
+        }).then(function (res) {
+          if (res.ok) {
+            showToast('Comment deleted');
+            markHandledAndAdvance('Deleted');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+    } else if (item.itemType === 'request') {
+      rail.appendChild(makeActionBtn('Fulfill', 'is-approve', function (btn) {
+        btn.disabled = true;
+        modFetch('/admin/community/moderate', {
+          method: 'POST',
+          body: { targetType: 'request', targetId: item.id, action: 'fulfill' }
+        }).then(function (res) {
+          if (res.ok) {
+            showToast('Request marked fulfilled');
+            markHandledAndAdvance('Fulfilled');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+      rail.appendChild(makeActionBtn('Archive', '', function (btn) {
+        btn.disabled = true;
+        modFetch('/admin/community/moderate', {
+          method: 'POST',
+          body: { targetType: 'request', targetId: item.id, action: 'archive' }
+        }).then(function (res) {
+          if (res.ok) {
+            showToast('Request archived');
+            markHandledAndAdvance('Archived');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+      rail.appendChild(makeActionBtn(item.status === 'hidden' ? 'Restore' : 'Hide', 'is-warn', function (btn) {
+        const act = item.status === 'hidden' ? 'restore' : 'hide';
+        btn.disabled = true;
+        modFetch('/admin/community/moderate', {
+          method: 'POST',
+          body: { targetType: 'request', targetId: item.id, action: act }
+        }).then(function (res) {
+          if (res.ok) {
+            item.status = act === 'hide' ? 'hidden' : 'open';
+            showToast(act === 'hide' ? 'Request hidden' : 'Request restored');
+            if (act === 'hide') markHandledAndAdvance('Hidden');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+    } else if (item.itemType === 'submission') {
+      rail.appendChild(makeActionBtn('Merged + Purge', 'is-approve', function (btn) {
+        btn.disabled = true;
+        modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
+          method: 'POST',
+          body: { status: 'merged', reviewNote: 'Merged via Moderation Deck' }
+        }).then(function (res) {
+          if (res.ok) {
+            showToast('Submission merged & D1 binary files purged');
+            markHandledAndAdvance('Merged');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+      rail.appendChild(makeActionBtn('Approve', '', function (btn) {
+        btn.disabled = true;
+        modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
+          method: 'POST',
+          body: { status: 'approved', reviewNote: 'Approved for merge' }
+        }).then(function (res) {
+          if (res.ok) {
+            showToast('Submission approved');
+            markHandledAndAdvance('Approved');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+      rail.appendChild(makeActionBtn('Reject + Purge', 'is-danger', function (btn) {
+        btn.disabled = true;
+        modFetch('/admin/community/submissions/' + encodeURIComponent(item.id) + '/status', {
+          method: 'POST',
+          body: { status: 'rejected', reviewNote: 'Declined via Moderation Deck' }
+        }).then(function (res) {
+          if (res.ok) {
+            showToast('Submission rejected & D1 files purged');
+            markHandledAndAdvance('Rejected');
+          }
+        }).finally(function () { btn.disabled = false; });
+      }));
+    }
+
+    inner.appendChild(mainCol);
+    inner.appendChild(rail);
+    card.appendChild(inner);
+    return card;
+  }
+
+  function loadFeed(reset) {
+    if (isLoadingFeed) return;
+    isLoadingFeed = true;
+    if (reset) {
+      feedItems = [];
+      seenIds.clear();
+      nextCursor = null;
+      activeCardIndex = 0;
+      deckFeed.textContent = '';
+      const loading = document.createElement('div');
+      loading.className = 'mod-empty-card';
+      loading.textContent = 'Loading moderation deck...';
+      deckFeed.appendChild(loading);
+    }
+
+    const q = '/admin/community/mod-feed?filter=' + encodeURIComponent(activeFilter) +
+      '&limit=12' + (nextCursor && !reset ? ('&cursor=' + encodeURIComponent(nextCursor)) : '');
+
+    modFetch(q)
+      .then(function (res) {
+        if (res.status === 401 || res.status === 429) {
+          clearKey();
+          appShell.hidden = true;
+          authGate.hidden = false;
+          authErr.textContent = (res.data && res.data.error) || 'Session unauthorized. Re-enter COMMUNITY_MOD_KEY.';
+          return;
+        }
+        if (!res.ok || !res.data) {
+          if (reset) {
+            deckFeed.textContent = '';
+            const err = document.createElement('div');
+            err.className = 'mod-empty-card';
+            err.textContent = (res.data && res.data.error) || 'Failed to load feed.';
+            deckFeed.appendChild(err);
+          }
+          return;
+        }
+
+        updateHud(res.data);
+        nextCursor = res.data.nextCursor || null;
+        const incoming = Array.isArray(res.data.items) ? res.data.items : [];
+        if (reset) deckFeed.textContent = '';
+
+        const frag = document.createDocumentFragment();
+        let appended = 0;
+        incoming.forEach(function (item) {
+          const uniq = item.itemType + ':' + item.id;
+          if (seenIds.has(uniq)) return;
+          seenIds.add(uniq);
+          const idx = feedItems.length;
+          feedItems.push(item);
+          frag.appendChild(renderModCard(item, idx));
+          appended += 1;
+        });
+
+        if (feedItems.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'mod-empty-card';
+          empty.textContent = activeFilter === 'pending'
+            ? 'Inbox zero. Every comment, image, and contribution is caught up.'
+            : ('No items in ' + activeFilter + '.');
+          deckFeed.appendChild(empty);
+        } else if (appended > 0) {
+          deckFeed.appendChild(frag);
+          setupCardObserver();
+        }
+        updatePositionHud();
+      })
+      .catch(function () {
+        if (reset) {
+          deckFeed.textContent = '';
+          const err = document.createElement('div');
+          err.className = 'mod-empty-card';
+          err.textContent = 'Network error connecting to relay.';
+          deckFeed.appendChild(err);
+        }
+      })
+      .finally(function () {
+        isLoadingFeed = false;
+      });
+  }
+
+  function unlockWithKey(candidateKey, persistLocal) {
+    activeKey = candidateKey;
+    unlockBtn.disabled = true;
+    authErr.textContent = '';
+    modFetch('/admin/community/health')
+      .then(function (res) {
+        if (!res.ok) {
+          activeKey = '';
+          authErr.textContent = (res.data && res.data.error) || 'Invalid COMMUNITY_MOD_KEY.';
+          return;
+        }
+        saveKey(candidateKey, persistLocal);
+        authGate.hidden = true;
+        appShell.hidden = false;
+        updateAutoArchiveButton();
+        updateHud(res.data);
+        loadFeed(true);
+      })
+      .catch(function () {
+        activeKey = '';
+        authErr.textContent = 'Network error verifying key.';
+      })
+      .finally(function () {
+        unlockBtn.disabled = false;
+      });
+  }
+
+  if (authForm) {
+    authForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const k = keyInput.value.trim();
+      if (!k) return;
+      unlockWithKey(k, Boolean(rememberChk && rememberChk.checked));
+    });
+  }
+
+  if (filterTabs) {
+    filterTabs.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-mod-filter]');
+      if (!btn) return;
+      const nextF = btn.getAttribute('data-mod-filter') || 'pending';
+      if (nextF === activeFilter) return;
+      activeFilter = nextF;
+      filterTabs.querySelectorAll('[data-mod-filter]').forEach(function (b) {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      loadFeed(true);
+    });
+  }
+
+  if (autoArchiveBtn) {
+    autoArchiveBtn.addEventListener('click', function () {
+      autoArchiveEnabled = !autoArchiveEnabled;
+      try { localStorage.setItem(STORAGE_AUTO_ARCHIVE, autoArchiveEnabled ? '1' : '0'); } catch (_) {}
+      updateAutoArchiveButton();
+      showToast(autoArchiveEnabled ? 'Auto-Archive on scroll enabled' : 'Auto-Archive on scroll paused');
+    });
+  }
+
+  if (pauseBtn) {
+    pauseBtn.addEventListener('click', function () {
+      const willPause = !(safetyState && safetyState.communityReadOnly);
+      const msg = willPause
+        ? 'Pause all public community posting/uploads immediately? Browsing all course answers stays 100% online.'
+        : 'Resume public community posting and uploads?';
+      if (!window.confirm(msg)) return;
+      pauseBtn.disabled = true;
+      modFetch('/admin/community/pause', {
+        method: 'POST',
+        body: { paused: willPause, reason: willPause ? 'Community posting paused by maintainer.' : '' }
+      }).then(function (res) {
+        if (res.ok && res.data) {
+          updateHud(res.data);
+          showToast(willPause ? 'Community posting paused (read-only mode)' : 'Community posting resumed');
+        }
+      }).finally(function () { pauseBtn.disabled = false; });
+    });
+  }
+
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', function () {
+      loadFeed(true);
+    });
+  }
+
+  if (lockBtn) {
+    lockBtn.addEventListener('click', function () {
+      clearKey();
+      keyInput.value = '';
+      appShell.hidden = true;
+      authGate.hidden = false;
+    });
+  }
+
+  // Desktop keyboard navigation for rapid TikTok-style triage
+  document.addEventListener('keydown', function (e) {
+    if (appShell.hidden) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'j' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      scrollToCardIndex(activeCardIndex + 1);
+    } else if (e.key === 'k' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      scrollToCardIndex(activeCardIndex - 1);
+    }
+  });
+
+  // Auto-unlock if key is saved in session/local storage
+  const existing = readSavedKey();
+  if (existing) {
+    unlockWithKey(existing, Boolean(localStorage.getItem(STORAGE_LOCAL_KEY)));
+  }
+}());

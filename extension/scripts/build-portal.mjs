@@ -879,6 +879,12 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
       `src="${assets.requestsJs}"`
     );
   }
+  if (assets.modJs) {
+    html = html.replace(
+      /src="(?:assets\/mod\.[a-f0-9]+\.js|mod\.js)"/g,
+      `src="${assets.modJs}"`
+    );
+  }
 
   // Stamp amaes-version meta tag
   if (/<meta name="amaes-version" content="[^"]*">/.test(html)) {
@@ -1950,6 +1956,8 @@ function verifyPortal() {
     path.join(PORTAL_DIR, 'search.js'),
     path.join(PORTAL_DIR, 'community.js'),
     path.join(PORTAL_DIR, 'requests.js'),
+    path.join(PORTAL_DIR, 'mod.html'),
+    path.join(PORTAL_DIR, 'mod.js'),
     path.join(PORTAL_DIR, 'sitemap.xml'),
     path.join(PORTAL_DIR, '_redirects'),
     path.join(PORTAL_DIR, 'updates.json')
@@ -2094,6 +2102,10 @@ async function main() {
   const requestsJs = fs.existsSync(requestsSrcPath)
     ? emitHashedBundle(esbuild, requestsSrcPath, 'requests', 'js')
     : null;
+  const modSrcPath = path.join(PORTAL_DIR, 'mod.js');
+  const modJs = fs.existsSync(modSrcPath)
+    ? emitHashedBundle(esbuild, modSrcPath, 'mod', 'js')
+    : null;
 
   const assets = {
     siteCss: siteCss.relPath,
@@ -2102,7 +2114,8 @@ async function main() {
     dashboardJs: dashboardJs.relPath,
     ...(searchJs ? { searchJs: searchJs.relPath } : {}),
     ...(communityJs ? { communityJs: communityJs.relPath } : {}),
-    ...(requestsJs ? { requestsJs: requestsJs.relPath } : {})
+    ...(requestsJs ? { requestsJs: requestsJs.relPath } : {}),
+    ...(modJs ? { modJs: modJs.relPath } : {})
   };
 
   const aliasesPath = path.join(PORTAL_DATA_DIR, 'course-aliases.json');
@@ -2158,6 +2171,9 @@ async function main() {
   }
   if (fs.existsSync(path.join(PORTAL_DIR, 'community.html'))) {
     htmlToStamp.push('community.html');
+  }
+  if (fs.existsSync(path.join(PORTAL_DIR, 'mod.html'))) {
+    htmlToStamp.push('mod.html');
   }
   for (const htmlFile of htmlToStamp) {
     stampHtmlPage(path.join(PORTAL_DIR, htmlFile), {

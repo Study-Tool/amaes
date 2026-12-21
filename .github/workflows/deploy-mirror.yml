@@ -1,0 +1,73 @@
+name: Build Read-Only Disaster-Recovery Mirror
+
+on:
+  schedule:
+    - cron: "30 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: deploy-mirror
+  cancel-in-progress: false
+
+jobs:
+  build-mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Study-Tool/amaes
+        uses: actions/checkout@v4
+
+      - name: Checkout Study-Tool/database
+        uses: actions/checkout@v4
+        with:
+          repository: Study-Tool/database
+          path: database
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install extension dependencies for asset minification
+        working-directory: extension
+        run: npm ci --ignore-scripts
+
+      - name: Build static portal snapshot
+        env:
+          DATABASE_DATA_DIR: ./database/data
+          PORTAL_BUILD_ID: mirror-${{ github.sha }}
+        run: node extension/scripts/build-portal.mjs
+
+      - name: Verify portal integrity and source neutrality
+        env:
+          DATABASE_DATA_DIR: ./database/data
+        run: |
+          node extension/scripts/build-portal.mjs --verify-only
+          bash extension/scripts/check-identity.sh
+          node extension/scripts/check-source-neutrality.mjs
+
+      - name: Upload 30-day static disaster-recovery snapshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-static-mirror-${{ github.run_id }}
+          path: portal/
+          retention-days: 30
+
+      - name: Configure GitHub Pages (optional secondary read-only mirror)
+        if: vars.ENABLE_GH_PAGES_MIRROR == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: vars.ENABLE_GH_PAGES_MIRROR == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: portal/
+
+      - name: Deploy secondary read-only mirror to GitHub Pages
+        if: vars.ENABLE_GH_PAGES_MIRROR == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
