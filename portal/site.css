@@ -6664,10 +6664,22 @@ textarea:focus-visible,
   padding: 8px 14px;
 }
 
-/* Clean Print / Save-as-PDF Study Sheet Styles */
+/* Clean Theme-Aware Print / Save-as-PDF Study Sheet Styles */
 @media print {
-  :root,
-  :root[data-theme="light"] {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body {
+    background: var(--bg) !important;
+    color: var(--text) !important;
+    font-size: 10.5pt !important;
+  }
+
+  :root[data-theme="light"],
+  :root[data-theme="light"] body {
     --bg: #ffffff;
     --bg-subtle: #ffffff;
     --panel: #ffffff;
@@ -6682,18 +6694,16 @@ textarea:focus-visible,
     --answer-text: #000000;
   }
 
-  body {
-    background: #ffffff !important;
-    color: #000000 !important;
-    font-size: 11pt !important;
-  }
-
   .topbar,
   .sponsor-banner-bar,
   .site-footer,
+  .course-banner-actions,
+  .extension-upsell,
+  .sticky-qa-search,
   .course-view-tabs,
   .qa-filter-bar,
   .qa-card-actions,
+  .qa-answer-actions,
   .comment-section,
   .course-discussion-panel,
   .back-to-top-btn,
@@ -6714,22 +6724,23 @@ textarea:focus-visible,
 
   .qa-card,
   .about-card,
-  .courses-hero {
-    background: #ffffff !important;
-    border: 1px solid #d1d5db !important;
+  .courses-hero,
+  .course-banner {
+    background: var(--panel) !important;
+    border: 1px solid var(--line) !important;
     box-shadow: none !important;
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
   .qa-answer {
-    background: #f3f4f6 !important;
-    border-color: #111827 !important;
-    color: #000000 !important;
+    background: var(--answer-bg) !important;
+    border-color: var(--answer-border) !important;
+    color: var(--answer-text) !important;
   }
 
   a {
-    color: #000000 !important;
+    color: var(--text) !important;
     text-decoration: none !important;
   }
 }

@@ -1504,7 +1504,7 @@ ${jsonLd}
 
 function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, assets, latestVersion, footerTemplate = null, shsCatalog = null) {
   const canonicalUrl = `${SITE_BASE}/programs/`;
-  const pageTitle = 'Academic Programs Directory — College & Senior High School | AMAES Toolkit';
+  const pageTitle = 'Academic Programs & SHS Tracks | AMAES Toolkit';
   const metaDesc = `Browse ${programsWithStats.length} college program tracks covering ${totalCourses} courses (${totalVerified.toLocaleString()} verified answers) plus the AMA Senior High School (Grade 11 and Grade 12) subject catalog.`;
 
   const jsonLd = JSON.stringify({
