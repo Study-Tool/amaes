@@ -3798,3 +3798,107 @@ footer a:hover { color: var(--text); text-decoration: underline; }
     padding: 12px;
   }
 }
+
+/* Course Questions/Discussion View Switcher, Community Hub & Home Community Pulse */
+.course-view-tabs {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.course-view-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: -1px;
+  min-height: 40px;
+  padding: 8px 14px;
+  transition: color .15s ease, border-color .15s ease;
+}
+
+.course-view-tab:hover {
+  color: var(--text);
+}
+
+.course-view-tab.active {
+  border-bottom-color: var(--text);
+  color: var(--text);
+}
+
+.course-discussion.is-primary-view {
+  margin-top: 0;
+}
+
+.community-hub-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.recent-discussion-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  text-decoration: none;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.recent-discussion-card:hover {
+  background: var(--panel-elev);
+  border-color: var(--line-strong);
+}
+
+.home-community-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.home-community-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.home-community-col {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.home-community-col h3 {
+  font-size: 13.5px;
+  margin: 0;
+}
+
+.guest-checkin-card.is-inline {
+  margin: 4px 0 0;
+}
+
+@media (max-width: 720px) {
+  .home-community-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .course-view-tab {
+    flex: 1 1 50%;
+    min-height: 44px;
+    text-align: center;
+  }
+}

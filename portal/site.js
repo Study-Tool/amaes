@@ -85,7 +85,8 @@
       if (rawHref === '/') anchor.setAttribute('href', `${REL_ROOT}/index.html`);
       else if (rawHref === '/install') anchor.setAttribute('href', `${REL_ROOT}/install.html`);
       else if (rawHref === '/search') anchor.setAttribute('href', `${REL_ROOT}/search.html`);
-      else if (rawHref === '/requests') anchor.setAttribute('href', `${REL_ROOT}/requests.html`);
+      else if (rawHref === '/community') anchor.setAttribute('href', `${REL_ROOT}/community.html`);
+      else if (rawHref === '/requests') anchor.setAttribute('href', `${REL_ROOT}/community.html#requests`);
       else if (rawHref === '/courses' || rawHref === '/courses/') anchor.setAttribute('href', `${REL_ROOT}/courses/index.html`);
       else if (rawHref === '/programs' || rawHref === '/programs/') anchor.setAttribute('href', `${REL_ROOT}/programs/index.html`);
       else if (rawHref && /^\/programs\/([a-z0-9-]+)\/?$/i.test(rawHref)) {
@@ -852,7 +853,7 @@
         hasTransport;
       const PAGE_MAP = {
         home: 'home', 'courses-index': 'courses', 'programs-index': 'programs',
-        'global-search': 'search', requests: 'requests', install: 'install', dashboard: 'dashboard',
+        'global-search': 'search', community: 'community', requests: 'requests', install: 'install', dashboard: 'dashboard',
         'course-detail': 'course', 'program-detail': 'program'
       };
       const body = document.body;
@@ -930,5 +931,64 @@
         document.addEventListener('visibilitychange', onVis);
       } else schedulePageview();
     }());
+  } catch (_) {}
+
+  // 12. Home page live Community Activity strip (Most Active Discussions + Top Open Requests)
+  try {
+    const homeActiveEl = document.getElementById('homeActiveDiscussions');
+    const homeReqsEl = document.getElementById('homeTopRequests');
+    if ((homeActiveEl || homeReqsEl) && window.location.protocol !== 'file:') {
+      const loadHomeCommunity = function () {
+        Promise.all([
+          fetch(`${RELAY_BASE_URL}/v1/community/summary`, { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+          fetch(resolvePortalPath('data/manifest.json'), { cache: 'no-cache', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+        ]).then(function (pair) {
+          const summary = pair[0];
+          const manifest = pair[1];
+          if (!summary) return;
+          const byCode = Object.create(null);
+          if (manifest && Array.isArray(manifest.courses)) {
+            manifest.courses.forEach(function (c) {
+              if (c && c.code) byCode[String(c.code).toUpperCase()] = c;
+            });
+          }
+          if (homeActiveEl && Array.isArray(summary.mostActiveSubjects) && summary.mostActiveSubjects.length > 0) {
+            homeActiveEl.textContent = '';
+            summary.mostActiveSubjects.slice(0, 6).forEach(function (item) {
+              const meta = byCode[item.subjectCode];
+              const a = document.createElement('a');
+              a.className = 'metrics-subject-chip';
+              a.href = meta && meta.canonicalPath ? (meta.canonicalPath + '#discussion') : ('/courses/?q=' + encodeURIComponent(item.subjectCode));
+              const s = document.createElement('strong');
+              s.textContent = item.subjectCode;
+              const sp = document.createElement('span');
+              const cnt = Number(item.commentCount || 0);
+              sp.textContent = cnt.toLocaleString('en-US') + (cnt === 1 ? ' comment' : ' comments');
+              a.appendChild(s);
+              a.appendChild(sp);
+              homeActiveEl.appendChild(a);
+            });
+          }
+          if (homeReqsEl && Array.isArray(summary.topRequests) && summary.topRequests.length > 0) {
+            homeReqsEl.textContent = '';
+            summary.topRequests.slice(0, 6).forEach(function (req) {
+              const a = document.createElement('a');
+              a.className = 'metrics-subject-chip';
+              a.href = '/community#requests';
+              const s = document.createElement('strong');
+              s.textContent = req.subjectCode;
+              const sp = document.createElement('span');
+              const up = Number(req.upvotes || 0);
+              sp.textContent = up.toLocaleString('en-US') + (up === 1 ? ' upvote' : ' upvotes');
+              a.appendChild(s);
+              a.appendChild(sp);
+              homeReqsEl.appendChild(a);
+            });
+          }
+        });
+      };
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(loadHomeCommunity, { timeout: 1500 });
+      else setTimeout(loadHomeCommunity, 600);
+    }
   } catch (_) {}
 }());

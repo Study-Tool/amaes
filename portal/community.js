@@ -203,6 +203,148 @@
     return turnstileLoadPromise;
   }
 
+  function mountInlineCheckin(hostEl, options) {
+    if (!hostEl) return null;
+    const opts = options || {};
+    const existing = loadGuestSession();
+    hostEl.textContent = '';
+    if (existing) {
+      if (typeof opts.onVerified === 'function') opts.onVerified(existing);
+      return null;
+    }
+
+    const card = document.createElement('div');
+    card.className = 'guest-checkin-card is-inline';
+    card.setAttribute('role', 'region');
+    card.setAttribute('aria-label', 'Guest verification');
+
+    let chosenNick = generateNickname();
+
+    const nickRow = document.createElement('div');
+    nickRow.className = 'guest-nick-row';
+    const nickLabel = document.createElement('span');
+    nickLabel.className = 'guest-nick-label';
+    nickLabel.textContent = 'Posting as guest:';
+    const nickBadge = document.createElement('span');
+    nickBadge.className = 'guest-nick-badge';
+    nickBadge.textContent = chosenNick;
+    const rerollBtn = document.createElement('button');
+    rerollBtn.type = 'button';
+    rerollBtn.className = 'button outline compact-btn guest-reroll-btn';
+    rerollBtn.textContent = 'New Name';
+    rerollBtn.addEventListener('click', function () {
+      chosenNick = generateNickname();
+      nickBadge.textContent = chosenNick;
+    });
+    nickRow.appendChild(nickLabel);
+    nickRow.appendChild(nickBadge);
+    nickRow.appendChild(rerollBtn);
+
+    const rememberLabel = document.createElement('label');
+    rememberLabel.className = 'guest-remember-row';
+    const rememberChk = document.createElement('input');
+    rememberChk.type = 'checkbox';
+    rememberChk.checked = !prefersNoPersistentStorage();
+    const rememberText = document.createElement('span');
+    rememberText.textContent = 'Remember my guest handle in this browser';
+    rememberLabel.appendChild(rememberChk);
+    rememberLabel.appendChild(rememberText);
+
+    const widgetWrap = document.createElement('div');
+    widgetWrap.className = 'guest-turnstile-wrap';
+
+    const statusEl = document.createElement('div');
+    statusEl.className = 'guest-checkin-status';
+    statusEl.textContent = 'Loading Cloudflare verification...';
+
+    card.appendChild(nickRow);
+    card.appendChild(rememberLabel);
+    card.appendChild(widgetWrap);
+    card.appendChild(statusEl);
+    hostEl.appendChild(card);
+
+    let widgetId = null;
+    let active = true;
+
+    if (!activeSiteKey) {
+      statusEl.textContent = 'Verification is not configured.';
+      return null;
+    }
+
+    loadTurnstileScript()
+      .then(function (turnstile) {
+        if (!active || !hostEl.contains(card)) return;
+        statusEl.textContent = '';
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        widgetId = turnstile.render(widgetWrap, {
+          sitekey: activeSiteKey,
+          theme: isLight ? 'light' : 'dark',
+          callback: function (tsToken) {
+            if (!active) return;
+            statusEl.textContent = 'Verifying guest session...';
+            const persistLocal = rememberChk.checked;
+            const guestToken = getOrCreateGuestToken(persistLocal);
+            fetch(RELAY_BASE_URL + '/v1/guest/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({
+                turnstileToken: tsToken,
+                guestToken: guestToken,
+                preferredNickname: chosenNick
+              })
+            })
+              .then(function (res) {
+                return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+              })
+              .then(function (result) {
+                if (!active) return;
+                if (!result.ok || !result.data || !result.data.sessionToken) {
+                  statusEl.textContent = (result.data && result.data.error) || 'Verification failed. Please retry.';
+                  if (widgetId !== null && turnstile.reset) {
+                    try { turnstile.reset(widgetId); } catch (_) {}
+                  }
+                  return;
+                }
+                saveGuestSession({
+                  guestToken: guestToken,
+                  sessionToken: result.data.sessionToken,
+                  nickname: result.data.nickname,
+                  expiresAt: result.data.expiresAt
+                }, persistLocal);
+                active = false;
+                if (widgetId !== null && turnstile.remove) {
+                  try { turnstile.remove(widgetId); } catch (_) {}
+                }
+                hostEl.textContent = '';
+                if (typeof opts.onVerified === 'function') opts.onVerified(loadGuestSession());
+              })
+              .catch(function () {
+                if (active) statusEl.textContent = 'Network error during verification. Please retry.';
+              });
+          },
+          'error-callback': function () {
+            if (active) statusEl.textContent = 'Verification check errored. Refresh or retry.';
+          },
+          'expired-callback': function () {
+            if (active) statusEl.textContent = 'Verification expired. Please verify again.';
+          }
+        });
+      })
+      .catch(function (err) {
+        if (active) {
+          statusEl.textContent = err && err.message ? err.message : 'Verification widget could not load.';
+        }
+      });
+
+    return function destroy() {
+      active = false;
+      if (widgetId !== null && window.turnstile && typeof window.turnstile.remove === 'function') {
+        try { window.turnstile.remove(widgetId); } catch (_) {}
+      }
+      hostEl.textContent = '';
+    };
+  }
+
   function ensureGuestSession(mountContainer) {
     const existing = loadGuestSession();
     if (existing) return Promise.resolve(existing);
@@ -404,6 +546,7 @@
       RELAY_BASE_URL: RELAY_BASE_URL,
       loadGuestSession: loadGuestSession,
       clearGuestSession: clearGuestSession,
+      mountInlineCheckin: mountInlineCheckin,
       ensureGuestSession: ensureGuestSession,
       setSiteKey: setSiteKey,
       formatRelativeTime: formatRelativeTime,
@@ -468,6 +611,15 @@
     resetBtn.addEventListener('click', function () {
       clearGuestSession();
       renderGuestBar(guestBarEl);
+      const inlineHost = document.getElementById('rootCommentCheckinSlot');
+      if (inlineHost) {
+        mountInlineCheckin(inlineHost, {
+          onVerified: function () {
+            renderGuestBar(guestBarEl);
+            fetchComments();
+          }
+        });
+      }
       fetchComments();
     });
     guestBarEl.appendChild(badge);
@@ -559,11 +711,15 @@
       counter.textContent = textarea.value.length + ' / 600';
     });
 
+    const inlineCheckinSlot = document.createElement('div');
+    inlineCheckinSlot.id = 'rootCommentCheckinSlot';
+
     foot.appendChild(counter);
     foot.appendChild(msgEl);
     foot.appendChild(submitBtn);
     form.appendChild(textarea);
     form.appendChild(honeypot);
+    form.appendChild(inlineCheckinSlot);
     form.appendChild(foot);
 
     form.addEventListener('submit', function (e) {
@@ -574,7 +730,7 @@
         parentId: null,
         msgEl: msgEl,
         submitBtn: submitBtn,
-        checkinHost: checkinHost,
+        checkinHost: inlineCheckinSlot,
         onSuccess: function () {
           textarea.value = '';
           counter.textContent = '0 / 600';
@@ -596,6 +752,14 @@
     section.appendChild(listEl);
 
     renderGuestBar(guestBar);
+    if (!loadGuestSession() && window.location.protocol !== 'file:') {
+      mountInlineCheckin(inlineCheckinSlot, {
+        onVerified: function () {
+          renderGuestBar(guestBar);
+          fetchComments();
+        }
+      });
+    }
   }
 
   function submitComment(opts) {
@@ -871,6 +1035,8 @@
 
     const activeTotal = loadedComments.filter(function (c) { return !c.removed; }).length;
     if (countBadge) countBadge.textContent = activeTotal.toLocaleString('en-US');
+    const tabCountEl = document.getElementById('courseDiscussionTabCount');
+    if (tabCountEl) tabCountEl.textContent = ' (' + activeTotal.toLocaleString('en-US') + ')';
 
     listEl.textContent = '';
     if (loadedComments.length === 0) {
@@ -925,6 +1091,55 @@
     hasMounted = true;
     renderSectionShell();
     fetchComments();
+  }
+
+  // Course-page Questions | Discussion top tab switcher (avoids scrolling past 1,000 questions)
+  const courseViewTabs = document.getElementById('courseViewTabs');
+  const stickyQaBar = document.querySelector('.sticky-qa-search');
+  const qaListEl = document.getElementById('qaList');
+  const qaUnansweredEl = document.getElementById('qaUnansweredList');
+  const noMatchEl = document.getElementById('noMatchState');
+
+  function setCourseView(viewName, updateHash) {
+    const showDiscussion = viewName === 'discussion';
+    if (courseViewTabs) {
+      courseViewTabs.querySelectorAll('[data-course-view]').forEach(function (btn) {
+        const isActive = btn.getAttribute('data-course-view') === (showDiscussion ? 'discussion' : 'questions');
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+    }
+    if (stickyQaBar) stickyQaBar.hidden = showDiscussion;
+    if (qaListEl) qaListEl.hidden = showDiscussion;
+    if (qaUnansweredEl) {
+      if (showDiscussion) qaUnansweredEl.hidden = true;
+      else qaUnansweredEl.hidden = false;
+    }
+    if (noMatchEl && showDiscussion) noMatchEl.hidden = true;
+    section.hidden = false;
+    if (showDiscussion) {
+      mountDiscussion();
+      section.classList.add('is-primary-view');
+    } else {
+      section.classList.remove('is-primary-view');
+    }
+    if (updateHash) {
+      try {
+        if (showDiscussion) window.history.replaceState(null, '', '#discussion');
+        else if (window.location.hash === '#discussion') window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (_) {}
+    }
+  }
+
+  if (courseViewTabs) {
+    courseViewTabs.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-course-view]');
+      if (!btn) return;
+      setCourseView(btn.getAttribute('data-course-view') || 'questions', true);
+    });
+    if (window.location.hash === '#discussion' || window.location.hash === '#subjectCommentsSection') {
+      setCourseView('discussion', false);
+    }
   }
 
   if ('IntersectionObserver' in window) {

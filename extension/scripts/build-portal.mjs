@@ -1584,22 +1584,22 @@ function verifyPortal() {
     }
   }
 
-  // Verify dedicated /requests page when present or verifying canonical portal
-  const requestsHtmlPath = path.join(PORTAL_DIR, 'requests.html');
+  // Verify dedicated /community page when present or verifying canonical portal
+  const communityHtmlPath = path.join(PORTAL_DIR, 'community.html');
   const requestsJsPath = path.join(PORTAL_DIR, 'requests.js');
-  const requireRequestsPage = PORTAL_DIR === DEFAULT_PORTAL_DIR ||
-    fs.existsSync(requestsHtmlPath) ||
+  const requireCommunityPage = PORTAL_DIR === DEFAULT_PORTAL_DIR ||
+    fs.existsSync(communityHtmlPath) ||
     fs.existsSync(requestsJsPath);
-  if (requireRequestsPage) {
-    if (!fs.existsSync(requestsHtmlPath)) {
-      errors.push('Missing portal/requests.html');
+  if (requireCommunityPage) {
+    if (!fs.existsSync(communityHtmlPath)) {
+      errors.push('Missing portal/community.html');
     } else {
-      const requestsHtml = fs.readFileSync(requestsHtmlPath, 'utf8');
-      if (GENERIC_EMOJI_RE.test(requestsHtml)) {
-        errors.push('requests.html: contains generic emoji character');
+      const communityHtml = fs.readFileSync(communityHtmlPath, 'utf8');
+      if (GENERIC_EMOJI_RE.test(communityHtml)) {
+        errors.push('community.html: contains generic emoji character');
       }
       const reqAssetMatches = Array.from(
-        requestsHtml.matchAll(/(?:href|src)="(assets\/(?:site|community|requests)\.[a-f0-9]+\.(?:css|js))"/g)
+        communityHtml.matchAll(/(?:href|src)="(assets\/(?:site|community|requests)\.[a-f0-9]+\.(?:css|js))"/g)
       );
       let hasCommunityJs = false;
       let hasRequestsJs = false;
@@ -1607,18 +1607,18 @@ function verifyPortal() {
         if (m[1].startsWith('assets/community.')) hasCommunityJs = true;
         if (m[1].startsWith('assets/requests.')) hasRequestsJs = true;
         if (!fs.existsSync(path.join(PORTAL_DIR, m[1]))) {
-          errors.push(`requests.html: referenced bundle missing on disk: ${m[1]}`);
+          errors.push(`community.html: referenced bundle missing on disk: ${m[1]}`);
         }
       }
       if (!hasCommunityJs) {
-        errors.push('requests.html: missing fingerprinted assets/community.<hash>.js bundle reference');
+        errors.push('community.html: missing fingerprinted assets/community.<hash>.js bundle reference');
       }
       if (!hasRequestsJs) {
-        errors.push('requests.html: missing fingerprinted assets/requests.<hash>.js bundle reference');
+        errors.push('community.html: missing fingerprinted assets/requests.<hash>.js bundle reference');
       }
     }
-    if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/requests`)) {
-      errors.push(`sitemap.xml: missing static URL ${SITE_BASE}/requests`);
+    if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/community`)) {
+      errors.push(`sitemap.xml: missing static URL ${SITE_BASE}/community`);
     }
   }
 
@@ -1883,7 +1883,7 @@ function verifyPortal() {
     path.join(PORTAL_DIR, 'partials', 'footer.html'),
     path.join(PORTAL_DIR, 'index.html'),
     path.join(PORTAL_DIR, 'search.html'),
-    path.join(PORTAL_DIR, 'requests.html'),
+    path.join(PORTAL_DIR, 'community.html'),
     path.join(PORTAL_DIR, 'install.html'),
     path.join(PORTAL_DIR, 'dashboard.html'),
     path.join(PORTAL_DIR, 'courses', 'index.html'),
@@ -2096,8 +2096,8 @@ async function main() {
   if (fs.existsSync(path.join(PORTAL_DIR, 'search.html'))) {
     htmlToStamp.push('search.html');
   }
-  if (fs.existsSync(path.join(PORTAL_DIR, 'requests.html'))) {
-    htmlToStamp.push('requests.html');
+  if (fs.existsSync(path.join(PORTAL_DIR, 'community.html'))) {
+    htmlToStamp.push('community.html');
   }
   for (const htmlFile of htmlToStamp) {
     stampHtmlPage(path.join(PORTAL_DIR, htmlFile), {

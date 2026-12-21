@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Community Discussions &amp; Course Requests — AMAES Toolkit</title>
+  <meta name="description" content="Join AMAOEd and AMAES course discussions, see active study threads, and request missing subjects or upvote open requests.">
+  <meta name="robots" content="index, follow">
+  <meta name="amaes-version" content="0.1.12">
+  <meta name="amaes-root" content=".">
+  <link rel="canonical" href="https://study-tool-amaes.pages.dev/community">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AMAES Toolkit">
+  <meta property="og:url" content="https://study-tool-amaes.pages.dev/community">
+  <meta property="og:title" content="Community Discussions &amp; Course Requests — AMAES Toolkit">
+  <meta property="og:description" content="Join AMAOEd and AMAES course discussions, browse active study threads, and request missing subjects.">
+  <meta property="og:image" content="https://study-tool-amaes.pages.dev/assets/amaes-toolkit-logo.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Community Discussions &amp; Course Requests — AMAES Toolkit">
+  <meta name="twitter:description" content="Active AMAOEd &amp; AMAES course discussions and missing course requests.">
+  <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
+  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
+  <link rel="stylesheet" href="assets/site.0b9df6dd.css">
+</head>
+<body data-page="community">
+  <header class="topbar">
+    <a class="brand" href="/" data-local-href="index.html" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <nav class="top-links" id="site-nav" aria-label="Primary navigation">
+      <a class="github-link" href="/" data-local-href="index.html">Home</a>
+      <a class="github-link" href="/courses/" data-local-href="courses/index.html">Courses</a>
+      <a class="github-link" href="/programs/" data-local-href="programs/index.html">Programs</a>
+      <a class="github-link" href="/search" data-local-href="search.html">Search All</a>
+      <a class="github-link active" href="/community" data-local-href="community.html" aria-current="page">Community</a>
+      <a class="github-link" href="/install" data-local-href="install.html">Get Extension</a>
+      <a class="github-link" href="/dashboard" data-local-href="dashboard.html">Dashboard</a>
+      <a class="github-link" href="/#terms" data-local-href="index.html#terms">Terms of Use</a>
+    </nav>
+    <div class="topbar-actions">
+      <button class="theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle light or dark theme">Light</button>
+      <button class="nav-toggle-btn" type="button" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation menu">
+        <svg class="nav-icon-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        <svg class="nav-icon-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+        <span class="nav-toggle-label">Menu</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="courses-hero requests-hero">
+      <div class="eyebrow courses-kicker">Community · <span data-live-courses>134</span> Courses · Guest Discussions &amp; Requests</div>
+      <h1>Community Discussions &amp; Requests</h1>
+      <div class="course-view-tabs" id="communityHubTabs" role="tablist" aria-label="Community sections">
+        <button type="button" class="course-view-tab active" data-hub-tab="discussions" role="tab" aria-selected="true">Discussions <span id="hubDiscussionsCount"></span></button>
+        <button type="button" class="course-view-tab" data-hub-tab="requests" role="tab" aria-selected="false">Open Requests <span id="hubRequestsCount"></span></button>
+      </div>
+    </section>
+
+    <section id="hubDiscussionsPane" class="community-hub-pane" aria-label="Active course discussions">
+      <div class="request-form-card">
+        <div class="request-form-head">
+          <h2>Most Active Subjects</h2>
+          <a class="inline-text-link" href="/courses/" data-local-href="courses/index.html">Browse all courses</a>
+        </div>
+        <div id="activeSubjectsChips" class="metrics-subjects-row">
+          <div class="empty-state">Loading active discussions...</div>
+        </div>
+      </div>
+
+      <div class="requests-feed-section">
+        <div class="request-form-head">
+          <h2>Latest Course Comments</h2>
+        </div>
+        <div id="recentDiscussionsList" class="requests-list">
+          <div class="empty-state">Loading latest comments...</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="hubRequestsPane" class="community-hub-pane" aria-label="Course and answer requests" hidden>
+      <div class="request-form-card">
+        <div class="request-form-head">
+          <h2>Request a Missing Subject</h2>
+          <div class="discussion-guest-bar" id="requestsGuestBar"></div>
+        </div>
+
+        <div id="requestsCheckinHost"></div>
+
+        <form id="courseRequestForm" class="request-form" novalidate>
+          <div class="request-form-row">
+            <div class="request-field">
+              <label for="reqCodeInput">Subject Code</label>
+              <input id="reqCodeInput" type="text" maxlength="16" placeholder="e.g. IT6399" autocomplete="off" required>
+            </div>
+            <div class="request-field is-wide">
+              <label for="reqTitleInput">Subject Name</label>
+              <input id="reqTitleInput" type="text" maxlength="120" placeholder="e.g. Capstone Project 2" autocomplete="off" required>
+            </div>
+          </div>
+          <div id="reqExistingMatch" class="req-existing-banner" hidden></div>
+          <div class="request-field">
+            <label for="reqNoteInput">Optional Note (Term / Quiz / Module)</label>
+            <textarea id="reqNoteInput" rows="2" maxlength="400" placeholder="e.g. Need midterm and final quiz items"></textarea>
+          </div>
+          <input type="text" name="website" id="reqHoneypot" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <div id="reqInlineCheckinSlot"></div>
+          <div class="comment-composer-foot">
+            <span class="comment-form-msg" id="reqFormMsg" role="status" aria-live="polite"></span>
+            <button type="submit" id="reqSubmitBtn" class="button primary compact-btn">Submit Request</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="requests-feed-section">
+        <div class="requests-toolbar">
+          <div class="qa-filter-group" id="reqFilterTabs" role="group" aria-label="Filter requests">
+            <button type="button" class="qa-filter-pill active" data-req-filter="open">Open</button>
+            <button type="button" class="qa-filter-pill" data-req-filter="available">Available Now</button>
+            <button type="button" class="qa-filter-pill" data-req-filter="all">All</button>
+          </div>
+          <div class="qa-filter-group" id="reqSortTabs" role="group" aria-label="Sort requests">
+            <button type="button" class="qa-filter-pill active" data-req-sort="top">Most Upvoted</button>
+            <button type="button" class="qa-filter-pill" data-req-sort="new">Newest</button>
+          </div>
+        </div>
+
+        <div id="requestsList" class="requests-list">
+          <div class="empty-state">Loading requests...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PORTAL:FOOTER:START -->
+<footer class="site-footer">
+  <div class="site-footer-grid">
+    <div class="site-footer-col">
+      <h3>Browse</h3>
+      <ul>
+        <li><a href="/courses/" data-local-href="courses/index.html">Courses</a></li>
+        <li><a href="/programs/" data-local-href="programs/index.html">Academic Programs</a></li>
+        <li><a href="/community" data-local-href="community.html">Community &amp; Requests</a></li>
+        <li><a href="/courses/other/uncategorized" data-local-href="courses/other/uncategorized.html">Uncategorized Archive</a></li>
+      </ul>
+    </div>
+    <div class="site-footer-col">
+      <h3>Tools &amp; Project</h3>
+      <ul>
+        <li><a href="/search" data-local-href="search.html">Search All Questions</a></li>
+        <li><a href="/install" data-local-href="install.html">Get the Extension</a></li>
+        <li><a href="/dashboard" data-local-href="dashboard.html">Dashboard</a></li>
+        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+      </ul>
+    </div>
+    <div class="site-footer-col">
+      <h3>Legal &amp; Policies</h3>
+      <ul>
+        <li><a href="/#terms" data-local-href="index.html#terms">Terms of Use</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+        <li><a href="/#terms" data-local-href="index.html#terms">Privacy &amp; Anonymous Data</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="site-footer-legal">
+    <p><strong>AMAES Toolkit</strong> — Independent, student-run study archive built from anonymous, community-contributed answers. Not affiliated with, endorsed by, sponsored by, or operated by AMA Education System (AMAES), AMA University, ACLC, or Moodle. Educational reference only; see <a href="/#terms" data-local-href="index.html#terms">Terms of Use</a>.</p>
+  </div>
+</footer>
+<!-- PORTAL:FOOTER:END -->
+
+  <script src="assets/site.5be194ec.js" defer></script>
+  <script src="assets/community.6f793d56.js" defer></script>
+  <script src="assets/requests.3840c9be.js" defer></script>
+</body>
+</html>

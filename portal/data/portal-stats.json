@@ -1,28 +1,30 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T04:25:49.357Z",
+  "updatedAt": "2026-12-21T04:41:21.444Z",
   "lastSyncedMonth": "2026-12",
   "totals": {
-    "pageviews": 11,
-    "courseViews": 3
+    "pageviews": 18,
+    "courseViews": 5
   },
   "months": {
     "2026-12": {
-      "pageviews": 11,
+      "pageviews": 18,
       "pages": {
-        "course": 3,
-        "courses": 1,
-        "dashboard": 1,
-        "home": 1,
+        "course": 5,
+        "courses": 2,
+        "dashboard": 2,
+        "home": 2,
         "install": 1,
         "program": 2,
-        "programs": 1,
-        "search": 1
+        "programs": 2,
+        "search": 2
       },
       "subjects": {
         "ACTG6144": 1,
         "CS6105": 1,
-        "CS6301": 1
+        "CS6301": 1,
+        "ITE6200": 1,
+        "TAX6148": 1
       }
     }
   },
@@ -43,6 +45,18 @@
       "code": "CS6301",
       "title": "Logic Design and Digital Computer Circuits",
       "canonicalPath": "/courses/cs/logic-design-and-digital-computer-circuits-cs6301",
+      "views": 1
+    },
+    {
+      "code": "ITE6200",
+      "title": "Application Development and Emerging Technology",
+      "canonicalPath": "/courses/it/application-development-and-emerging-technology-ite6200",
+      "views": 1
+    },
+    {
+      "code": "TAX6148",
+      "title": "Income Taxation",
+      "canonicalPath": "/courses/other/income-taxation-tax6148",
       "views": 1
     }
   ]

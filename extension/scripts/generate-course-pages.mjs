@@ -149,7 +149,7 @@ const DEFAULT_FOOTER_TEMPLATE = `<footer class="site-footer">
       <ul>
         <li><a href="/courses/" data-local-href="{{COURSES_REL}}">Courses</a></li>
         <li><a href="/programs/" data-local-href="{{PROGRAMS_REL}}">Academic Programs</a></li>
-        <li><a href="/requests" data-local-href="{{ROOT_REL}}requests.html">Course Requests</a></li>
+        <li><a href="/community" data-local-href="{{ROOT_REL}}community.html">Community &amp; Requests</a></li>
         <li><a href="/courses/other/uncategorized" data-local-href="{{COURSES_REL_DIR}}other/uncategorized.html">Uncategorized Archive</a></li>
       </ul>
     </div>
@@ -212,7 +212,7 @@ export function renderUnifiedHeader({ rootRel, coursesRel, programsRel, activeSe
   const isCourses = activeSection === 'courses';
   const isPrograms = activeSection === 'programs';
   const isSearch = activeSection === 'search';
-  const isRequests = activeSection === 'requests';
+  const isCommunity = activeSection === 'community' || activeSection === 'requests';
   const isInstall = activeSection === 'install';
   const isDashboard = activeSection === 'dashboard';
   const resolvedProgramsRel = programsRel || `${rootRel}programs/index.html`;
@@ -224,7 +224,7 @@ export function renderUnifiedHeader({ rootRel, coursesRel, programsRel, activeSe
       <a class="github-link${isCourses ? ' active' : ''}" href="/courses/" data-local-href="${coursesRel}"${isCourses ? ' aria-current="page"' : ''}>Courses</a>
       <a class="github-link${isPrograms ? ' active' : ''}" href="/programs/" data-local-href="${resolvedProgramsRel}"${isPrograms ? ' aria-current="page"' : ''}>Programs</a>
       <a class="github-link${isSearch ? ' active' : ''}" href="/search" data-local-href="${rootRel}search.html"${isSearch ? ' aria-current="page"' : ''}>Search All</a>
-      <a class="github-link${isRequests ? ' active' : ''}" href="/requests" data-local-href="${rootRel}requests.html"${isRequests ? ' aria-current="page"' : ''}>Requests</a>
+      <a class="github-link${isCommunity ? ' active' : ''}" href="/community" data-local-href="${rootRel}community.html"${isCommunity ? ' aria-current="page"' : ''}>Community</a>
       <a class="github-link${isInstall ? ' active' : ''}" href="/install" data-local-href="${rootRel}install.html"${isInstall ? ' aria-current="page"' : ''}>Get Extension</a>
       <a class="github-link${isDashboard ? ' active' : ''}" href="/dashboard" data-local-href="${rootRel}dashboard.html"${isDashboard ? ' aria-current="page"' : ''}>Dashboard</a>
       <a class="github-link" href="/#terms" data-local-href="${rootRel}index.html#terms">Terms of Use</a>
@@ -923,6 +923,11 @@ ${jsonLd}
       </div>
     </section>
 
+    <div class="course-view-tabs" id="courseViewTabs" role="tablist" aria-label="${escapeHtml(course.code)} view">
+      <button type="button" class="course-view-tab active" data-course-view="questions" role="tab" aria-selected="true">Questions (${totalCourseItems.toLocaleString()})</button>
+      <button type="button" class="course-view-tab" data-course-view="discussion" role="tab" aria-selected="false">Discussion<span id="courseDiscussionTabCount"></span></button>
+    </div>
+
     <div class="sticky-qa-search">
       <div class="sticky-qa-inner">
         <div class="big-search-wrap">
@@ -1201,6 +1206,11 @@ ${jsonLd}
         </p>
       </aside>
     </section>
+
+    <div class="course-view-tabs" id="courseViewTabs" role="tablist" aria-label="${escapeHtml(course.code)} view">
+      <button type="button" class="course-view-tab active" data-course-view="questions" role="tab" aria-selected="true">Questions (${totalCourseItems.toLocaleString()})</button>
+      <button type="button" class="course-view-tab" data-course-view="discussion" role="tab" aria-selected="false">Discussion<span id="courseDiscussionTabCount"></span></button>
+    </div>
 
     <div class="sticky-qa-search">
       <div class="sticky-qa-inner">
@@ -1652,7 +1662,7 @@ function buildSitemap(courses, uncategorized = null, programs = []) {
     { loc: `${SITE_BASE}/install`, lastmod: latestDate, priority: '0.9', changefreq: 'weekly' },
     { loc: `${SITE_BASE}/courses/`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
     { loc: `${SITE_BASE}/search`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
-    { loc: `${SITE_BASE}/requests`, lastmod: latestDate, priority: '0.7', changefreq: 'daily' },
+    { loc: `${SITE_BASE}/community`, lastmod: latestDate, priority: '0.8', changefreq: 'daily' },
     { loc: `${SITE_BASE}/dashboard`, lastmod: latestDate, priority: '0.7', changefreq: 'weekly' }
   ];
   const programUrls = [];
@@ -1722,6 +1732,7 @@ function buildRedirects(courses, prunedVersions = ['0.1.4', '0.1.5', '0.1.6', '0
     lines.push('/courses/uncategorized /courses/other/uncategorized 301');
     lines.push('/courses/other/uncategorized/page/1 /courses/other/uncategorized 301');
   }
+  lines.push('/requests /community#requests 301');
   lines.push('');
   lines.push('# Historical pruned release ZIP fallbacks (redirect to GitHub Releases)');
   for (const ver of prunedVersions) {

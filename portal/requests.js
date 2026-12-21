@@ -6,6 +6,14 @@
   const listEl = document.getElementById('requestsList');
   if (!form || !listEl) return;
 
+  const hubTabsEl = document.getElementById('communityHubTabs');
+  const discussionsPane = document.getElementById('hubDiscussionsPane');
+  const requestsPane = document.getElementById('hubRequestsPane');
+  const hubDiscCountEl = document.getElementById('hubDiscussionsCount');
+  const hubReqCountEl = document.getElementById('hubRequestsCount');
+  const activeSubjectsEl = document.getElementById('activeSubjectsChips');
+  const recentDiscEl = document.getElementById('recentDiscussionsList');
+
   const codeInput = document.getElementById('reqCodeInput');
   const titleInput = document.getElementById('reqTitleInput');
   const noteInput = document.getElementById('reqNoteInput');
@@ -15,6 +23,7 @@
   const submitBtn = document.getElementById('reqSubmitBtn');
   const guestBarEl = document.getElementById('requestsGuestBar');
   const checkinHostEl = document.getElementById('requestsCheckinHost');
+  const inlineCheckinSlot = document.getElementById('reqInlineCheckinSlot');
   const filterTabsEl = document.getElementById('reqFilterTabs');
   const sortTabsEl = document.getElementById('reqSortTabs');
 
@@ -22,9 +31,59 @@
   let loadedRequests = [];
   let activeFilter = 'open';
   let activeSort = 'top';
+  let inlineMounted = false;
 
   function getCommunity() {
     return typeof globalThis !== 'undefined' ? globalThis.AMAESCommunity : null;
+  }
+
+  function mountRequestTurnstileIfNeeded() {
+    const comm = getCommunity();
+    if (!comm || !inlineCheckinSlot || window.location.protocol === 'file:') return;
+    if (comm.loadGuestSession()) {
+      inlineCheckinSlot.textContent = '';
+      inlineMounted = false;
+      return;
+    }
+    if (inlineMounted) return;
+    inlineMounted = true;
+    comm.mountInlineCheckin(inlineCheckinSlot, {
+      onVerified: function () {
+        inlineMounted = false;
+        renderGuestBar();
+        fetchRequests();
+      }
+    });
+  }
+
+  function setHubTab(tabName, updateHash) {
+    const isRequests = tabName === 'requests';
+    if (hubTabsEl) {
+      hubTabsEl.querySelectorAll('[data-hub-tab]').forEach(function (btn) {
+        const active = btn.getAttribute('data-hub-tab') === (isRequests ? 'requests' : 'discussions');
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+    if (discussionsPane) discussionsPane.hidden = isRequests;
+    if (requestsPane) requestsPane.hidden = !isRequests;
+    if (isRequests) {
+      mountRequestTurnstileIfNeeded();
+    }
+    if (updateHash) {
+      try {
+        if (isRequests) window.history.replaceState(null, '', '#requests');
+        else window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (_) {}
+    }
+  }
+
+  if (hubTabsEl) {
+    hubTabsEl.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-hub-tab]');
+      if (!btn) return;
+      setHubTab(btn.getAttribute('data-hub-tab') || 'discussions', true);
+    });
   }
 
   function renderGuestBar() {
@@ -43,7 +102,9 @@
     resetBtn.textContent = 'Reset ID';
     resetBtn.addEventListener('click', function () {
       comm.clearGuestSession();
+      inlineMounted = false;
       renderGuestBar();
+      mountRequestTurnstileIfNeeded();
       fetchRequests();
     });
     guestBarEl.appendChild(badge);
@@ -81,9 +142,106 @@
     return item.status === 'fulfilled' || Boolean(manifestByCode[item.subjectCode]);
   }
 
+  function renderDiscussionsSummary(summary) {
+    const comm = getCommunity();
+    if (!summary) return;
+    if (hubDiscCountEl && summary.counts && Number.isFinite(summary.counts.totalComments)) {
+      hubDiscCountEl.textContent = ' (' + Number(summary.counts.totalComments).toLocaleString('en-US') + ')';
+    }
+    if (hubReqCountEl && summary.counts && Number.isFinite(summary.counts.openRequests)) {
+      hubReqCountEl.textContent = ' (' + Number(summary.counts.openRequests).toLocaleString('en-US') + ')';
+    }
+
+    if (activeSubjectsEl) {
+      activeSubjectsEl.textContent = '';
+      const activeList = Array.isArray(summary.mostActiveSubjects) ? summary.mostActiveSubjects : [];
+      if (activeList.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'muted';
+        empty.textContent = 'No active course threads yet. Open any course and switch to its Discussion tab to start one.';
+        activeSubjectsEl.appendChild(empty);
+      } else {
+        activeList.forEach(function (item) {
+          const course = manifestByCode[item.subjectCode];
+          const href = course && course.canonicalPath
+            ? (course.canonicalPath + '#discussion')
+            : ('/courses/?q=' + encodeURIComponent(item.subjectCode));
+          const chip = document.createElement('a');
+          chip.className = 'metrics-subject-chip';
+          chip.href = href;
+          const strong = document.createElement('strong');
+          strong.textContent = item.subjectCode;
+          const span = document.createElement('span');
+          const cnt = Number(item.commentCount || 0);
+          span.textContent = cnt.toLocaleString('en-US') + (cnt === 1 ? ' comment' : ' comments');
+          chip.appendChild(strong);
+          chip.appendChild(span);
+          activeSubjectsEl.appendChild(chip);
+        });
+      }
+    }
+
+    if (recentDiscEl) {
+      recentDiscEl.textContent = '';
+      const comments = Array.isArray(summary.recentComments) ? summary.recentComments : [];
+      if (comments.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = 'No course comments yet.';
+        recentDiscEl.appendChild(empty);
+      } else {
+        const frag = document.createDocumentFragment();
+        comments.forEach(function (c) {
+          const course = manifestByCode[c.subjectCode];
+          const href = course && course.canonicalPath
+            ? (course.canonicalPath + '#discussion')
+            : ('/courses/?q=' + encodeURIComponent(c.subjectCode));
+          const card = document.createElement('a');
+          card.className = 'recent-discussion-card';
+          card.href = href;
+
+          const top = document.createElement('div');
+          top.className = 'request-card-top';
+          const codeTag = document.createElement('span');
+          codeTag.className = 'course-code-tag';
+          codeTag.textContent = c.subjectCode;
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'comment-time';
+          titleSpan.textContent = (course ? course.title + ' · ' : '') + c.nickname + (comm ? ' · ' + comm.formatRelativeTime(c.createdAt) : '');
+          top.appendChild(codeTag);
+          top.appendChild(titleSpan);
+
+          const body = document.createElement('p');
+          body.className = 'comment-body';
+          body.textContent = c.body;
+
+          const foot = document.createElement('div');
+          foot.className = 'request-card-foot';
+          const meta = document.createElement('span');
+          meta.className = 'comment-time';
+          meta.textContent = Number(c.upvotes || 0).toLocaleString('en-US') + ' upvotes' + (c.isReply ? ' · Reply' : '');
+          const openLbl = document.createElement('span');
+          openLbl.className = 'inline-text-link';
+          openLbl.textContent = 'Open Discussion';
+          foot.appendChild(meta);
+          foot.appendChild(openLbl);
+
+          card.appendChild(top);
+          card.appendChild(body);
+          card.appendChild(foot);
+          frag.appendChild(card);
+        });
+        recentDiscEl.appendChild(frag);
+      }
+    }
+  }
+
   function renderRequests() {
     const comm = getCommunity();
     listEl.textContent = '';
+
+    const openCount = loadedRequests.filter(function (i) { return !isRequestAvailable(i); }).length;
+    if (hubReqCountEl) hubReqCountEl.textContent = ' (' + openCount.toLocaleString('en-US') + ')';
 
     const filtered = loadedRequests.filter(function (item) {
       const avail = isRequestAvailable(item);
@@ -133,6 +291,8 @@
         comm.ensureGuestSession(checkinHostEl)
           .then(function () {
             renderGuestBar();
+            inlineMounted = false;
+            if (inlineCheckinSlot) inlineCheckinSlot.textContent = '';
             return comm.apiFetch('/v1/requests/' + encodeURIComponent(item.id) + '/vote', { method: 'POST' });
           })
           .then(function (res) {
@@ -236,7 +396,7 @@
       listEl.textContent = '';
       const msg = document.createElement('div');
       msg.className = 'empty-state';
-      msg.textContent = 'Requests load on the live portal.';
+      msg.textContent = 'Community data loads on the live portal.';
       listEl.appendChild(msg);
       return;
     }
@@ -254,6 +414,16 @@
         err.textContent = 'Could not load requests right now.';
         listEl.appendChild(err);
       });
+  }
+
+  function fetchSummary() {
+    const comm = getCommunity();
+    if (!comm || window.location.protocol === 'file:') return;
+    comm.apiFetch('/v1/community/summary')
+      .then(function (res) {
+        if (res.ok && res.data) renderDiscussionsSummary(res.data);
+      })
+      .catch(function () {});
   }
 
   if (codeInput) {
@@ -302,8 +472,9 @@
     msgEl.textContent = '';
     submitBtn.disabled = true;
 
-    comm.ensureGuestSession(checkinHostEl)
+    comm.ensureGuestSession(inlineCheckinSlot || checkinHostEl)
       .then(function () {
+        inlineMounted = false;
         renderGuestBar();
         return comm.apiFetch('/v1/requests', {
           method: 'POST',
@@ -328,6 +499,7 @@
           ? (code + ' was already requested — added your upvote.')
           : ('Request submitted for ' + code + '.');
         fetchRequests();
+        fetchSummary();
       })
       .catch(function (err) {
         if (err && err.message !== 'cancelled') {
@@ -338,6 +510,11 @@
   });
 
   renderGuestBar();
+
+  const initialTab = (window.location.hash === '#requests' || window.location.pathname.indexOf('/requests') !== -1)
+    ? 'requests'
+    : 'discussions';
+  setHubTab(initialTab, false);
 
   const manifestUrl = window.location.protocol === 'file:' ? 'data/manifest.json' : '/data/manifest.json';
   fetch(manifestUrl, { cache: 'no-cache', headers: { Accept: 'application/json' } })
@@ -352,6 +529,7 @@
     })
     .catch(function () {})
     .finally(function () {
+      fetchSummary();
       fetchRequests();
     });
 }());
