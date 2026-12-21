@@ -737,17 +737,20 @@
     {
       code: 'GENERAL',
       label: 'General',
-      placeholder: 'Start a discussion about AMAOEd, AMAES, exams, or general study tips...'
+      placeholder: 'Start a discussion about AMAOEd, AMAES, exams, or general study tips...',
+      flairs: ['Discussion', 'Question', 'Study Tip', 'Exam Alert']
     },
     {
       code: 'TOOLKIT',
       label: 'Help & Feedback',
-      placeholder: 'Have a question about the website or extension, or want to suggest a feature?'
+      placeholder: 'Have a question about the website or extension, or want to suggest a feature?',
+      flairs: ['Question', 'Bug Report', 'Feature Idea', 'Answer Key']
     },
     {
       code: 'SHS',
       label: 'Senior High (SHS)',
-      placeholder: 'Discuss Grade 11 & 12 strands, subjects, or SHS study tips...'
+      placeholder: 'Discuss Grade 11 & 12 strands, subjects, or SHS study tips...',
+      flairs: ['Grade 11', 'Grade 12', 'STEM', 'ABM', 'HUMSS', 'TVL']
     }
   ];
 
@@ -766,9 +769,11 @@
   if (!subjectCode) return;
 
   let currentSort = 'top';
+  let activeFlairFilter = 'all';
   let loadedComments = [];
   let hasMounted = false;
   let collapsedSet = new Set();
+  let autoCollapsedInitialized = new Set();
   let isCommunityPaused = false;
   let communityPauseReason = '';
   let requireImagePreApproval = false;
@@ -1436,6 +1441,41 @@
     form.className = 'comment-composer';
     form.id = 'rootCommentForm';
 
+    let titleInput = null;
+    let selectedFlair = '';
+    let flairPickerEl = null;
+
+    function renderComposerFlairs() {
+      if (!flairPickerEl) return;
+      flairPickerEl.textContent = '';
+      const flairs = getForumChannelMeta(subjectCode).flairs || [];
+      flairs.forEach(function (fl) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'forum-flair-choice' + (selectedFlair === fl ? ' is-selected' : '');
+        pill.textContent = fl;
+        pill.addEventListener('click', function () {
+          selectedFlair = selectedFlair === fl ? '' : fl;
+          renderComposerFlairs();
+        });
+        flairPickerEl.appendChild(pill);
+      });
+    }
+
+    if (isSiteForum) {
+      titleInput = document.createElement('input');
+      titleInput.type = 'text';
+      titleInput.maxLength = 100;
+      titleInput.className = 'forum-title-input';
+      titleInput.placeholder = 'Optional title (e.g. Midterm schedule tips, Chrome setup question)...';
+      titleInput.setAttribute('aria-label', 'Optional thread title');
+
+      flairPickerEl = document.createElement('div');
+      flairPickerEl.className = 'forum-flair-picker';
+      flairPickerEl.setAttribute('aria-label', 'Optional topic flair');
+      renderComposerFlairs();
+    }
+
     const textarea = document.createElement('textarea');
     textarea.rows = 3;
     textarea.maxLength = 600;
@@ -1462,7 +1502,7 @@
     const submitBtn = document.createElement('button');
     submitBtn.type = 'submit';
     submitBtn.className = 'button primary compact-btn';
-    submitBtn.textContent = 'Post Comment';
+    submitBtn.textContent = isSiteForum ? 'Post Thread' : 'Post Comment';
 
     const rootMedia = createMediaControls(msgEl);
 
@@ -1476,6 +1516,8 @@
     foot.appendChild(counter);
     foot.appendChild(msgEl);
     foot.appendChild(submitBtn);
+    if (titleInput) form.appendChild(titleInput);
+    if (flairPickerEl) form.appendChild(flairPickerEl);
     form.appendChild(textarea);
     form.appendChild(rootMedia.bar);
     form.appendChild(rootMedia.panel);
@@ -1487,6 +1529,8 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       submitComment({
+        title: titleInput ? titleInput.value : '',
+        flair: selectedFlair,
         body: textarea.value,
         media: rootMedia.getPayload(),
         website: honeypot.value,
@@ -1495,12 +1539,40 @@
         submitBtn: submitBtn,
         checkinHost: inlineCheckinSlot,
         onSuccess: function () {
+          if (titleInput) titleInput.value = '';
+          selectedFlair = '';
+          renderComposerFlairs();
           textarea.value = '';
           counter.textContent = '0 / 600';
           rootMedia.reset();
         }
       });
     });
+
+    let flairFilterBar = null;
+    function renderFlairFilterBar() {
+      if (!flairFilterBar) return;
+      flairFilterBar.textContent = '';
+      const flairs = ['all'].concat(getForumChannelMeta(subjectCode).flairs || []);
+      flairs.forEach(function (fl) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'qa-filter-pill' + (activeFlairFilter === fl ? ' active' : '');
+        btn.textContent = fl === 'all' ? 'All Topics' : fl;
+        btn.addEventListener('click', function () {
+          activeFlairFilter = fl;
+          renderFlairFilterBar();
+          renderCommentsList();
+        });
+        flairFilterBar.appendChild(btn);
+      });
+    }
+    if (isSiteForum) {
+      flairFilterBar = document.createElement('div');
+      flairFilterBar.className = 'qa-filter-group forum-flair-filter-bar';
+      flairFilterBar.setAttribute('aria-label', 'Filter threads by topic');
+      renderFlairFilterBar();
+    }
 
     const listEl = document.createElement('div');
     listEl.className = 'comment-thread-list';
@@ -1527,13 +1599,18 @@
         chBtn.addEventListener('click', function () {
           if (subjectCode === ch.code) return;
           subjectCode = ch.code;
+          activeFlairFilter = 'all';
+          selectedFlair = '';
           collapsedSet.clear();
+          autoCollapsedInitialized.clear();
           channelBar.querySelectorAll('[data-forum-channel]').forEach(function (b) {
             const on = b === chBtn;
             b.classList.toggle('active', on);
             b.setAttribute('aria-selected', on ? 'true' : 'false');
           });
           textarea.placeholder = ch.placeholder;
+          renderComposerFlairs();
+          renderFlairFilterBar();
           const listNode = document.getElementById('discussionList');
           if (listNode) {
             listNode.textContent = '';
@@ -1551,6 +1628,7 @@
     section.appendChild(pauseBanner);
     section.appendChild(checkinHost);
     section.appendChild(form);
+    if (flairFilterBar) section.appendChild(flairFilterBar);
     section.appendChild(listEl);
 
     syncRootInlineBar();
@@ -1572,7 +1650,9 @@
 
   function submitComment(opts) {
     const cleanText = String(opts.body || '').trim();
-    if (!opts.media && cleanText.length < 1) {
+    const cleanTitle = String(opts.title || '').trim();
+    const cleanFlair = String(opts.flair || '').trim();
+    if (!opts.media && !cleanTitle && cleanText.length < 1) {
       opts.msgEl.textContent = 'Enter a message or attach an image/GIF.';
       return;
     }
@@ -1590,6 +1670,8 @@
           method: 'POST',
           body: {
             subjectCode: subjectCode,
+            title: cleanTitle || undefined,
+            flair: cleanFlair || undefined,
             body: cleanText,
             media: opts.media || undefined,
             parentId: opts.parentId || undefined,
@@ -1634,7 +1716,9 @@
     wrap.setAttribute('data-depth', String(Math.min(visualDepth, 4)));
 
     const card = document.createElement('article');
-    card.className = 'comment-card' + (node.removed ? ' is-removed' : '');
+    card.className = 'comment-card' +
+      (node.removed ? ' is-removed' : '') +
+      (!node.removed && visualDepth === 0 && node.isPinned ? ' is-pinned-card' : '');
 
     const top = document.createElement('div');
     top.className = 'comment-card-top';
@@ -1664,6 +1748,12 @@
         pinTag.textContent = 'Pinned';
         authorWrap.appendChild(pinTag);
       }
+      if (node.flair) {
+        const flairTag = document.createElement('span');
+        flairTag.className = 'comment-flair-pill' + (node.flair === 'Megathread' ? ' is-megathread' : '');
+        flairTag.textContent = node.flair;
+        authorWrap.appendChild(flairTag);
+      }
     }
     const timeEl = document.createElement('span');
     timeEl.className = 'comment-time';
@@ -1672,6 +1762,12 @@
     top.appendChild(timeEl);
 
     card.appendChild(top);
+    if (!node.removed && node.title) {
+      const titleEl = document.createElement('h3');
+      titleEl.className = 'comment-thread-title';
+      titleEl.textContent = node.title;
+      card.appendChild(titleEl);
+    }
     if (node.body || node.removed) {
       const bodyEl = document.createElement('p');
       bodyEl.className = 'comment-body';
@@ -1926,10 +2022,67 @@
       return;
     }
 
-    const roots = buildCommentTree(loadedComments, currentSort);
+    const allRoots = buildCommentTree(loadedComments, currentSort);
+    // Smart auto-collapse busy pinned megathreads (>= 3 replies) on first load so student threads stay visible
+    allRoots.forEach(function (root) {
+      if (root.isPinned && countDescendants(root) >= 3 && !autoCollapsedInitialized.has(root.id)) {
+        autoCollapsedInitialized.add(root.id);
+        collapsedSet.add(root.id);
+      }
+    });
+
+    const pinnedRoots = [];
+    const regularRoots = [];
+    allRoots.forEach(function (root) {
+      if (root.isPinned) {
+        if (activeFlairFilter === 'all' || root.flair === activeFlairFilter) pinnedRoots.push(root);
+      } else {
+        if (activeFlairFilter === 'all' || root.flair === activeFlairFilter) regularRoots.push(root);
+      }
+    });
+
+    if (pinnedRoots.length === 0 && regularRoots.length === 0) {
+      const emptyFilter = document.createElement('div');
+      emptyFilter.className = 'empty-state';
+      emptyFilter.textContent = 'No threads tagged "' + activeFlairFilter + '" yet.';
+      listEl.appendChild(emptyFilter);
+      return;
+    }
+
     const frag = document.createDocumentFragment();
-    for (let i = 0; i < roots.length; i += 1) {
-      frag.appendChild(renderCommentNode(roots[i], 0));
+    if (pinnedRoots.length > 0) {
+      const pinHeading = document.createElement('div');
+      pinHeading.className = 'forum-tier-label';
+      pinHeading.textContent = isSiteForum ? 'Pinned Megathreads' : 'Pinned';
+      frag.appendChild(pinHeading);
+
+      const pinGroup = document.createElement('div');
+      pinGroup.className = 'forum-tier-group is-pinned-group';
+      pinnedRoots.forEach(function (root) {
+        pinGroup.appendChild(renderCommentNode(root, 0));
+      });
+      frag.appendChild(pinGroup);
+    }
+
+    if (regularRoots.length > 0) {
+      if (pinnedRoots.length > 0) {
+        const regHeading = document.createElement('div');
+        regHeading.className = 'forum-tier-label';
+        regHeading.textContent = isSiteForum ? 'Community Threads' : 'Discussion';
+        frag.appendChild(regHeading);
+      }
+      regularRoots.forEach(function (root) {
+        frag.appendChild(renderCommentNode(root, 0));
+      });
+    } else if (pinnedRoots.length > 0 && isSiteForum && activeFlairFilter === 'all') {
+      const regHeading = document.createElement('div');
+      regHeading.className = 'forum-tier-label';
+      regHeading.textContent = 'Community Threads';
+      frag.appendChild(regHeading);
+      const emptyReg = document.createElement('div');
+      emptyReg.className = 'empty-state';
+      emptyReg.textContent = 'No student threads yet — start one above or reply inside a pinned megathread.';
+      frag.appendChild(emptyReg);
     }
     listEl.appendChild(frag);
   }

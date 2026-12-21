@@ -263,11 +263,24 @@
           const codeTag = document.createElement('span');
           codeTag.className = 'course-code-tag';
           codeTag.textContent = isForumChannel ? FORUM_LABELS[c.subjectCode] : c.subjectCode;
+          top.appendChild(codeTag);
+          if (c.flair) {
+            const fPill = document.createElement('span');
+            fPill.className = 'comment-flair-pill' + (c.flair === 'Megathread' ? ' is-megathread' : '');
+            fPill.textContent = c.flair;
+            top.appendChild(fPill);
+          }
           const titleSpan = document.createElement('span');
           titleSpan.className = 'comment-time';
           titleSpan.textContent = (!isForumChannel && course ? course.title + ' · ' : '') + c.nickname + (comm ? ' · ' + comm.formatRelativeTime(c.createdAt) : '');
-          top.appendChild(codeTag);
           top.appendChild(titleSpan);
+
+          if (c.title) {
+            const titleEl = document.createElement('strong');
+            titleEl.className = 'recent-discussion-title';
+            titleEl.textContent = c.title;
+            card.appendChild(titleEl);
+          }
 
           if (c.body) {
             const body = document.createElement('p');

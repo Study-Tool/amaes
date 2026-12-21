@@ -436,6 +436,12 @@
       pinPill.textContent = 'Pinned';
       metaRow.appendChild(pinPill);
     }
+    if (item.flair) {
+      const flairPill = document.createElement('span');
+      flairPill.className = 'comment-flair-pill' + (item.flair === 'Megathread' ? ' is-megathread' : '');
+      flairPill.textContent = item.flair;
+      metaRow.appendChild(flairPill);
+    }
     if (item.media && item.media.status === 'pending') {
       const mPill = document.createElement('span');
       mPill.className = 'qa-badge is-coming-soon';
@@ -486,10 +492,12 @@
       mainCol.appendChild(parentBox);
     }
 
-    if (item.subjectTitle) {
+    if (item.subjectTitle || item.title) {
       const titleH = document.createElement('h3');
       titleH.className = 'mod-card-title';
-      titleH.textContent = item.subjectCode + ' — ' + item.subjectTitle;
+      titleH.textContent = item.subjectTitle
+        ? (item.subjectCode + ' — ' + item.subjectTitle)
+        : item.title;
       mainCol.appendChild(titleH);
     }
 

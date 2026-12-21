@@ -4374,6 +4374,120 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   object-fit: contain;
 }
 
+/* 3-Tier Forum Hierarchy: Pinned Megathreads, Thread Titles & Topic Flairs */
+.forum-title-input {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 8px 12px;
+  width: 100%;
+}
+
+.forum-title-input:focus {
+  border-color: var(--line-strong);
+  outline: none;
+}
+
+.forum-flair-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.forum-flair-choice {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  transition: border-color .14s ease, color .14s ease, background-color .14s ease;
+}
+
+.forum-flair-choice:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.forum-flair-choice.is-selected {
+  background: var(--pill-bg);
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.forum-flair-filter-bar {
+  padding-top: 2px;
+}
+
+.forum-tier-label {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  margin: 6px 0 2px;
+  text-transform: uppercase;
+}
+
+.forum-tier-group.is-pinned-group {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding-bottom: 14px;
+}
+
+.comment-card.is-pinned-card {
+  border-left: 3px solid #34d399;
+}
+
+.comment-thread-title {
+  color: var(--text);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 4px 0 2px;
+}
+
+.recent-discussion-title {
+  color: var(--text);
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.comment-flair-pill {
+  background: var(--pill-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 2px 8px;
+}
+
+.comment-flair-pill.is-megathread {
+  background: rgba(52, 211, 153, .12);
+  border-color: rgba(52, 211, 153, .45);
+  color: #6ee7b7;
+}
+
+:root[data-theme="light"] .comment-flair-pill.is-megathread {
+  background: rgba(16, 185, 129, .12);
+  border-color: rgba(16, 185, 129, .45);
+  color: #065f46;
+}
+
 .media-lightbox {
   align-items: center;
   background: rgba(8, 9, 12, .88);
