@@ -828,6 +828,8 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
     ? totals.unansweredKnownWrongEntries
     : 0;
   const unansweredStr = unansweredCount.toLocaleString();
+  const allQuestionsCount = globalTotal + unansweredCount;
+  const allQuestionsStr = allQuestionsCount.toLocaleString('en-US');
   const safePageviews = Number.isFinite(totalPageviews) && totalPageviews >= 0 ? Math.floor(totalPageviews) : 0;
   const pageviewsStr = formatPageviewsCount(safePageviews);
   const pageviewsExactTitle = `${pageviewsStr} total portal pageviews`;
@@ -888,6 +890,10 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
   html = html.replace(
     /(<[^>]+data-live-unanswered[^>]*>)[^<]*(<\/[^>]+>)/g,
     `$1${unansweredStr}$2`
+  );
+  html = html.replace(
+    /(<[^>]+data-live-all-questions[^>]*>)[^<]*(<\/[^>]+>)/g,
+    `$1${allQuestionsStr}$2`
   );
   html = html.replace(
     /(<[^>]+data-live-pageviews[^>]*>)[^<]*(<\/[^>]+>)/g,

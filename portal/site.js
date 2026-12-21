@@ -482,6 +482,7 @@
   const liveUnverifiedEls = document.querySelectorAll('[data-live-unverified]');
   const liveUncatEls = document.querySelectorAll('[data-live-uncategorized]');
   const liveGlobalTotalEls = document.querySelectorAll('[data-live-global-total]');
+  const liveAllQuestionsEls = document.querySelectorAll('[data-live-all-questions]');
   const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Study-Tool/database/main/data/manifest.json';
 
   function applyManifestTotals(manifest) {
@@ -532,10 +533,17 @@
       liveGlobalTotalEls.forEach(function (el) {
         el.textContent = formattedGlobal;
       });
+      const unansweredVal = Number.isFinite(totals.unansweredKnownWrongEntries)
+        ? totals.unansweredKnownWrongEntries
+        : 0;
+      const formattedAllQ = (globalTotalVal + Math.max(0, unansweredVal)).toLocaleString('en-US');
+      liveAllQuestionsEls.forEach(function (el) {
+        el.textContent = formattedAllQ;
+      });
     }
   }
 
-  if ((liveCourseEls.length > 0 || liveVerifiedEls.length > 0 || liveTotalEls.length > 0 || liveUnverifiedEls.length > 0 || liveUncatEls.length > 0 || liveGlobalTotalEls.length > 0) && window.location.protocol !== 'file:') {
+  if ((liveCourseEls.length > 0 || liveVerifiedEls.length > 0 || liveTotalEls.length > 0 || liveUnverifiedEls.length > 0 || liveUncatEls.length > 0 || liveGlobalTotalEls.length > 0 || liveAllQuestionsEls.length > 0) && window.location.protocol !== 'file:') {
     let localGeneratedAt = '';
     fetch(resolvePortalPath('data/manifest.json'), {
       cache: 'no-cache',
