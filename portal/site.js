@@ -726,10 +726,11 @@
     };
 
     (function () {
+      const hasTransport = typeof fetch === 'function' || typeof navigator.sendBeacon === 'function';
       const canBeacon =
         window.location.hostname === 'study-tool-amaes.pages.dev' &&
         !navigator.webdriver &&
-        typeof navigator.sendBeacon === 'function';
+        hasTransport;
       const PAGE_MAP = {
         home: 'home', 'courses-index': 'courses', 'programs-index': 'programs',
         'global-search': 'search', install: 'install', dashboard: 'dashboard',
@@ -746,7 +747,7 @@
         }
         return;
       }
-      const pvKey = `amaes_pv:${pageType}:${subjectCode || programSlug || 'root'}`;
+      const pvKey = `amaes_pv2:${pageType}:${subjectCode || programSlug || 'root'}`;
       let lastPv = 0;
       try { lastPv = Number(sessionStorage.getItem(pvKey) || 0); } catch (_) {}
       if (Number.isFinite(lastPv) && lastPv > 0 && Date.now() - lastPv < 1800000) {
@@ -760,13 +761,43 @@
       function sendPageview() {
         if (sent) return;
         sent = true;
-        try { sessionStorage.setItem(pvKey, String(Date.now())); } catch (_) {}
         const payload = { pageType };
         if (pageType === 'course') payload.subjectCode = subjectCode;
         if (pageType === 'program' && programSlug) payload.programSlug = programSlug;
-        navigator.sendBeacon(`${RELAY_BASE_URL}/v1/portal-views`, new Blob([JSON.stringify(payload)], { type: 'text/plain' }));
-        if (pvEls.length > 0) {
-          setTimeout(function () { refreshPageviews(true); }, 650);
+        const bodyStr = JSON.stringify(payload);
+        const endpoint = `${RELAY_BASE_URL}/v1/portal-views`;
+        if (typeof fetch === 'function') {
+          fetch(endpoint, {
+            method: 'POST',
+            mode: 'cors',
+            credentials: 'omit',
+            keepalive: true,
+            headers: { 'Content-Type': 'text/plain' },
+            body: bodyStr
+          })
+            .then(function (res) {
+              if (res && res.ok) {
+                try { sessionStorage.setItem(pvKey, String(Date.now())); } catch (_) {}
+              }
+              if (pvEls.length > 0) refreshPageviews(true);
+            })
+            .catch(function () {
+              if (typeof navigator.sendBeacon === 'function') {
+                try {
+                  if (navigator.sendBeacon(endpoint, new Blob([bodyStr], { type: 'text/plain' }))) {
+                    sessionStorage.setItem(pvKey, String(Date.now()));
+                  }
+                } catch (_) {}
+              }
+              if (pvEls.length > 0) refreshPageviews(false);
+            });
+          return;
+        }
+        if (typeof navigator.sendBeacon === 'function') {
+          if (navigator.sendBeacon(endpoint, new Blob([bodyStr], { type: 'text/plain' }))) {
+            try { sessionStorage.setItem(pvKey, String(Date.now())); } catch (_) {}
+          }
+          if (pvEls.length > 0) setTimeout(function () { refreshPageviews(true); }, 650);
         }
       }
       function schedulePageview() {

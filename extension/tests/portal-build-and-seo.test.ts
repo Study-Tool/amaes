@@ -1368,7 +1368,7 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
     }
   });
 
-  it('enforces hostname, DNT/GPC/webdriver, sessionStorage cooldown, and prerender guards on portal/site.js beacon', () => {
+  it('enforces hostname, webdriver, sessionStorage cooldown, and prerender guards on portal/site.js beacon', async () => {
     const siteJsCode = fs.readFileSync(path.join(PORTAL_DIR, 'site.js'), 'utf8');
 
     function runSiteJs(opts: {
@@ -1413,7 +1413,17 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
           return 1;
         },
         requestAnimationFrame: () => 1,
-        fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+        fetch: async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; credentials?: string; keepalive?: boolean }) => {
+          if (init?.method === 'POST' && String(url).includes('/v1/portal-views')) {
+            beacons.push({
+              url: String(url),
+              type: String(init.headers?.['Content-Type'] || ''),
+              body: JSON.parse(String(init.body || '{}')),
+            });
+            return { ok: true, status: 202, json: async () => ({ success: true, counted: true }) };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
         sessionStorage: {
           getItem: (k: string) => sessionMap.get(k) ?? null,
           setItem: (k: string, v: string) => {
@@ -1513,6 +1523,7 @@ describe('portal architecture upgrade: unified footer, aliases, academic program
     expect(progRun.beacons[0].body).toEqual({ pageType: 'program', programSlug: 'computer-science' });
 
     // Session cooldown blocks duplicate hit for same route within 30m
+    await Promise.resolve();
     const cooled = runSiteJs({
       page: 'course-detail',
       courseCode: 'IT6205A',
