@@ -144,7 +144,12 @@ function themeInitScript() {
 
 const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
     <aside class="sponsor-banner-bar is-inline" aria-label="Sponsored">
-      <div id="frame-top" class="sponsor-banner-frame">
+      <span class="sponsor-banner-label">SPONSORED · NO TRACKERS</span>
+      <div id="frame-top" class="sponsor-banner-frame has-fallback">
+        <div class="sponsor-adblock-note">
+          <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
+          <span>If you use an ad blocker, please consider pausing it for this site.</span>
+        </div>
         <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; height:90px; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
       </div>
     </aside>
