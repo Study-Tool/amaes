@@ -1,26 +1,27 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T03:52:21.477Z",
+  "updatedAt": "2026-12-21T04:25:49.357Z",
   "lastSyncedMonth": "2026-12",
   "totals": {
-    "pageviews": 8,
-    "courseViews": 2
+    "pageviews": 11,
+    "courseViews": 3
   },
   "months": {
     "2026-12": {
-      "pageviews": 8,
+      "pageviews": 11,
       "pages": {
-        "course": 2,
+        "course": 3,
         "courses": 1,
         "dashboard": 1,
         "home": 1,
         "install": 1,
-        "program": 0,
+        "program": 2,
         "programs": 1,
         "search": 1
       },
       "subjects": {
         "ACTG6144": 1,
+        "CS6105": 1,
         "CS6301": 1
       }
     }
@@ -30,6 +31,12 @@
       "code": "ACTG6144",
       "title": "Cost Accounting and Control",
       "canonicalPath": "/courses/other/cost-accounting-and-control-actg6144",
+      "views": 1
+    },
+    {
+      "code": "CS6105",
+      "title": "Discrete Mathematics",
+      "canonicalPath": "/courses/cs/discrete-mathematics-cs6105",
       "views": 1
     },
     {

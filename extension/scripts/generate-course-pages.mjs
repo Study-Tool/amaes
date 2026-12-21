@@ -149,6 +149,7 @@ const DEFAULT_FOOTER_TEMPLATE = `<footer class="site-footer">
       <ul>
         <li><a href="/courses/" data-local-href="{{COURSES_REL}}">Courses</a></li>
         <li><a href="/programs/" data-local-href="{{PROGRAMS_REL}}">Academic Programs</a></li>
+        <li><a href="/requests" data-local-href="{{ROOT_REL}}requests.html">Course Requests</a></li>
         <li><a href="/courses/other/uncategorized" data-local-href="{{COURSES_REL_DIR}}other/uncategorized.html">Uncategorized Archive</a></li>
       </ul>
     </div>
@@ -211,6 +212,7 @@ export function renderUnifiedHeader({ rootRel, coursesRel, programsRel, activeSe
   const isCourses = activeSection === 'courses';
   const isPrograms = activeSection === 'programs';
   const isSearch = activeSection === 'search';
+  const isRequests = activeSection === 'requests';
   const isInstall = activeSection === 'install';
   const isDashboard = activeSection === 'dashboard';
   const resolvedProgramsRel = programsRel || `${rootRel}programs/index.html`;
@@ -222,6 +224,7 @@ export function renderUnifiedHeader({ rootRel, coursesRel, programsRel, activeSe
       <a class="github-link${isCourses ? ' active' : ''}" href="/courses/" data-local-href="${coursesRel}"${isCourses ? ' aria-current="page"' : ''}>Courses</a>
       <a class="github-link${isPrograms ? ' active' : ''}" href="/programs/" data-local-href="${resolvedProgramsRel}"${isPrograms ? ' aria-current="page"' : ''}>Programs</a>
       <a class="github-link${isSearch ? ' active' : ''}" href="/search" data-local-href="${rootRel}search.html"${isSearch ? ' aria-current="page"' : ''}>Search All</a>
+      <a class="github-link${isRequests ? ' active' : ''}" href="/requests" data-local-href="${rootRel}requests.html"${isRequests ? ' aria-current="page"' : ''}>Requests</a>
       <a class="github-link${isInstall ? ' active' : ''}" href="/install" data-local-href="${rootRel}install.html"${isInstall ? ' aria-current="page"' : ''}>Get Extension</a>
       <a class="github-link${isDashboard ? ' active' : ''}" href="/dashboard" data-local-href="${rootRel}dashboard.html"${isDashboard ? ' aria-current="page"' : ''}>Dashboard</a>
       <a class="github-link" href="/#terms" data-local-href="${rootRel}index.html#terms">Terms of Use</a>
@@ -935,13 +938,19 @@ ${jsonLd}
     </section>${unansweredSectionHtml}
 
     <div id="noMatchState" class="empty-state" hidden>No questions matched your search. Try fewer keywords.</div>
+
+    <section class="course-discussion" id="subjectCommentsSection" data-subject-code="${escapeHtml(course.code)}" aria-label="${escapeHtml(course.code)} course discussion">
+      <div class="discussion-head">
+        <h2>Course Discussion</h2>
+      </div>
+    </section>
   </main>
 
   <button type="button" id="backToTopBtn" class="back-to-top-btn" hidden>Back to top</button>
 
   ${unifiedFooterHtml}
   <script src="../../${assets.siteJs}" defer></script>
-  <script src="../../${assets.coursesJs}" defer></script>
+  <script src="../../${assets.coursesJs}" defer></script>${assets.communityJs ? `\n  <script src="../../${assets.communityJs}" defer></script>` : ''}
 </body>
 </html>
 `;
@@ -1643,6 +1652,7 @@ function buildSitemap(courses, uncategorized = null, programs = []) {
     { loc: `${SITE_BASE}/install`, lastmod: latestDate, priority: '0.9', changefreq: 'weekly' },
     { loc: `${SITE_BASE}/courses/`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
     { loc: `${SITE_BASE}/search`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
+    { loc: `${SITE_BASE}/requests`, lastmod: latestDate, priority: '0.7', changefreq: 'daily' },
     { loc: `${SITE_BASE}/dashboard`, lastmod: latestDate, priority: '0.7', changefreq: 'weekly' }
   ];
   const programUrls = [];

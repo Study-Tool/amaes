@@ -853,6 +853,18 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
       `src="${assets.searchJs}"`
     );
   }
+  if (assets.communityJs) {
+    html = html.replace(
+      /src="(?:assets\/community\.[a-f0-9]+\.js|community\.js)"/g,
+      `src="${assets.communityJs}"`
+    );
+  }
+  if (assets.requestsJs) {
+    html = html.replace(
+      /src="(?:assets\/requests\.[a-f0-9]+\.js|requests\.js)"/g,
+      `src="${assets.requestsJs}"`
+    );
+  }
 
   // Stamp amaes-version meta tag
   if (/<meta name="amaes-version" content="[^"]*">/.test(html)) {
@@ -1572,6 +1584,44 @@ function verifyPortal() {
     }
   }
 
+  // Verify dedicated /requests page when present or verifying canonical portal
+  const requestsHtmlPath = path.join(PORTAL_DIR, 'requests.html');
+  const requestsJsPath = path.join(PORTAL_DIR, 'requests.js');
+  const requireRequestsPage = PORTAL_DIR === DEFAULT_PORTAL_DIR ||
+    fs.existsSync(requestsHtmlPath) ||
+    fs.existsSync(requestsJsPath);
+  if (requireRequestsPage) {
+    if (!fs.existsSync(requestsHtmlPath)) {
+      errors.push('Missing portal/requests.html');
+    } else {
+      const requestsHtml = fs.readFileSync(requestsHtmlPath, 'utf8');
+      if (GENERIC_EMOJI_RE.test(requestsHtml)) {
+        errors.push('requests.html: contains generic emoji character');
+      }
+      const reqAssetMatches = Array.from(
+        requestsHtml.matchAll(/(?:href|src)="(assets\/(?:site|community|requests)\.[a-f0-9]+\.(?:css|js))"/g)
+      );
+      let hasCommunityJs = false;
+      let hasRequestsJs = false;
+      for (const m of reqAssetMatches) {
+        if (m[1].startsWith('assets/community.')) hasCommunityJs = true;
+        if (m[1].startsWith('assets/requests.')) hasRequestsJs = true;
+        if (!fs.existsSync(path.join(PORTAL_DIR, m[1]))) {
+          errors.push(`requests.html: referenced bundle missing on disk: ${m[1]}`);
+        }
+      }
+      if (!hasCommunityJs) {
+        errors.push('requests.html: missing fingerprinted assets/community.<hash>.js bundle reference');
+      }
+      if (!hasRequestsJs) {
+        errors.push('requests.html: missing fingerprinted assets/requests.<hash>.js bundle reference');
+      }
+    }
+    if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/requests`)) {
+      errors.push(`sitemap.xml: missing static URL ${SITE_BASE}/requests`);
+    }
+  }
+
   // Verify portal/_headers exists and has proper order
   const headersPath = path.join(PORTAL_DIR, '_headers');
   if (!fs.existsSync(headersPath)) {
@@ -1833,6 +1883,7 @@ function verifyPortal() {
     path.join(PORTAL_DIR, 'partials', 'footer.html'),
     path.join(PORTAL_DIR, 'index.html'),
     path.join(PORTAL_DIR, 'search.html'),
+    path.join(PORTAL_DIR, 'requests.html'),
     path.join(PORTAL_DIR, 'install.html'),
     path.join(PORTAL_DIR, 'dashboard.html'),
     path.join(PORTAL_DIR, 'courses', 'index.html'),
@@ -1841,6 +1892,8 @@ function verifyPortal() {
     path.join(PORTAL_DIR, 'courses.js'),
     path.join(PORTAL_DIR, 'dashboard.js'),
     path.join(PORTAL_DIR, 'search.js'),
+    path.join(PORTAL_DIR, 'community.js'),
+    path.join(PORTAL_DIR, 'requests.js'),
     path.join(PORTAL_DIR, 'sitemap.xml'),
     path.join(PORTAL_DIR, '_redirects'),
     path.join(PORTAL_DIR, 'updates.json')
@@ -1977,13 +2030,23 @@ async function main() {
   const searchJs = fs.existsSync(searchSrcPath)
     ? emitHashedBundle(esbuild, searchSrcPath, 'search', 'js')
     : null;
+  const communitySrcPath = path.join(PORTAL_DIR, 'community.js');
+  const communityJs = fs.existsSync(communitySrcPath)
+    ? emitHashedBundle(esbuild, communitySrcPath, 'community', 'js')
+    : null;
+  const requestsSrcPath = path.join(PORTAL_DIR, 'requests.js');
+  const requestsJs = fs.existsSync(requestsSrcPath)
+    ? emitHashedBundle(esbuild, requestsSrcPath, 'requests', 'js')
+    : null;
 
   const assets = {
     siteCss: siteCss.relPath,
     siteJs: siteJs.relPath,
     coursesJs: coursesJs.relPath,
     dashboardJs: dashboardJs.relPath,
-    ...(searchJs ? { searchJs: searchJs.relPath } : {})
+    ...(searchJs ? { searchJs: searchJs.relPath } : {}),
+    ...(communityJs ? { communityJs: communityJs.relPath } : {}),
+    ...(requestsJs ? { requestsJs: requestsJs.relPath } : {})
   };
 
   const aliasesPath = path.join(PORTAL_DATA_DIR, 'course-aliases.json');
@@ -2032,6 +2095,9 @@ async function main() {
   const htmlToStamp = ['index.html', 'install.html', 'dashboard.html'];
   if (fs.existsSync(path.join(PORTAL_DIR, 'search.html'))) {
     htmlToStamp.push('search.html');
+  }
+  if (fs.existsSync(path.join(PORTAL_DIR, 'requests.html'))) {
+    htmlToStamp.push('requests.html');
   }
   for (const htmlFile of htmlToStamp) {
     stampHtmlPage(path.join(PORTAL_DIR, htmlFile), {

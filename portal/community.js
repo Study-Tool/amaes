@@ -1,0 +1,944 @@
+(function () {
+  'use strict';
+
+  const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
+  const DEFAULT_TURNSTILE_SITE_KEY = '0x4AAAAAAG58psp-37RA4wRk';
+  const STORAGE_GUEST_TOKEN = 'amaes_portal_guest_token';
+  const STORAGE_GUEST_SESSION = 'amaes_portal_guest_session';
+  const STORAGE_GUEST_NICK = 'amaes_portal_guest_nick';
+  const STORAGE_GUEST_EXP = 'amaes_portal_guest_exp';
+  const STORAGE_REMEMBER = 'amaes_portal_guest_remember';
+
+  const ADJECTIVES = [
+    'Bright', 'Calm', 'Clever', 'Crisp', 'Keen', 'Kind', 'Lucid', 'Nimble',
+    'Quick', 'Quiet', 'Sharp', 'Steady', 'Swift', 'Vivid', 'Warm', 'Wise'
+  ];
+  const NOUNS = [
+    'Badger', 'Bear', 'Crane', 'Falcon', 'Finch', 'Fox', 'Hawk', 'Heron',
+    'Koala', 'Lynx', 'Otter', 'Owl', 'Panda', 'Robin', 'Tiger', 'Wolf'
+  ];
+
+  let memoryState = {
+    guestToken: '',
+    sessionToken: '',
+    nickname: '',
+    expiresAt: 0
+  };
+  let activeSiteKey = DEFAULT_TURNSTILE_SITE_KEY;
+  let turnstileLoadPromise = null;
+
+  function randomInt(max) {
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      return buf[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  }
+
+  function generateNickname() {
+    const adj = ADJECTIVES[randomInt(ADJECTIVES.length)];
+    const noun = NOUNS[randomInt(NOUNS.length)];
+    const num = 1000 + randomInt(9000);
+    return adj + noun + '-' + num;
+  }
+
+  function generateGuestToken() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return 'g_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
+  }
+
+  function prefersNoPersistentStorage() {
+    try {
+      return navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function readStorage(store, key) {
+    try {
+      return store ? store.getItem(key) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeStorage(store, key, value) {
+    try {
+      if (store) store.setItem(key, value);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function removeStorage(store, key) {
+    try {
+      if (store) store.removeItem(key);
+    } catch (_) {}
+  }
+
+  function loadGuestSession() {
+    const now = Date.now();
+    if (memoryState.sessionToken && memoryState.expiresAt > now + 30000) {
+      return { ...memoryState };
+    }
+    const sources = [
+      typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+      typeof localStorage !== 'undefined' ? localStorage : null
+    ];
+    for (let i = 0; i < sources.length; i += 1) {
+      const store = sources[i];
+      const tok = readStorage(store, STORAGE_GUEST_SESSION);
+      const nick = readStorage(store, STORAGE_GUEST_NICK);
+      const exp = Number(readStorage(store, STORAGE_GUEST_EXP) || 0);
+      const gTok = readStorage(store, STORAGE_GUEST_TOKEN) || '';
+      if (tok && nick && Number.isFinite(exp) && exp > now + 30000) {
+        memoryState = { guestToken: gTok, sessionToken: tok, nickname: nick, expiresAt: exp };
+        return { ...memoryState };
+      }
+    }
+    return null;
+  }
+
+  function getOrCreateGuestToken(persistLocal) {
+    let tok = memoryState.guestToken ||
+      readStorage(typeof localStorage !== 'undefined' ? localStorage : null, STORAGE_GUEST_TOKEN) ||
+      readStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : null, STORAGE_GUEST_TOKEN);
+    if (!tok) tok = generateGuestToken();
+    memoryState.guestToken = tok;
+    writeStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : null, STORAGE_GUEST_TOKEN, tok);
+    if (persistLocal) {
+      writeStorage(typeof localStorage !== 'undefined' ? localStorage : null, STORAGE_GUEST_TOKEN, tok);
+    }
+    return tok;
+  }
+
+  function saveGuestSession({ guestToken, sessionToken, nickname, expiresAt }, persistLocal) {
+    const expMs = typeof expiresAt === 'number' ? expiresAt : Date.parse(expiresAt || '') || (Date.now() + 24 * 60 * 60 * 1000);
+    memoryState = { guestToken, sessionToken, nickname, expiresAt: expMs };
+    const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    const ls = typeof localStorage !== 'undefined' ? localStorage : null;
+    writeStorage(ss, STORAGE_GUEST_TOKEN, guestToken);
+    writeStorage(ss, STORAGE_GUEST_SESSION, sessionToken);
+    writeStorage(ss, STORAGE_GUEST_NICK, nickname);
+    writeStorage(ss, STORAGE_GUEST_EXP, String(expMs));
+    if (persistLocal) {
+      writeStorage(ls, STORAGE_REMEMBER, '1');
+      writeStorage(ls, STORAGE_GUEST_TOKEN, guestToken);
+      writeStorage(ls, STORAGE_GUEST_SESSION, sessionToken);
+      writeStorage(ls, STORAGE_GUEST_NICK, nickname);
+      writeStorage(ls, STORAGE_GUEST_EXP, String(expMs));
+    } else {
+      removeStorage(ls, STORAGE_REMEMBER);
+      removeStorage(ls, STORAGE_GUEST_TOKEN);
+      removeStorage(ls, STORAGE_GUEST_SESSION);
+      removeStorage(ls, STORAGE_GUEST_NICK);
+      removeStorage(ls, STORAGE_GUEST_EXP);
+    }
+  }
+
+  function clearGuestSession() {
+    memoryState = { guestToken: '', sessionToken: '', nickname: '', expiresAt: 0 };
+    const stores = [
+      typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+      typeof localStorage !== 'undefined' ? localStorage : null
+    ];
+    stores.forEach(function (st) {
+      removeStorage(st, STORAGE_GUEST_TOKEN);
+      removeStorage(st, STORAGE_GUEST_SESSION);
+      removeStorage(st, STORAGE_GUEST_NICK);
+      removeStorage(st, STORAGE_GUEST_EXP);
+      removeStorage(st, STORAGE_REMEMBER);
+    });
+  }
+
+  function setSiteKey(key) {
+    if (typeof key === 'string' && key.trim()) {
+      activeSiteKey = key.trim();
+    }
+  }
+
+  function loadTurnstileScript() {
+    if (typeof window === 'undefined') return Promise.reject(new Error('No browser window'));
+    if (window.turnstile && typeof window.turnstile.render === 'function') {
+      return Promise.resolve(window.turnstile);
+    }
+    if (turnstileLoadPromise) return turnstileLoadPromise;
+    turnstileLoadPromise = new Promise(function (resolve, reject) {
+      const existing = document.querySelector('script[data-amaes-turnstile]');
+      if (existing) {
+        existing.addEventListener('load', function () {
+          if (window.turnstile) resolve(window.turnstile);
+          else reject(new Error('Turnstile unavailable'));
+        });
+        existing.addEventListener('error', function () {
+          turnstileLoadPromise = null;
+          reject(new Error('Verification widget blocked or failed to load'));
+        });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.setAttribute('data-amaes-turnstile', '1');
+      script.onload = function () {
+        if (window.turnstile && typeof window.turnstile.render === 'function') {
+          resolve(window.turnstile);
+        } else {
+          turnstileLoadPromise = null;
+          reject(new Error('Verification widget failed to initialize'));
+        }
+      };
+      script.onerror = function () {
+        turnstileLoadPromise = null;
+        reject(new Error('Verification widget could not load. Allow challenges.cloudflare.com to post or vote.'));
+      };
+      document.head.appendChild(script);
+    });
+    return turnstileLoadPromise;
+  }
+
+  function ensureGuestSession(mountContainer) {
+    const existing = loadGuestSession();
+    if (existing) return Promise.resolve(existing);
+
+    return new Promise(function (resolve, reject) {
+      const host = mountContainer || document.body;
+      const oldPanel = host.querySelector('.guest-checkin-card');
+      if (oldPanel) oldPanel.remove();
+
+      const card = document.createElement('div');
+      card.className = 'guest-checkin-card';
+      card.setAttribute('role', 'region');
+      card.setAttribute('aria-label', 'Guest verification');
+
+      const header = document.createElement('div');
+      header.className = 'guest-checkin-head';
+      const title = document.createElement('strong');
+      title.textContent = 'Quick Guest Check-In (24h)';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'guest-checkin-close';
+      closeBtn.textContent = 'Cancel';
+      header.appendChild(title);
+      header.appendChild(closeBtn);
+
+      let chosenNick = generateNickname();
+
+      const nickRow = document.createElement('div');
+      nickRow.className = 'guest-nick-row';
+      const nickLabel = document.createElement('span');
+      nickLabel.className = 'guest-nick-label';
+      nickLabel.textContent = 'Guest handle:';
+      const nickBadge = document.createElement('span');
+      nickBadge.className = 'guest-nick-badge';
+      nickBadge.textContent = chosenNick;
+      const rerollBtn = document.createElement('button');
+      rerollBtn.type = 'button';
+      rerollBtn.className = 'button outline compact-btn guest-reroll-btn';
+      rerollBtn.textContent = 'New Name';
+      rerollBtn.addEventListener('click', function () {
+        chosenNick = generateNickname();
+        nickBadge.textContent = chosenNick;
+      });
+      nickRow.appendChild(nickLabel);
+      nickRow.appendChild(nickBadge);
+      nickRow.appendChild(rerollBtn);
+
+      const rememberLabel = document.createElement('label');
+      rememberLabel.className = 'guest-remember-row';
+      const rememberChk = document.createElement('input');
+      rememberChk.type = 'checkbox';
+      rememberChk.checked = !prefersNoPersistentStorage();
+      const rememberText = document.createElement('span');
+      rememberText.textContent = 'Remember my guest handle in this browser (localStorage)';
+      rememberLabel.appendChild(rememberChk);
+      rememberLabel.appendChild(rememberText);
+
+      const widgetWrap = document.createElement('div');
+      widgetWrap.className = 'guest-turnstile-wrap';
+
+      const statusEl = document.createElement('div');
+      statusEl.className = 'guest-checkin-status';
+      statusEl.textContent = 'Loading human verification...';
+
+      card.appendChild(header);
+      card.appendChild(nickRow);
+      card.appendChild(rememberLabel);
+      card.appendChild(widgetWrap);
+      card.appendChild(statusEl);
+      host.prepend(card);
+
+      let widgetId = null;
+      let settled = false;
+
+      function cleanup() {
+        if (widgetId !== null && window.turnstile && typeof window.turnstile.remove === 'function') {
+          try { window.turnstile.remove(widgetId); } catch (_) {}
+        }
+        card.remove();
+      }
+
+      closeBtn.addEventListener('click', function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('cancelled'));
+      });
+
+      if (!activeSiteKey) {
+        statusEl.textContent = 'Verification is not configured on this environment.';
+        return;
+      }
+
+      loadTurnstileScript()
+        .then(function (turnstile) {
+          if (settled) return;
+          statusEl.textContent = 'Complete the check below to continue as ' + chosenNick + '.';
+          const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+          widgetId = turnstile.render(widgetWrap, {
+            sitekey: activeSiteKey,
+            theme: isLight ? 'light' : 'dark',
+            callback: function (tsToken) {
+              if (settled) return;
+              statusEl.textContent = 'Verifying...';
+              const persistLocal = rememberChk.checked;
+              const guestToken = getOrCreateGuestToken(persistLocal);
+              fetch(RELAY_BASE_URL + '/v1/guest/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({
+                  turnstileToken: tsToken,
+                  guestToken: guestToken,
+                  preferredNickname: chosenNick
+                })
+              })
+                .then(function (res) {
+                  return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+                })
+                .then(function (result) {
+                  if (settled) return;
+                  if (!result.ok || !result.data || !result.data.sessionToken) {
+                    statusEl.textContent = (result.data && result.data.error) || 'Verification failed. Please try again.';
+                    if (widgetId !== null && turnstile.reset) {
+                      try { turnstile.reset(widgetId); } catch (_) {}
+                    }
+                    return;
+                  }
+                  const saved = {
+                    guestToken: guestToken,
+                    sessionToken: result.data.sessionToken,
+                    nickname: result.data.nickname,
+                    expiresAt: result.data.expiresAt
+                  };
+                  saveGuestSession(saved, persistLocal);
+                  settled = true;
+                  cleanup();
+                  resolve(loadGuestSession());
+                })
+                .catch(function () {
+                  if (settled) return;
+                  statusEl.textContent = 'Network error during verification. Please try again.';
+                });
+            },
+            'error-callback': function () {
+              if (!settled) statusEl.textContent = 'Verification check errored. Refresh or retry.';
+            },
+            'expired-callback': function () {
+              if (!settled) statusEl.textContent = 'Verification expired. Please check the box again.';
+            }
+          });
+        })
+        .catch(function (err) {
+          if (!settled) {
+            statusEl.textContent = err && err.message ? err.message : 'Verification widget could not load.';
+          }
+        });
+    });
+  }
+
+  function formatRelativeTime(iso) {
+    const ts = Date.parse(iso || '');
+    if (!Number.isFinite(ts)) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'Just now';
+    if (diffSec < 3600) return Math.floor(diffSec / 60) + 'm ago';
+    if (diffSec < 86400) return Math.floor(diffSec / 3600) + 'h ago';
+    if (diffSec < 2592000) return Math.floor(diffSec / 86400) + 'd ago';
+    return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function apiFetch(path, options) {
+    const opts = options || {};
+    const headers = Object.assign({ Accept: 'application/json' }, opts.headers || {});
+    const sess = loadGuestSession();
+    if (sess && sess.sessionToken) {
+      headers['X-AMAES-Guest-Session'] = sess.sessionToken;
+    }
+    if (opts.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    return fetch(RELAY_BASE_URL + path, {
+      method: opts.method || 'GET',
+      cache: opts.cache || 'no-store',
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (res.status === 401 && data && data.requiresVerification) {
+          clearGuestSession();
+        }
+        return { ok: res.ok, status: res.status, data: data };
+      });
+    });
+  }
+
+  // Export shared client API for portal/requests.js
+  if (typeof globalThis !== 'undefined') {
+    globalThis.AMAESCommunity = {
+      RELAY_BASE_URL: RELAY_BASE_URL,
+      loadGuestSession: loadGuestSession,
+      clearGuestSession: clearGuestSession,
+      ensureGuestSession: ensureGuestSession,
+      setSiteKey: setSiteKey,
+      formatRelativeTime: formatRelativeTime,
+      apiFetch: apiFetch
+    };
+  }
+
+  // --- Per-Subject Nested Discussion Mount (/courses/<dept>/<slug>) ---
+  if (typeof document === 'undefined') return;
+  const section = document.getElementById('subjectCommentsSection');
+  if (!section) return;
+
+  const subjectCode = (section.getAttribute('data-subject-code') || '').trim().toUpperCase();
+  if (!subjectCode) return;
+
+  let currentSort = 'top';
+  let loadedComments = [];
+  let hasMounted = false;
+  let collapsedSet = new Set();
+
+  function buildCommentTree(flatList, sortMode) {
+    const byId = new Map();
+    flatList.forEach(function (c) {
+      byId.set(c.id, Object.assign({}, c, { children: [] }));
+    });
+    const roots = [];
+    byId.forEach(function (node) {
+      if (node.parentId && byId.has(node.parentId)) {
+        const parent = byId.get(node.parentId);
+        node.parentNickname = parent.nickname;
+        parent.children.push(node);
+      } else {
+        roots.push(node);
+      }
+    });
+    const sortRoots = function (a, b) {
+      if (sortMode === 'new') return String(b.createdAt).localeCompare(String(a.createdAt));
+      return (b.upvotes - a.upvotes) || String(b.createdAt).localeCompare(String(a.createdAt));
+    };
+    roots.sort(sortRoots);
+    byId.forEach(function (node) {
+      if (node.children.length > 1) {
+        node.children.sort(function (a, b) {
+          return String(a.createdAt).localeCompare(String(b.createdAt));
+        });
+      }
+    });
+    return roots;
+  }
+
+  function renderGuestBar(guestBarEl) {
+    guestBarEl.textContent = '';
+    const sess = loadGuestSession();
+    if (!sess) return;
+    const badge = document.createElement('span');
+    badge.className = 'guest-session-pill';
+    badge.textContent = 'Guest: ' + sess.nickname;
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'comment-action-btn';
+    resetBtn.textContent = 'Reset ID';
+    resetBtn.addEventListener('click', function () {
+      clearGuestSession();
+      renderGuestBar(guestBarEl);
+      fetchComments();
+    });
+    guestBarEl.appendChild(badge);
+    guestBarEl.appendChild(resetBtn);
+  }
+
+  function renderSectionShell() {
+    section.textContent = '';
+
+    const head = document.createElement('div');
+    head.className = 'discussion-head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'discussion-title-wrap';
+    const h2 = document.createElement('h2');
+    h2.textContent = 'Course Discussion';
+    const countBadge = document.createElement('span');
+    countBadge.className = 'discussion-count-pill';
+    countBadge.id = 'discussionCountBadge';
+    countBadge.textContent = '0';
+    titleWrap.appendChild(h2);
+    titleWrap.appendChild(countBadge);
+
+    const controls = document.createElement('div');
+    controls.className = 'discussion-controls';
+
+    const guestBar = document.createElement('div');
+    guestBar.className = 'discussion-guest-bar';
+    guestBar.id = 'discussionGuestBar';
+
+    const sortGroup = document.createElement('div');
+    sortGroup.className = 'qa-filter-group';
+    ['top', 'new'].forEach(function (mode) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'qa-filter-pill' + (currentSort === mode ? ' active' : '');
+      btn.setAttribute('data-comment-sort', mode);
+      btn.textContent = mode === 'top' ? 'Top' : 'Newest';
+      btn.addEventListener('click', function () {
+        if (currentSort === mode) return;
+        currentSort = mode;
+        sortGroup.querySelectorAll('[data-comment-sort]').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        renderCommentsList();
+      });
+      sortGroup.appendChild(btn);
+    });
+
+    controls.appendChild(guestBar);
+    controls.appendChild(sortGroup);
+    head.appendChild(titleWrap);
+    head.appendChild(controls);
+
+    const checkinHost = document.createElement('div');
+    checkinHost.id = 'discussionCheckinHost';
+
+    const form = document.createElement('form');
+    form.className = 'comment-composer';
+    form.id = 'rootCommentForm';
+
+    const textarea = document.createElement('textarea');
+    textarea.rows = 3;
+    textarea.maxLength = 600;
+    textarea.placeholder = 'Share a study tip, exam update, or note for ' + subjectCode + '...';
+    textarea.setAttribute('aria-label', 'Add a comment for ' + subjectCode);
+
+    const honeypot = document.createElement('input');
+    honeypot.type = 'text';
+    honeypot.name = 'website';
+    honeypot.tabIndex = -1;
+    honeypot.autocomplete = 'off';
+    honeypot.className = 'hp-field';
+    honeypot.setAttribute('aria-hidden', 'true');
+
+    const foot = document.createElement('div');
+    foot.className = 'comment-composer-foot';
+    const counter = document.createElement('span');
+    counter.className = 'comment-char-count';
+    counter.textContent = '0 / 600';
+    const msgEl = document.createElement('span');
+    msgEl.className = 'comment-form-msg';
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'submit';
+    submitBtn.className = 'button primary compact-btn';
+    submitBtn.textContent = 'Post Comment';
+
+    textarea.addEventListener('input', function () {
+      counter.textContent = textarea.value.length + ' / 600';
+    });
+
+    foot.appendChild(counter);
+    foot.appendChild(msgEl);
+    foot.appendChild(submitBtn);
+    form.appendChild(textarea);
+    form.appendChild(honeypot);
+    form.appendChild(foot);
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      submitComment({
+        body: textarea.value,
+        website: honeypot.value,
+        parentId: null,
+        msgEl: msgEl,
+        submitBtn: submitBtn,
+        checkinHost: checkinHost,
+        onSuccess: function () {
+          textarea.value = '';
+          counter.textContent = '0 / 600';
+        }
+      });
+    });
+
+    const listEl = document.createElement('div');
+    listEl.className = 'comment-thread-list';
+    listEl.id = 'discussionList';
+    const loadingEl = document.createElement('div');
+    loadingEl.className = 'empty-state';
+    loadingEl.textContent = 'Loading discussion...';
+    listEl.appendChild(loadingEl);
+
+    section.appendChild(head);
+    section.appendChild(checkinHost);
+    section.appendChild(form);
+    section.appendChild(listEl);
+
+    renderGuestBar(guestBar);
+  }
+
+  function submitComment(opts) {
+    const cleanText = String(opts.body || '').trim();
+    if (cleanText.length < 5) {
+      opts.msgEl.textContent = 'Comment must be at least 5 characters.';
+      return;
+    }
+    opts.msgEl.textContent = '';
+    opts.submitBtn.disabled = true;
+
+    ensureGuestSession(opts.checkinHost)
+      .then(function () {
+        const gb = document.getElementById('discussionGuestBar');
+        if (gb) renderGuestBar(gb);
+        return apiFetch('/v1/comments', {
+          method: 'POST',
+          body: {
+            subjectCode: subjectCode,
+            body: cleanText,
+            parentId: opts.parentId || undefined,
+            website: opts.website || ''
+          }
+        });
+      })
+      .then(function (res) {
+        if (!res.ok || !res.data || !res.data.comment) {
+          opts.msgEl.textContent = (res.data && res.data.error) || 'Could not post comment.';
+          return;
+        }
+        loadedComments.push(res.data.comment);
+        if (opts.onSuccess) opts.onSuccess();
+        renderCommentsList();
+      })
+      .catch(function (err) {
+        if (err && err.message !== 'cancelled') {
+          opts.msgEl.textContent = 'Could not post comment.';
+        }
+      })
+      .finally(function () {
+        opts.submitBtn.disabled = false;
+      });
+  }
+
+  function countDescendants(node) {
+    let n = 0;
+    for (let i = 0; i < node.children.length; i += 1) {
+      n += 1 + countDescendants(node.children[i]);
+    }
+    return n;
+  }
+
+  function renderCommentNode(node, visualDepth) {
+    const wrap = document.createElement('div');
+    wrap.className = 'comment-node' + (visualDepth > 0 ? ' is-reply' : '');
+    wrap.setAttribute('data-depth', String(Math.min(visualDepth, 4)));
+
+    const card = document.createElement('article');
+    card.className = 'comment-card' + (node.removed ? ' is-removed' : '');
+
+    const top = document.createElement('div');
+    top.className = 'comment-card-top';
+    const authorWrap = document.createElement('div');
+    authorWrap.className = 'comment-author-wrap';
+    const nick = document.createElement('strong');
+    nick.className = 'comment-author';
+    nick.textContent = node.removed ? 'Removed' : node.nickname;
+    authorWrap.appendChild(nick);
+    if (!node.removed) {
+      const guestTag = document.createElement('span');
+      guestTag.className = 'comment-guest-tag';
+      guestTag.textContent = node.isOwn ? 'You' : 'Guest';
+      authorWrap.appendChild(guestTag);
+    }
+    const timeEl = document.createElement('span');
+    timeEl.className = 'comment-time';
+    timeEl.textContent = formatRelativeTime(node.createdAt);
+    top.appendChild(authorWrap);
+    top.appendChild(timeEl);
+
+    const bodyEl = document.createElement('p');
+    bodyEl.className = 'comment-body';
+    if (!node.removed && visualDepth >= 3 && node.parentNickname) {
+      const replyRef = document.createElement('span');
+      replyRef.className = 'comment-reply-ref';
+      replyRef.textContent = '@' + node.parentNickname + ' ';
+      bodyEl.appendChild(replyRef);
+    }
+    bodyEl.appendChild(document.createTextNode(node.body));
+
+    card.appendChild(top);
+    card.appendChild(bodyEl);
+
+    const replySlot = document.createElement('div');
+    replySlot.className = 'comment-reply-slot';
+
+    if (!node.removed) {
+      const actions = document.createElement('div');
+      actions.className = 'comment-actions';
+
+      const voteBtn = document.createElement('button');
+      voteBtn.type = 'button';
+      voteBtn.className = 'vote-btn' + (node.votedByMe ? ' is-voted' : '');
+      voteBtn.setAttribute('aria-pressed', node.votedByMe ? 'true' : 'false');
+      voteBtn.textContent = 'Upvote (' + Number(node.upvotes || 0).toLocaleString('en-US') + ')';
+      voteBtn.addEventListener('click', function () {
+        const checkinHost = document.getElementById('discussionCheckinHost');
+        voteBtn.disabled = true;
+        ensureGuestSession(checkinHost)
+          .then(function () {
+            const gb = document.getElementById('discussionGuestBar');
+            if (gb) renderGuestBar(gb);
+            return apiFetch('/v1/comments/' + encodeURIComponent(node.id) + '/vote', { method: 'POST' });
+          })
+          .then(function (res) {
+            if (res.ok && res.data) {
+              for (let i = 0; i < loadedComments.length; i += 1) {
+                if (loadedComments[i].id === node.id) {
+                  loadedComments[i].upvotes = Number(res.data.upvotes || 0);
+                  loadedComments[i].votedByMe = Boolean(res.data.voted);
+                  break;
+                }
+              }
+              renderCommentsList();
+            }
+          })
+          .catch(function () {})
+          .finally(function () { voteBtn.disabled = false; });
+      });
+
+      const replyBtn = document.createElement('button');
+      replyBtn.type = 'button';
+      replyBtn.className = 'comment-action-btn';
+      replyBtn.textContent = 'Reply';
+      replyBtn.addEventListener('click', function () {
+        if (replySlot.childElementCount > 0) {
+          replySlot.textContent = '';
+          return;
+        }
+        const rForm = document.createElement('form');
+        rForm.className = 'comment-composer is-inline-reply';
+        const rText = document.createElement('textarea');
+        rText.rows = 2;
+        rText.maxLength = 600;
+        rText.placeholder = 'Reply to ' + node.nickname + '...';
+        const rHp = document.createElement('input');
+        rHp.type = 'text';
+        rHp.name = 'website';
+        rHp.className = 'hp-field';
+        rHp.tabIndex = -1;
+        const rFoot = document.createElement('div');
+        rFoot.className = 'comment-composer-foot';
+        const rMsg = document.createElement('span');
+        rMsg.className = 'comment-form-msg';
+        const rCancel = document.createElement('button');
+        rCancel.type = 'button';
+        rCancel.className = 'button outline compact-btn';
+        rCancel.textContent = 'Cancel';
+        rCancel.addEventListener('click', function () { replySlot.textContent = ''; });
+        const rSubmit = document.createElement('button');
+        rSubmit.type = 'submit';
+        rSubmit.className = 'button primary compact-btn';
+        rSubmit.textContent = 'Post Reply';
+        rFoot.appendChild(rMsg);
+        rFoot.appendChild(rCancel);
+        rFoot.appendChild(rSubmit);
+        rForm.appendChild(rText);
+        rForm.appendChild(rHp);
+        rForm.appendChild(rFoot);
+        rForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          submitComment({
+            body: rText.value,
+            website: rHp.value,
+            parentId: node.id,
+            msgEl: rMsg,
+            submitBtn: rSubmit,
+            checkinHost: replySlot,
+            onSuccess: function () {
+              collapsedSet.delete(node.id);
+              replySlot.textContent = '';
+            }
+          });
+        });
+        replySlot.appendChild(rForm);
+        rText.focus();
+      });
+
+      actions.appendChild(voteBtn);
+      actions.appendChild(replyBtn);
+
+      if (node.isOwn) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'comment-action-btn is-danger';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', function () {
+          delBtn.disabled = true;
+          apiFetch('/v1/comments/' + encodeURIComponent(node.id), { method: 'DELETE' })
+            .then(function (res) {
+              if (res.ok) fetchComments();
+            })
+            .finally(function () { delBtn.disabled = false; });
+        });
+        actions.appendChild(delBtn);
+      } else {
+        const reportBtn = document.createElement('button');
+        reportBtn.type = 'button';
+        reportBtn.className = 'comment-action-btn';
+        reportBtn.textContent = 'Report';
+        reportBtn.addEventListener('click', function () {
+          const checkinHost = document.getElementById('discussionCheckinHost');
+          reportBtn.disabled = true;
+          ensureGuestSession(checkinHost)
+            .then(function () {
+              return apiFetch('/v1/community/flag', {
+                method: 'POST',
+                body: { targetType: 'comment', targetId: node.id, reason: 'spam' }
+              });
+            })
+            .then(function (res) {
+              if (res.ok) {
+                reportBtn.textContent = 'Reported';
+                if (res.data && res.data.hidden) fetchComments();
+              } else {
+                reportBtn.disabled = false;
+              }
+            })
+            .catch(function () { reportBtn.disabled = false; });
+        });
+        actions.appendChild(reportBtn);
+      }
+
+      if (node.children.length > 0) {
+        const totalDesc = countDescendants(node);
+        const isCollapsed = collapsedSet.has(node.id);
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'comment-action-btn';
+        toggleBtn.textContent = isCollapsed
+          ? ('Show ' + totalDesc + (totalDesc === 1 ? ' reply' : ' replies'))
+          : ('Hide ' + totalDesc + (totalDesc === 1 ? ' reply' : ' replies'));
+        toggleBtn.addEventListener('click', function () {
+          if (collapsedSet.has(node.id)) collapsedSet.delete(node.id);
+          else collapsedSet.add(node.id);
+          renderCommentsList();
+        });
+        actions.appendChild(toggleBtn);
+      }
+
+      card.appendChild(actions);
+    }
+
+    wrap.appendChild(card);
+    wrap.appendChild(replySlot);
+
+    if (node.children.length > 0 && !collapsedSet.has(node.id)) {
+      const childBox = document.createElement('div');
+      childBox.className = 'comment-children' + (visualDepth >= 3 ? ' is-clamped' : '');
+      for (let i = 0; i < node.children.length; i += 1) {
+        childBox.appendChild(renderCommentNode(node.children[i], visualDepth + 1));
+      }
+      wrap.appendChild(childBox);
+    }
+
+    return wrap;
+  }
+
+  function renderCommentsList() {
+    const listEl = document.getElementById('discussionList');
+    const countBadge = document.getElementById('discussionCountBadge');
+    if (!listEl) return;
+
+    const activeTotal = loadedComments.filter(function (c) { return !c.removed; }).length;
+    if (countBadge) countBadge.textContent = activeTotal.toLocaleString('en-US');
+
+    listEl.textContent = '';
+    if (loadedComments.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = 'No comments yet for ' + subjectCode + '. Start the thread above.';
+      listEl.appendChild(empty);
+      return;
+    }
+
+    const roots = buildCommentTree(loadedComments, currentSort);
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < roots.length; i += 1) {
+      frag.appendChild(renderCommentNode(roots[i], 0));
+    }
+    listEl.appendChild(frag);
+  }
+
+  function fetchComments() {
+    if (window.location.protocol === 'file:') {
+      const listEl = document.getElementById('discussionList');
+      if (listEl) {
+        listEl.textContent = '';
+        const msg = document.createElement('div');
+        msg.className = 'empty-state';
+        msg.textContent = 'Comments load on the live portal.';
+        listEl.appendChild(msg);
+      }
+      return;
+    }
+    apiFetch('/v1/comments?subject=' + encodeURIComponent(subjectCode) + '&sort=' + encodeURIComponent(currentSort))
+      .then(function (res) {
+        if (!res.ok || !res.data) throw new Error('Failed');
+        if (res.data.turnstileSiteKey) setSiteKey(res.data.turnstileSiteKey);
+        loadedComments = Array.isArray(res.data.comments) ? res.data.comments : [];
+        renderCommentsList();
+      })
+      .catch(function () {
+        const listEl = document.getElementById('discussionList');
+        if (listEl) {
+          listEl.textContent = '';
+          const err = document.createElement('div');
+          err.className = 'empty-state';
+          err.textContent = 'Could not load discussion right now.';
+          listEl.appendChild(err);
+        }
+      });
+  }
+
+  function mountDiscussion() {
+    if (hasMounted) return;
+    hasMounted = true;
+    renderSectionShell();
+    fetchComments();
+  }
+
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(function (entries) {
+      for (let i = 0; i < entries.length; i += 1) {
+        if (entries[i].isIntersecting) {
+          io.disconnect();
+          mountDiscussion();
+          break;
+        }
+      }
+    }, { rootMargin: '260px' });
+    io.observe(section);
+  } else {
+    mountDiscussion();
+  }
+}());

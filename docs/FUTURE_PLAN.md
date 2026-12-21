@@ -53,16 +53,19 @@ For future interactive features that benefit from continuity across devices (suc
 
 ---
 
-## 4. Deferred Feature Backlog
+## 4. Shipped vs. Remaining Roadmap Backlog
 
-The following Phase 3 features are intentionally deferred until post-Phase 2 portal traffic and operational metrics justify their maintenance footprint:
+### Shipped (Guest Community Layer)
+* **Per-Subject Nested Discussions & Upvotes (`/courses/<dept>/<slug>`):** Lazy-loaded guest comment threads with nested replies, Cloudflare Turnstile 24h check-in, auto-generated guest handles, opt-in `localStorage` remember-me, plain-text/URL/neutrality sanitization, and 3-flag auto-hide moderation.
+* **Course & Answer Requests (`/requests`):** Dedicated community board backed by D1 with duplicate-code auto-merging, instant existing-archive checks against `manifest.json`, and guest upvotes.
 
-1. **Answer & Course Requests (`/requests`):**
-   * Dedicated static-shell page backed by D1 allowing students to request missing subject codes, flag outdated syllabi, and upvote high-demand courses using the opt-in anonymous ID flow above.
+### Remaining Deferred Backlog
+1. **Optional Accounts & Guest-Post Claiming:**
+   * Passkey (WebAuthn) or Handle + Recovery Key sign-in (zero email) that links existing `guest_hash` posts and votes to the nullable `user_id` column already present in D1 (`0008_community_interactions.sql`).
 2. **Aggregated Search Trends:**
    * Opt-in, sanitized query-token aggregation (strictly non-PII, minimum threshold cutoff `>= 10` searches before surfacing, zero raw query string logging) to identify missing course aliases and unindexed study topics.
 3. **Static Study Guides & Blog Articles (`/guides/`):**
-   * Build-time compiled Markdown study guides (exam prep checklists, course navigation guides, and subject study notes) served from Cloudflare Pages with optional Giscus discussions, keeping all copy compliant with [Source Neutrality Rules](./SOURCE_NEUTRALITY_RULES.md).
+   * Build-time compiled Markdown study guides (exam prep checklists, course navigation guides, and subject study notes) served from Cloudflare Pages, keeping all copy compliant with [Source Neutrality Rules](./SOURCE_NEUTRALITY_RULES.md).
 
 ---
 

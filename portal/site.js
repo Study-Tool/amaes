@@ -85,6 +85,7 @@
       if (rawHref === '/') anchor.setAttribute('href', `${REL_ROOT}/index.html`);
       else if (rawHref === '/install') anchor.setAttribute('href', `${REL_ROOT}/install.html`);
       else if (rawHref === '/search') anchor.setAttribute('href', `${REL_ROOT}/search.html`);
+      else if (rawHref === '/requests') anchor.setAttribute('href', `${REL_ROOT}/requests.html`);
       else if (rawHref === '/courses' || rawHref === '/courses/') anchor.setAttribute('href', `${REL_ROOT}/courses/index.html`);
       else if (rawHref === '/programs' || rawHref === '/programs/') anchor.setAttribute('href', `${REL_ROOT}/programs/index.html`);
       else if (rawHref && /^\/programs\/([a-z0-9-]+)\/?$/i.test(rawHref)) {
@@ -851,7 +852,7 @@
         hasTransport;
       const PAGE_MAP = {
         home: 'home', 'courses-index': 'courses', 'programs-index': 'programs',
-        'global-search': 'search', install: 'install', dashboard: 'dashboard',
+        'global-search': 'search', requests: 'requests', install: 'install', dashboard: 'dashboard',
         'course-detail': 'course', 'program-detail': 'program'
       };
       const body = document.body;
