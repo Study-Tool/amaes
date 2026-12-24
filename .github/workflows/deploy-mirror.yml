@@ -59,7 +59,7 @@ jobs:
 
       - name: Configure GitHub Pages (optional secondary read-only mirror)
         if: vars.ENABLE_GH_PAGES_MIRROR == 'true'
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload GitHub Pages artifact
         if: vars.ENABLE_GH_PAGES_MIRROR == 'true'
