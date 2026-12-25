@@ -939,7 +939,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
           <button type="button" class="course-usefulness-dismiss" data-useful-dismiss aria-label="Hide rating bar">x</button>
         </div>
       </div>
-      <div class="course-usefulness-turnstile" id="courseUsefulnessTurnstile" hidden></div>
+      <div class="course-usefulness-turnstile" id="courseUsefulnessTurnstile"></div>
       <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
     </aside>`
     : '';
@@ -1363,7 +1363,7 @@ ${jsonLd}
           <button type="button" class="course-usefulness-dismiss" data-useful-dismiss aria-label="Hide rating bar">x</button>
         </div>
       </div>
-      <div class="course-usefulness-turnstile" id="courseUsefulnessTurnstile" hidden></div>
+      <div class="course-usefulness-turnstile" id="courseUsefulnessTurnstile"></div>
       <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
     </aside>` : ''}
   </main>

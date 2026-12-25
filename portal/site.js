@@ -2145,6 +2145,7 @@
                 activeTsWidgetId = ts.render(tsWrap, {
                   sitekey: TURNSTILE_SITE_KEY,
                   theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+                  appearance: 'always',
                   callback: function (tok) { activeTsToken = tok || ''; },
                   'expired-callback': function () { activeTsToken = ''; },
                   'error-callback': function () { activeTsToken = ''; }
@@ -3249,6 +3250,7 @@
             rateTsWidgetId = ts.render(tsWrap, {
               sitekey: siteKey,
               theme: theme,
+              appearance: 'always',
               callback: function (token) {
                 rateTsToken = String(token || '');
                 syncSubmitDisabled();

@@ -454,6 +454,57 @@
     let inFlight = false;
     let pendingChoice = '';
     let tsWidgetId = null;
+    let tsToken = '';
+    let tsMounted = false;
+
+    function mountCourseTurnstile() {
+      const portalApi = typeof window !== 'undefined' ? window.amaesPortal : null;
+      if (
+        tsMounted ||
+        !tsHost ||
+        !portalApi ||
+        typeof portalApi.loadTurnstile !== 'function' ||
+        typeof portalApi.getTurnstileSiteKey !== 'function' ||
+        typeof fetchImpl === 'function' ||
+        (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')
+      ) {
+        return;
+      }
+      tsMounted = true;
+      tsHost.hidden = false;
+      Promise.all([portalApi.getTurnstileSiteKey(), portalApi.loadTurnstile()])
+        .then(function (pair) {
+          if (!widgetEl.isConnected) return;
+          const siteKey = pair[0];
+          const ts = pair[1];
+          if (!siteKey || !ts || typeof ts.render !== 'function') return;
+          const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+          tsWidgetId = ts.render(tsHost, {
+            sitekey: siteKey,
+            theme: theme,
+            appearance: 'always',
+            callback: function (token) {
+              tsToken = String(token || '');
+              if (pendingChoice) {
+                const chosen = pendingChoice;
+                pendingChoice = '';
+                postChoice(chosen, tsToken);
+              }
+            },
+            'expired-callback': function () {
+              tsToken = '';
+            },
+            'error-callback': function () {
+              tsToken = '';
+            }
+          });
+        })
+        .catch(function () {});
+    }
+
+    if (existing !== 'yes' && existing !== 'no') {
+      mountCourseTurnstile();
+    }
 
     function postChoice(choice, turnstileToken) {
       if (inFlight) return Promise.resolve();
@@ -512,6 +563,7 @@
           inFlight = false;
           yesBtn.disabled = false;
           noBtn.disabled = false;
+          tsToken = '';
           if (tsWidgetId !== null && typeof window !== 'undefined' && window.turnstile && typeof window.turnstile.reset === 'function') {
             try { window.turnstile.reset(tsWidgetId); } catch (_) {}
           }
@@ -533,48 +585,19 @@
         applyRecordedState(saved);
         return Promise.resolve();
       }
-      const portalApi = typeof window !== 'undefined' ? window.amaesPortal : null;
-      if (tsHost && portalApi && typeof portalApi.loadTurnstile === 'function' && typeof portalApi.getTurnstileSiteKey === 'function' && typeof fetchImpl !== 'function') {
+      if (tsMounted && !tsToken && typeof fetchImpl !== 'function') {
         pendingChoice = choice;
         yesBtn.classList.toggle('active', choice === 'yes');
         noBtn.classList.toggle('active', choice === 'no');
-        tsHost.hidden = false;
+        if (tsHost) tsHost.hidden = false;
         if (statusEl) {
           statusEl.classList.remove('is-err', 'is-ok');
-          statusEl.textContent = 'Complete the quick human check below to record your rating.';
+          statusEl.textContent = 'Complete the human check below to submit.';
           statusEl.hidden = false;
-        }
-        if (tsWidgetId === null) {
-          Promise.all([portalApi.getTurnstileSiteKey(), portalApi.loadTurnstile()])
-            .then(function (pair) {
-              const siteKey = pair[0];
-              const ts = pair[1];
-              if (!siteKey || !ts || typeof ts.render !== 'function') {
-                postChoice(pendingChoice, '');
-                return;
-              }
-              const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-              tsWidgetId = ts.render(tsHost, {
-                sitekey: siteKey,
-                theme: theme,
-                callback: function (token) {
-                  if (pendingChoice) {
-                    const chosen = pendingChoice;
-                    pendingChoice = '';
-                    postChoice(chosen, String(token || ''));
-                  }
-                }
-              });
-            })
-            .catch(function () {
-              postChoice(choice, '');
-            });
-        } else if (typeof window !== 'undefined' && window.turnstile && typeof window.turnstile.reset === 'function') {
-          try { window.turnstile.reset(tsWidgetId); } catch (_) {}
         }
         return Promise.resolve();
       }
-      return postChoice(choice, '');
+      return postChoice(choice, tsToken);
     }
 
     yesBtn.addEventListener('click', function () { submitChoice('yes'); });
