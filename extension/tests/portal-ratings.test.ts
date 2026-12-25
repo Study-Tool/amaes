@@ -235,7 +235,7 @@ describe('Phase 4 Ratings & Feedback (#12 & #13)', () => {
     const cooled = bootSiteJsForShareRate({ page: 'home', dismissedAt: Date.now() - 5 * 24 * 60 * 60 * 1000 });
     expect(cooled.api.canTriggerShareRatePrompt()).toBe(false);
 
-    // Share action closes modal, sets cooldown, and navigates to #share-step
+    // Share action opens inline share panel (desktop fallback) and sets cooldown
     const shareCtx = bootSiteJsForShareRate({ page: 'home' });
     expect(shareCtx.timers.some((t) => t.ms === 30000)).toBe(true);
     const modal = shareCtx.api.openShareRateModal();
@@ -243,8 +243,9 @@ describe('Phase 4 Ratings & Feedback (#12 & #13)', () => {
     const shareBtn = modal!.querySelectorAll('button').find((b) => b.textContent === 'Share');
     expect(shareBtn).toBeDefined();
     shareBtn!.click();
-    expect(shareCtx.body.querySelector('#amaesShareRateModal')).toBeNull();
-    expect(shareCtx.shareStep.scrolledIntoView).toBe(true);
+    const sharePanel = modal!.querySelector('.share-rate-share-panel');
+    expect(sharePanel).not.toBeNull();
+    expect(sharePanel!.hidden).toBe(false);
     expect(shareCtx.storage.has('amaes_share_rate_dismissed_at')).toBe(true);
 
     // Rating submission succeeds with explicit score & honest error on failure

@@ -7305,6 +7305,29 @@ textarea:focus-visible,
   min-height: 0;
 }
 
+.share-rate-share-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.share-modal-url-row {
+  align-items: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 8px 10px;
+}
+
+.share-modal-url-row code {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .demo-stat-btn {
   appearance: none;
   cursor: pointer;

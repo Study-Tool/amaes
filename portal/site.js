@@ -3408,8 +3408,122 @@
         }
       }
 
+      // Inline Share panel (for desktop browsers without native navigator.share, or direct share mode)
+      const sharePanel = document.createElement('div');
+      sharePanel.className = 'share-rate-share-panel';
+      sharePanel.hidden = true;
+
+      const shareUrlValue = 'https://study-tool-amaes.pages.dev/';
+      const shareCopyText = 'AMAES Toolkit — Free AMAOEd / AMAES Moodle course answer archive: ' + shareUrlValue;
+
+      const shareUrlBox = document.createElement('div');
+      shareUrlBox.className = 'share-modal-url-row';
+      const shareCodeEl = document.createElement('code');
+      shareCodeEl.textContent = 'study-tool-amaes.pages.dev';
+      const copyShareBtn = document.createElement('button');
+      copyShareBtn.type = 'button';
+      copyShareBtn.className = 'button primary compact-btn';
+      copyShareBtn.textContent = 'Copy Link';
+      copyShareBtn.addEventListener('click', function () {
+        const done = function () {
+          copyShareBtn.textContent = 'Copied!';
+          setTimeout(function () { copyShareBtn.textContent = 'Copy Link'; }, 1800);
+        };
+        if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareUrlValue).then(done).catch(function () {});
+        } else {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = shareUrlValue;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            if (typeof ta.select === 'function') ta.select();
+            if (typeof document.execCommand === 'function') document.execCommand('copy');
+            ta.remove();
+            done();
+          } catch (_) {}
+        }
+      });
+      shareUrlBox.appendChild(shareCodeEl);
+      shareUrlBox.appendChild(copyShareBtn);
+
+      const shareAppsRow = document.createElement('div');
+      shareAppsRow.className = 'share-mobile-row';
+
+      const appTargets = [
+        { label: 'WhatsApp', href: 'https://wa.me/?text=' + encodeURIComponent(shareCopyText), blank: true },
+        { label: 'Telegram', href: 'https://t.me/share/url?url=' + encodeURIComponent(shareUrlValue) + '&text=' + encodeURIComponent('AMAES Toolkit — Free AMAOEd / AMAES Moodle course answer archive'), blank: true },
+        { label: 'SMS / iMessage', href: 'sms:?&body=' + encodeURIComponent(shareCopyText), blank: false }
+      ];
+      appTargets.forEach(function (item) {
+        const a = document.createElement('a');
+        a.className = 'share-app-chip';
+        a.href = item.href;
+        if (item.blank) {
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+        }
+        a.textContent = item.label;
+        shareAppsRow.appendChild(a);
+      });
+
+      const qrJumpBtn = document.createElement('button');
+      qrJumpBtn.type = 'button';
+      qrJumpBtn.className = 'share-app-chip';
+      qrJumpBtn.textContent = 'QR Code';
+      qrJumpBtn.addEventListener('click', function () {
+        closeModal(true);
+        const existingQrBtn = document.getElementById('share-qr-open-btn');
+        if (existingQrBtn && typeof existingQrBtn.click === 'function') {
+          existingQrBtn.click();
+          return;
+        }
+        const shareTarget = document.getElementById('share-step');
+        if (shareTarget && typeof shareTarget.scrollIntoView === 'function') {
+          try { shareTarget.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { shareTarget.scrollIntoView(); }
+        }
+      });
+      shareAppsRow.appendChild(qrJumpBtn);
+
+      const shareBackRow = document.createElement('div');
+      shareBackRow.className = 'share-rate-actions';
+      if (navigator && typeof navigator.share === 'function') {
+        const nativeNowBtn = document.createElement('button');
+        nativeNowBtn.type = 'button';
+        nativeNowBtn.className = 'button primary';
+        nativeNowBtn.textContent = 'System Share Sheet (iOS / Android)';
+        nativeNowBtn.addEventListener('click', function () {
+          navigator.share({
+            title: 'AMAES Toolkit',
+            text: 'Free AMAOEd / AMAES Moodle course answer archive and study toolkit:',
+            url: shareUrlValue
+          }).catch(function () {});
+        });
+        shareBackRow.appendChild(nativeNowBtn);
+      }
+      const shareDoneBtn = document.createElement('button');
+      shareDoneBtn.type = 'button';
+      shareDoneBtn.className = 'button outline';
+      shareDoneBtn.textContent = 'Done';
+      shareDoneBtn.addEventListener('click', function () { closeModal(true); });
+      shareBackRow.appendChild(shareDoneBtn);
+
+      sharePanel.appendChild(shareUrlBox);
+      sharePanel.appendChild(shareAppsRow);
+      sharePanel.appendChild(shareBackRow);
+
+      function openShareView() {
+        markShareRateDismissed();
+        promptActions.hidden = true;
+        rateForm.hidden = true;
+        sharePanel.hidden = false;
+        copyShareBtn.focus();
+      }
+
       function openRateView() {
         promptActions.hidden = true;
+        sharePanel.hidden = true;
         rateForm.hidden = false;
         statusEl.hidden = true;
         mountRateTurnstile();
@@ -3433,20 +3547,17 @@
       });
 
       shareBtn.addEventListener('click', function () {
-        closeModal(true);
+        markShareRateDismissed();
         if (navigator && typeof navigator.share === 'function') {
+          closeModal(true);
           navigator.share({
             title: 'AMAES Toolkit',
             text: 'Free AMAOEd / AMAES Moodle course answer archive and study toolkit:',
-            url: 'https://study-tool-amaes.pages.dev/'
+            url: shareUrlValue
           }).catch(function () {});
           return;
         }
-        const shareTarget = document.getElementById('share-step');
-        if (shareTarget && typeof shareTarget.scrollIntoView === 'function') {
-          try { shareTarget.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { shareTarget.scrollIntoView(); }
-        }
-        try { window.location.hash = '#share-step'; } catch (_) {}
+        openShareView();
       });
 
       rateBtn.addEventListener('click', openRateView);
@@ -3514,6 +3625,7 @@
       card.appendChild(head);
       card.appendChild(lead);
       card.appendChild(promptActions);
+      card.appendChild(sharePanel);
       card.appendChild(rateForm);
       backdrop.appendChild(card);
 
@@ -3522,14 +3634,32 @@
       document.addEventListener('keydown', onModalKeydown);
       if (initialView === 'rate') {
         openRateView();
+      } else if (initialView === 'share') {
+        openShareView();
       } else {
         shareBtn.focus();
       }
       return backdrop;
     }
 
-    // Direct triggers for visible Site Rating badge / Share card "Rate the Site" button
+    // Direct triggers for visible Site Rating badge, Share card "Rate the Site", and Hero "Share this site"
     document.addEventListener('click', function (ev) {
+      const heroShare = ev.target && ev.target.closest ? ev.target.closest('.cta-share[href="#share-step"]') : null;
+      if (heroShare) {
+        ev.preventDefault();
+        if (navigator && typeof navigator.share === 'function') {
+          navigator.share({
+            title: 'AMAES Toolkit',
+            text: 'Free AMAOEd / AMAES Moodle course answer archive and study toolkit:',
+            url: 'https://study-tool-amaes.pages.dev/'
+          }).catch(function () {
+            openShareRateModal('share');
+          });
+        } else {
+          openShareRateModal('share');
+        }
+        return;
+      }
       const trigger = ev.target && ev.target.closest ? ev.target.closest('[data-open-share-rate]') : null;
       if (!trigger) return;
       ev.preventDefault();
