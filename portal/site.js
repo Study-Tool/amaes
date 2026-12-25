@@ -3028,6 +3028,7 @@
   try {
     const shareRatePageId = (document.body && document.body.getAttribute('data-page')) || '';
     const SHARE_RATE_DISMISS_KEY = 'amaes_share_rate_dismissed_at';
+    const SITE_RATED_KEY = 'amaes_site_rated_v1';
     const SHARE_RATE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
     const SHARE_RATE_DELAY_MS = 30 * 1000;
     const DEFAULT_TURNSTILE_SITE_KEY = '0x4AAAAAAG58psp-37RA4wRk';
@@ -3121,7 +3122,24 @@
       }
     }
 
+    function getSavedSiteRating() {
+      try {
+        const val = localStorage.getItem(SITE_RATED_KEY);
+        return /^[1-5]$/.test(String(val || '')) ? Number(val) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function markSiteRated(score) {
+      try {
+        localStorage.setItem(SITE_RATED_KEY, String(score));
+      } catch (_) {}
+      markShareRateDismissed();
+    }
+
     function isShareRateCoolingDown(nowMs) {
+      if (getSavedSiteRating() !== null) return true;
       const now = typeof nowMs === 'number' ? nowMs : Date.now();
       try {
         const dismissedAt = Number(localStorage.getItem(SHARE_RATE_DISMISS_KEY) || 0);
@@ -3139,18 +3157,119 @@
       } catch (_) {}
     }
 
+    function hasBlockingOverlayOpen() {
+      return Boolean(
+        document.getElementById('amaesShareRateModal') ||
+        document.getElementById('amaesSitePromptBar') ||
+        document.getElementById('amaesStorageNotice') ||
+        document.getElementById('amaesAdblockGate') ||
+        document.getElementById('amaesContactModal') ||
+        document.getElementById('quickSearchBackdrop') ||
+        document.getElementById('amaesMediaLightbox') ||
+        document.getElementById('share-qr-modal')
+      );
+    }
+
     function canTriggerShareRatePrompt(nowMs) {
       if (shareRatePageId !== 'home') return false;
       if (window.location.protocol === 'file:') return false;
       if (isShareRateBot) return false;
+      if (getSavedSiteRating() !== null) return false;
       if (isShareRateCoolingDown(nowMs)) return false;
-      if (document.getElementById('amaesShareRateModal')) return false;
-      if (document.getElementById('amaesAdblockGate') || document.getElementById('amaesContactModal') || document.getElementById('quickSearchBackdrop')) return false;
+      if (hasBlockingOverlayOpen()) return false;
       return true;
+    }
+
+    function closeSitePromptBar() {
+      const bar = document.getElementById('amaesSitePromptBar');
+      if (bar) bar.remove();
+    }
+
+    function openSitePromptBar() {
+      if (!document || typeof document.createElement !== 'function' || !document.body) return null;
+      if (getSavedSiteRating() !== null) return null;
+      if (hasBlockingOverlayOpen()) return null;
+
+      const bar = document.createElement('aside');
+      bar.id = 'amaesSitePromptBar';
+      bar.className = 'course-usefulness-card is-floating site-prompt-bar';
+      bar.setAttribute('role', 'region');
+      bar.setAttribute('aria-label', 'Share or rate AMAES Toolkit');
+
+      const top = document.createElement('div');
+      top.className = 'course-usefulness-top';
+
+      const copy = document.createElement('div');
+      copy.className = 'course-usefulness-copy';
+      const promptTitle = document.createElement('strong');
+      promptTitle.textContent = 'Finding AMAES Toolkit useful?';
+      copy.appendChild(promptTitle);
+
+      const actions = document.createElement('div');
+      actions.className = 'course-usefulness-actions';
+
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'button primary compact-btn';
+      shareBtn.textContent = 'Share';
+      shareBtn.addEventListener('click', function () {
+        markShareRateDismissed();
+        bar.remove();
+        if (navigator && typeof navigator.share === 'function') {
+          navigator.share({
+            title: 'AMAES Toolkit',
+            text: 'Free AMAOEd / AMAES Moodle course answer archive and study toolkit:',
+            url: 'https://study-tool-amaes.pages.dev/'
+          }).catch(function () {
+            openShareRateModal('share');
+          });
+          return;
+        }
+        openShareRateModal('share');
+      });
+
+      const rateBtn = document.createElement('button');
+      rateBtn.type = 'button';
+      rateBtn.className = 'button outline compact-btn';
+      rateBtn.textContent = 'Rate';
+      rateBtn.addEventListener('click', function () {
+        bar.remove();
+        openShareRateModal('rate');
+      });
+
+      const reviewLink = document.createElement('a');
+      reviewLink.className = 'button outline compact-btn';
+      reviewLink.href = resolvePortalPath('community') + '?channel=REVIEWS#siteForumSection';
+      reviewLink.textContent = 'Review';
+      reviewLink.addEventListener('click', function () {
+        markShareRateDismissed();
+      });
+
+      const dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'course-usefulness-dismiss';
+      dismissBtn.setAttribute('aria-label', 'Dismiss site prompt');
+      dismissBtn.textContent = 'x';
+      dismissBtn.addEventListener('click', function () {
+        markShareRateDismissed();
+        bar.remove();
+      });
+
+      actions.appendChild(shareBtn);
+      actions.appendChild(rateBtn);
+      actions.appendChild(reviewLink);
+      actions.appendChild(dismissBtn);
+
+      top.appendChild(copy);
+      top.appendChild(actions);
+      bar.appendChild(top);
+      document.body.appendChild(bar);
+      return bar;
     }
 
     function openShareRateModal(initialView) {
       if (!document || typeof document.createElement !== 'function' || !document.body) return null;
+      closeSitePromptBar();
       if (document.getElementById('amaesShareRateModal')) return null;
 
       const prevActive = document.activeElement;
@@ -3527,6 +3646,19 @@
         promptActions.hidden = true;
         sharePanel.hidden = true;
         rateForm.hidden = false;
+        const alreadyRated = getSavedSiteRating();
+        if (alreadyRated !== null) {
+          starsGroup.hidden = true;
+          tsWrap.hidden = true;
+          submitBtn.hidden = true;
+          cancelRateBtn.textContent = 'Close';
+          statusEl.classList.remove('is-err');
+          statusEl.classList.add('is-ok');
+          statusEl.textContent = 'You already rated AMAES Toolkit (' + alreadyRated + '/5) — thanks!';
+          statusEl.hidden = false;
+          cancelRateBtn.focus();
+          return;
+        }
         statusEl.hidden = true;
         mountRateTurnstile();
         starButtons[0].focus();
@@ -3591,7 +3723,7 @@
           })
           .then(function (data) {
             if (!data || data.ok !== true) throw new Error('Unexpected response');
-            markShareRateDismissed();
+            markSiteRated(selectedScore);
             applySiteRatingUi({ count: data.count, average: data.average });
             starsGroup.hidden = true;
             tsWrap.hidden = true;
@@ -3682,12 +3814,26 @@
       let visibleAccumMs = 0;
       let visibleStartMs = document.hidden ? 0 : Date.now();
       let promptTimer = null;
+      let deferredForNotice = false;
 
       function clearPromptTimer() {
         if (promptTimer !== null) {
           clearTimeout(promptTimer);
           promptTimer = null;
         }
+      }
+
+      function tryShowSitePromptBar() {
+        try {
+          if (document.hidden || isShareRateCoolingDown()) return;
+          if (document.getElementById('amaesStorageNotice')) {
+            deferredForNotice = true;
+            return;
+          }
+          if (canTriggerShareRatePrompt()) {
+            openSitePromptBar();
+          }
+        } catch (_) {}
       }
 
       function scheduleRemaining() {
@@ -3697,13 +3843,15 @@
         visibleStartMs = Date.now();
         promptTimer = setTimeout(function () {
           promptTimer = null;
-          try {
-            if (!document.hidden && canTriggerShareRatePrompt()) {
-              openShareRateModal();
-            }
-          } catch (_) {}
+          tryShowSitePromptBar();
         }, remaining);
       }
+
+      window.addEventListener('amaes:storage-notice-closed', function () {
+        if (!deferredForNotice) return;
+        deferredForNotice = false;
+        setTimeout(tryShowSitePromptBar, 900);
+      });
 
       document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
@@ -3720,11 +3868,175 @@
       scheduleRemaining();
     }
 
+    // --- Browser Storage Notice & Preferences (No Tracking Cookies / No Accounts) ---
+    const STORAGE_CONSENT_KEY = 'amaes_storage_consent_v1';
+    const GUEST_LOCAL_KEYS = [
+      'amaes_portal_guest_token',
+      'amaes_portal_guest_session',
+      'amaes_portal_guest_nick',
+      'amaes_portal_guest_exp',
+      'amaes_portal_guest_locked',
+      'amaes_portal_guest_remember'
+    ];
+
+    function getStorageConsent() {
+      try {
+        const val = localStorage.getItem(STORAGE_CONSENT_KEY);
+        return val === 'local' || val === 'session' ? val : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function clearGuestLocalKeys(alsoSession) {
+      GUEST_LOCAL_KEYS.forEach(function (k) {
+        try { localStorage.removeItem(k); } catch (_) {}
+        if (alsoSession) {
+          try { sessionStorage.removeItem(k); } catch (_) {}
+        }
+      });
+    }
+
+    function setStorageConsent(mode) {
+      const normalized = mode === 'session' ? 'session' : 'local';
+      try {
+        localStorage.setItem(STORAGE_CONSENT_KEY, normalized);
+      } catch (_) {}
+      if (normalized === 'session') {
+        clearGuestLocalKeys(false);
+      }
+      try {
+        window.dispatchEvent(new CustomEvent('amaes:storage-consent-changed', { detail: { mode: normalized } }));
+      } catch (_) {}
+      return normalized;
+    }
+
+    function openStorageNotice(options) {
+      if (!document || typeof document.createElement !== 'function' || !document.body) return null;
+      const opts = options || {};
+      const isPrefs = Boolean(opts.preferences);
+      closeSitePromptBar();
+      const existing = document.getElementById('amaesStorageNotice');
+      if (existing) existing.remove();
+
+      const banner = document.createElement('aside');
+      banner.id = 'amaesStorageNotice';
+      banner.className = 'storage-notice-banner' + (isPrefs ? ' is-prefs' : '');
+      banner.setAttribute('role', 'region');
+      banner.setAttribute('aria-label', isPrefs ? 'Browser storage preferences' : 'Browser storage notice');
+
+      function closeNotice() {
+        banner.remove();
+        try {
+          window.dispatchEvent(new CustomEvent('amaes:storage-notice-closed'));
+        } catch (_) {}
+      }
+
+      const copy = document.createElement('p');
+      copy.className = 'storage-notice-text';
+      if (isPrefs) {
+        const currentMode = getStorageConsent() === 'session'
+          ? 'Session only (clears when you close the tab)'
+          : 'Local browser storage (remembers your guest name and preferences)';
+        copy.textContent = 'Storage mode: ' + currentMode + '. No accounts or tracking cookies are used.';
+      } else {
+        copy.textContent = 'This site uses local browser storage (no accounts or tracking cookies) to remember your guest handle, theme, saved courses, and search cache.';
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'storage-notice-actions';
+
+      const acceptBtn = document.createElement('button');
+      acceptBtn.type = 'button';
+      acceptBtn.className = 'button primary compact-btn';
+      acceptBtn.setAttribute('data-storage-choice', 'local');
+      acceptBtn.textContent = isPrefs ? 'Use Local Storage' : 'Accept';
+      acceptBtn.addEventListener('click', function () {
+        setStorageConsent('local');
+        closeNotice();
+      });
+
+      const sessionBtn = document.createElement('button');
+      sessionBtn.type = 'button';
+      sessionBtn.className = 'button outline compact-btn';
+      sessionBtn.setAttribute('data-storage-choice', 'session');
+      sessionBtn.textContent = 'Session only';
+      sessionBtn.addEventListener('click', function () {
+        setStorageConsent('session');
+        closeNotice();
+      });
+
+      actions.appendChild(acceptBtn);
+      actions.appendChild(sessionBtn);
+
+      if (isPrefs) {
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'button outline compact-btn';
+        resetBtn.setAttribute('data-storage-reset-guest', '1');
+        resetBtn.textContent = 'Reset Guest Name';
+        resetBtn.addEventListener('click', function () {
+          clearGuestLocalKeys(true);
+          try {
+            window.dispatchEvent(new CustomEvent('amaes:guest-reset'));
+          } catch (_) {}
+          copy.textContent = 'Saved guest name cleared. A fresh random guest handle will be assigned when you post.';
+        });
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'button outline compact-btn';
+        closeBtn.textContent = 'Close';
+        closeBtn.addEventListener('click', function () {
+          closeNotice();
+        });
+
+        actions.appendChild(resetBtn);
+        actions.appendChild(closeBtn);
+      } else {
+        const privacyLink = document.createElement('a');
+        privacyLink.className = 'storage-notice-link';
+        privacyLink.href = resolvePortalPath('privacy');
+        privacyLink.textContent = 'Privacy';
+        actions.appendChild(privacyLink);
+      }
+
+      banner.appendChild(copy);
+      banner.appendChild(actions);
+      document.body.appendChild(banner);
+      try {
+        window.dispatchEvent(new CustomEvent('amaes:storage-notice-opened'));
+      } catch (_) {}
+      return banner;
+    }
+
+    document.addEventListener('click', function (ev) {
+      const prefsTrigger = ev.target && ev.target.closest ? ev.target.closest('[data-open-storage-prefs]') : null;
+      if (!prefsTrigger) return;
+      ev.preventDefault();
+      openStorageNotice({ preferences: true });
+    });
+
+    if (
+      shareRatePageId !== 'mod' &&
+      window.location.protocol !== 'file:' &&
+      !isShareRateBot &&
+      getStorageConsent() === null
+    ) {
+      openStorageNotice({ preferences: false });
+    }
+
     window.amaesPortal = Object.assign(window.amaesPortal || {}, {
       SHARE_RATE_COOLDOWN_MS: SHARE_RATE_COOLDOWN_MS,
       SHARE_RATE_DELAY_MS: SHARE_RATE_DELAY_MS,
       canTriggerShareRatePrompt: canTriggerShareRatePrompt,
       openShareRateModal: openShareRateModal,
+      openSitePromptBar: openSitePromptBar,
+      getSavedSiteRating: getSavedSiteRating,
+      STORAGE_CONSENT_KEY: STORAGE_CONSENT_KEY,
+      getStorageConsent: getStorageConsent,
+      setStorageConsent: setStorageConsent,
+      openStorageNotice: openStorageNotice,
       loadTurnstile: loadTurnstileScript,
       getTurnstileSiteKey: getTurnstileSiteKey,
       getRatingsSummary: getRatingsSummary

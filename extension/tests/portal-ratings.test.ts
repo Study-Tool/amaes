@@ -276,13 +276,31 @@ describe('Phase 4 Ratings & Feedback (#12 & #13)', () => {
     expect(status.classList.contains('is-err')).toBe(true);
     expect(rateCtx.storage.has('amaes_share_rate_dismissed_at')).toBe(false);
 
-    // Retry succeeds -> shows thank-you + community average & stores cooldown
+    // Retry succeeds -> shows thank-you + community average, stores permanent site rating & prevents future auto-prompts
     shouldFail = false;
     form.dispatch('submit');
     await new Promise((r) => setTimeout(r, 15));
     expect(status.classList.contains('is-ok')).toBe(true);
     expect(status.textContent).toContain('4/5');
     expect(rateCtx.storage.has('amaes_share_rate_dismissed_at')).toBe(true);
+    expect(rateCtx.storage.get('amaes_site_rated_v1')).toBe('4');
+    expect(rateCtx.api.canTriggerShareRatePrompt(Date.now() + 365 * 24 * 60 * 60 * 1000)).toBe(false);
+
+    // Floating site prompt bar opens cleanly when no storage notice/modal is open, and never overlaps storage notice
+    const floatCtx = bootSiteJsForShareRate({ page: 'home' });
+    // Storage notice is open on first visit -> site prompt bar must not overlap it
+    expect(floatCtx.api.canTriggerShareRatePrompt()).toBe(false);
+    const storageNoticeEl = floatCtx.body.querySelector('#amaesStorageNotice')!;
+    storageNoticeEl.querySelector('[data-storage-choice="local"]')!.click();
+    expect(floatCtx.api.canTriggerShareRatePrompt()).toBe(true);
+    const floatBar = (floatCtx.api as unknown as { openSitePromptBar: () => MiniEl | null }).openSitePromptBar();
+    expect(floatBar).not.toBeNull();
+    expect(floatBar!.classList.contains('is-floating')).toBe(true);
+    // Clicking Rate replaces the bottom bar with the centered rating modal (no overlap)
+    const floatRateBtn = floatBar!.querySelectorAll('button').find((b) => b.textContent === 'Rate')!;
+    floatRateBtn.click();
+    expect(floatCtx.body.querySelector('#amaesSitePromptBar')).toBeNull();
+    expect(floatCtx.body.querySelector('#amaesShareRateModal')).not.toBeNull();
   });
 
   it('#13: wires per-course usefulness widget with course code association, duplicate prevention, and failure retry', async () => {
@@ -360,8 +378,112 @@ describe('Phase 4 Ratings & Feedback (#12 & #13)', () => {
     await ctrl.submitChoice('no');
     expect(callCount).toBe(2);
 
+    // Re-visiting an already-rated course hides the floating bar immediately, while a different unrated course still shows it
+    const ratedAgainWidget = new MiniEl('section');
+    ratedAgainWidget.setAttribute('data-course-code', 'ITE6202');
+    const rYes = new MiniEl('button'); rYes.setAttribute('data-useful-choice', 'yes');
+    const rNo = new MiniEl('button'); rNo.setAttribute('data-useful-choice', 'no');
+    ratedAgainWidget.appendChild(rYes); ratedAgainWidget.appendChild(rNo);
+    api.initCourseUsefulnessWidget(ratedAgainWidget, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }));
+    expect(ratedAgainWidget.hidden).toBe(true);
+
+    const newCourseWidget = new MiniEl('section');
+    newCourseWidget.setAttribute('data-course-code', 'ACTG6257');
+    const nYes = new MiniEl('button'); nYes.setAttribute('data-useful-choice', 'yes');
+    const nNo = new MiniEl('button'); nNo.setAttribute('data-useful-choice', 'no');
+    newCourseWidget.appendChild(nYes); newCourseWidget.appendChild(nNo);
+    api.initCourseUsefulnessWidget(newCourseWidget, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }));
+    expect(newCourseWidget.hidden).toBe(false);
+
     // Verify landing page does NOT contain the per-course widget, while built course page DOES
     const indexHtml = fs.readFileSync(path.join(PORTAL_DIR, 'index.html'), 'utf8');
     expect(indexHtml).not.toContain('courseUsefulnessWidget');
+  });
+
+  it('shows first-visit browser storage notice and keeps persistent guest handles in localStorage across 24h expiry', () => {
+    // 1. First visit shows storage notice; bots and mod page do not
+    const botCtx = bootSiteJsForShareRate({ page: 'home', bot: true });
+    expect(botCtx.body.querySelector('#amaesStorageNotice')).toBeNull();
+
+    const modCtx = bootSiteJsForShareRate({ page: 'mod' });
+    expect(modCtx.body.querySelector('#amaesStorageNotice')).toBeNull();
+
+    const firstVisit = bootSiteJsForShareRate({ page: 'home' });
+    const banner = firstVisit.body.querySelector('#amaesStorageNotice');
+    expect(banner).not.toBeNull();
+    const acceptBtn = banner!.querySelector('[data-storage-choice="local"]')!;
+    acceptBtn.click();
+    expect(firstVisit.storage.get('amaes_storage_consent_v1')).toBe('local');
+    expect(firstVisit.body.querySelector('#amaesStorageNotice')).toBeNull();
+
+    // Session-only choice clears persistent guest keys from localStorage
+    const sessionVisit = bootSiteJsForShareRate({ page: 'home' });
+    sessionVisit.storage.set('amaes_portal_guest_nick', 'SharpHawk-9792');
+    sessionVisit.storage.set('amaes_portal_guest_token', 'tok-1234567890ab');
+    const sessionBanner = sessionVisit.body.querySelector('#amaesStorageNotice')!;
+    const sessionBtn = sessionBanner.querySelector('[data-storage-choice="session"]')!;
+    sessionBtn.click();
+    expect(sessionVisit.storage.get('amaes_storage_consent_v1')).toBe('session');
+    expect(sessionVisit.storage.has('amaes_portal_guest_nick')).toBe(false);
+    expect(sessionVisit.storage.has('amaes_portal_guest_token')).toBe(false);
+
+    // 2. community.js preserves guest handle in localStorage even with DNT enabled and across session expiry
+    const communityJs = fs.readFileSync(path.join(PORTAL_DIR, 'community.js'), 'utf8');
+    const lsMap = new Map<string, string>();
+    const ssMap = new Map<string, string>();
+    const commSandbox: Record<string, unknown> = {
+      globalThis: {},
+      window: { location: { protocol: 'https:' }, addEventListener: () => {}, dispatchEvent: () => {} },
+      navigator: { doNotTrack: '1', globalPrivacyControl: true },
+      localStorage: {
+        getItem: (k: string) => lsMap.get(k) ?? null,
+        setItem: (k: string, v: string) => lsMap.set(k, String(v)),
+        removeItem: (k: string) => lsMap.delete(k)
+      },
+      sessionStorage: {
+        getItem: (k: string) => ssMap.get(k) ?? null,
+        setItem: (k: string, v: string) => ssMap.set(k, String(v)),
+        removeItem: (k: string) => ssMap.delete(k)
+      },
+      Object,
+      Array,
+      Map,
+      Set,
+      Date,
+      Number,
+      String,
+      Boolean,
+      Math,
+      JSON,
+      Promise,
+      RegExp,
+      Error
+    };
+    commSandbox.globalThis = commSandbox;
+    vm.runInNewContext(communityJs, commSandbox, { filename: 'portal/community.js' });
+    const commApi = commSandbox.AMAESCommunity as {
+      shouldPersistGuestLocal: () => boolean;
+      persistDraftGuestIdentity: (nick: string, persistLocal?: boolean) => void;
+      getSavedGuestIdentity: () => { guestToken: string; nickname: string; locked: boolean };
+      clearGuestSession: (opts?: { preserveIdentity?: boolean }) => void;
+      applyStorageConsentMode: (mode: string) => void;
+    };
+
+    expect(commApi.shouldPersistGuestLocal()).toBe(true);
+    commApi.persistDraftGuestIdentity('SharpHawk-9792');
+    expect(lsMap.get('amaes_portal_guest_nick')).toBe('SharpHawk-9792');
+    expect(Boolean(lsMap.get('amaes_portal_guest_token'))).toBe(true);
+
+    // Expiring session preserves guest identity so name does not randomize
+    lsMap.set('amaes_portal_guest_session', 'expired-session-tok');
+    commApi.clearGuestSession();
+    expect(lsMap.has('amaes_portal_guest_session')).toBe(false);
+    expect(commApi.getSavedGuestIdentity().nickname).toBe('SharpHawk-9792');
+
+    // Switching to session-only removes localStorage guest keys
+    lsMap.set('amaes_storage_consent_v1', 'session');
+    commApi.applyStorageConsentMode('session');
+    expect(commApi.shouldPersistGuestLocal()).toBe(false);
+    expect(lsMap.has('amaes_portal_guest_nick')).toBe(false);
   });
 });

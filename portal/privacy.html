@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="Zero-login privacy policy covering cookieless traffic stats, guest handles, Cloudflare Turnstile, and static tracker-free ads.">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=home">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.ae019fc6.css">
+  <link rel="stylesheet" href="assets/site.6ab43b25.css">
 </head>
 <body data-page="privacy">
   <header class="topbar">
@@ -66,11 +66,15 @@
 
     <section class="about-card">
       <h2>2. Browser Storage &amp; Guest Handles</h2>
-      <p>The site uses browser storage only for functional preferences:</p>
+      <p>The site uses local browser storage (not tracking cookies, user accounts, or IP-based identity profiles) for functional preferences:</p>
       <ul>
-        <li><strong>Theme preference:</strong> Dark or light mode choice saved locally in <code>localStorage</code>.</li>
-        <li><strong>Guest posting handle:</strong> When you verify via Cloudflare Turnstile to post a comment, reply, upvote, or request, a random non-personal guest handle (for example, <code>CrispKoala-4904</code>) and signed 24-hour session token are stored in <code>sessionStorage</code> — and optionally in <code>localStorage</code> only if you keep the "Remember my guest handle" option checked. If your browser sends <strong>Do Not Track (DNT)</strong> or <strong>Global Privacy Control (GPC)</strong>, persistent storage defaults to unchecked.</li>
+        <li><strong>Theme, saved courses &amp; search cache:</strong> Dark or light mode choice, bookmarked courses, and offline search shards are stored locally in your browser (<code>localStorage</code> and <code>IndexedDB</code>).</li>
+        <li><strong>Persistent guest handle:</strong> Because there are no user accounts, your random non-personal guest handle (for example, <code>SharpHawk-9792</code>) and guest token are saved in <code>localStorage</code> by default so your name stays consistent across visits and 24-hour Cloudflare Turnstile refreshes.</li>
+        <li><strong>Your choice:</strong> On first visit — or anytime via <strong>Storage Preferences</strong> below — you can choose <strong>Accept</strong> (keep your handle in <code>localStorage</code>) or <strong>Session only</strong> (store the guest handle only in <code>sessionStorage</code> so it clears when you close the tab), or reset your guest handle in one click.</li>
       </ul>
+      <div style="margin-top:10px;">
+        <button type="button" class="button outline compact-btn" data-open-storage-prefs>Storage Preferences</button>
+      </div>
     </section>
 
     <section class="about-card">
@@ -141,6 +145,7 @@
         <li><a href="#contact-maintainer" data-open-contact>Contact Maintainer</a></li>
         <li><a href="/about" data-local-href="about.html">About &amp; Contact</a></li>
         <li><a href="/privacy" data-local-href="privacy.html">Privacy Policy</a></li>
+        <li><a href="#storage-preferences" data-open-storage-prefs>Storage Preferences</a></li>
         <li><a href="/terms" data-local-href="terms.html">Terms of Use</a></li>
         <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
         <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
@@ -153,6 +158,6 @@
 </footer>
 <!-- PORTAL:FOOTER:END -->
 
-  <script src="assets/site.3c67a2d1.js" defer></script>
+  <script src="assets/site.ea31ef30.js" defer></script>
 </body>
 </html>

@@ -374,6 +374,7 @@
 
   const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
   const COURSE_USEFUL_STORAGE_KEY = 'amaes_course_useful_v1';
+  const COURSE_USEFUL_DISMISS_SESSION_KEY = 'amaes_course_useful_dismissed_v1';
 
   function initCourseUsefulnessWidget(widgetEl, fetchImpl) {
     if (!widgetEl) return null;
@@ -386,12 +387,6 @@
     const statusEl = widgetEl.querySelector('#courseUsefulnessStatus') || widgetEl.querySelector('.course-usefulness-status');
     const doFetch = typeof fetchImpl === 'function' ? fetchImpl : (typeof fetch === 'function' ? fetch : null);
     if (!yesBtn || !noBtn) return null;
-
-    if (dismissBtn) {
-      dismissBtn.addEventListener('click', function () {
-        widgetEl.hidden = true;
-      });
-    }
 
     function readMap() {
       try {
@@ -411,6 +406,38 @@
       } catch (_) {}
     }
 
+    function isDismissedInSession() {
+      try {
+        const raw = sessionStorage.getItem(COURSE_USEFUL_DISMISS_SESSION_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return Boolean(parsed && typeof parsed === 'object' && parsed[courseCode]);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function markDismissedInSession() {
+      try {
+        const raw = sessionStorage.getItem(COURSE_USEFUL_DISMISS_SESSION_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        const map = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        map[courseCode] = 1;
+        sessionStorage.setItem(COURSE_USEFUL_DISMISS_SESSION_KEY, JSON.stringify(map));
+      } catch (_) {}
+    }
+
+    function shouldStayHidden() {
+      const saved = readMap()[courseCode];
+      return saved === 'yes' || saved === 'no' || isDismissedInSession();
+    }
+
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', function () {
+        markDismissedInSession();
+        widgetEl.hidden = true;
+      });
+    }
+
     function updateSummaryText(yesCount, noCount) {
       if (!summaryEl) return;
       const total = Number(yesCount || 0) + Number(noCount || 0);
@@ -421,7 +448,7 @@
       }
     }
 
-    function applyRecordedState(choice) {
+    function applyRecordedState(choice, autoHide) {
       yesBtn.disabled = true;
       noBtn.disabled = true;
       yesBtn.setAttribute('aria-pressed', choice === 'yes' ? 'true' : 'false');
@@ -434,19 +461,42 @@
         statusEl.textContent = 'Thanks — your feedback for ' + courseCode + ' was recorded.';
         statusEl.hidden = false;
       }
+      if (autoHide && typeof setTimeout === 'function') {
+        setTimeout(function () {
+          widgetEl.hidden = true;
+        }, 2200);
+      }
+    }
+
+    // Never show again on a course the user already rated or dismissed this session
+    const existing = readMap()[courseCode];
+    if (existing === 'yes' || existing === 'no') {
+      applyRecordedState(existing, false);
+      widgetEl.hidden = true;
+    } else if (isDismissedInSession()) {
+      widgetEl.hidden = true;
+    } else if (typeof document !== 'undefined' && typeof document.getElementById === 'function' && document.getElementById('amaesStorageNotice')) {
+      // Wait until the first-visit browser storage notice closes so bottom bars never overlap
+      widgetEl.hidden = true;
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('amaes:storage-notice-opened', function () {
+        widgetEl.hidden = true;
+      });
+      window.addEventListener('amaes:storage-notice-closed', function () {
+        if (!shouldStayHidden()) {
+          widgetEl.hidden = false;
+        }
+      });
     }
 
     // Hydrate live aggregate per-course usefulness count when online
-    if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.getRatingsSummary === 'function') {
+    if (!shouldStayHidden() && typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.getRatingsSummary === 'function') {
       window.amaesPortal.getRatingsSummary(false).then(function (summary) {
         const rec = summary && summary.courses && summary.courses[courseCode];
         if (rec) updateSummaryText(rec.yes, rec.no);
       }).catch(function () {});
-    }
-
-    const existing = readMap()[courseCode];
-    if (existing === 'yes' || existing === 'no') {
-      applyRecordedState(existing);
     }
 
     let inFlight = false;
@@ -455,7 +505,8 @@
       if (inFlight) return Promise.resolve();
       const saved = readMap()[courseCode];
       if (saved === 'yes' || saved === 'no') {
-        applyRecordedState(saved);
+        applyRecordedState(saved, false);
+        widgetEl.hidden = true;
         return Promise.resolve();
       }
       if (!doFetch || (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')) {
@@ -498,7 +549,7 @@
           if (typeof data.yes === 'number' && typeof data.no === 'number') {
             updateSummaryText(data.yes, data.no);
           }
-          applyRecordedState(choice);
+          applyRecordedState(choice, true);
           inFlight = false;
         })
         .catch(function (err) {

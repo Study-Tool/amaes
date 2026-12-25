@@ -9,6 +9,7 @@
   const STORAGE_GUEST_EXP = 'amaes_portal_guest_exp';
   const STORAGE_GUEST_LOCKED = 'amaes_portal_guest_locked';
   const STORAGE_REMEMBER = 'amaes_portal_guest_remember';
+  const STORAGE_CONSENT_KEY = 'amaes_storage_consent_v1';
 
   const ADJECTIVES = [
     'Bright', 'Calm', 'Clever', 'Crisp', 'Keen', 'Kind', 'Lucid', 'Nimble',
@@ -52,12 +53,18 @@
     return 'g_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
   }
 
+  function getStorageConsentMode() {
+    const ls = typeof localStorage !== 'undefined' ? localStorage : null;
+    const raw = readStorage(ls, STORAGE_CONSENT_KEY);
+    return raw === 'session' ? 'session' : 'local';
+  }
+
+  function shouldPersistGuestLocal() {
+    return getStorageConsentMode() !== 'session';
+  }
+
   function prefersNoPersistentStorage() {
-    try {
-      return navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
-    } catch (_) {
-      return false;
-    }
+    return !shouldPersistGuestLocal();
   }
 
   function readStorage(store, key) {
@@ -107,25 +114,64 @@
     return null;
   }
 
-  function isPersistentGuestRemembered() {
+  function getSavedGuestIdentity() {
+    const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
     const ls = typeof localStorage !== 'undefined' ? localStorage : null;
-    return readStorage(ls, STORAGE_REMEMBER) === '1';
+    const token = memoryState.guestToken ||
+      readStorage(ls, STORAGE_GUEST_TOKEN) ||
+      readStorage(ss, STORAGE_GUEST_TOKEN) || '';
+    const nickname = memoryState.nickname ||
+      readStorage(ls, STORAGE_GUEST_NICK) ||
+      readStorage(ss, STORAGE_GUEST_NICK) || '';
+    const locked = memoryState.locked ||
+      readStorage(ls, STORAGE_GUEST_LOCKED) === '1' ||
+      readStorage(ss, STORAGE_GUEST_LOCKED) === '1';
+    return {
+      guestToken: token,
+      nickname: nickname,
+      locked: locked
+    };
+  }
+
+  function persistDraftGuestIdentity(nickname, persistLocal) {
+    if (!nickname) return;
+    const useLocal = typeof persistLocal === 'boolean' ? persistLocal : shouldPersistGuestLocal();
+    const gTok = getOrCreateGuestToken(useLocal);
+    memoryState.nickname = nickname;
+    const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    const ls = typeof localStorage !== 'undefined' ? localStorage : null;
+    writeStorage(ss, STORAGE_GUEST_TOKEN, gTok);
+    writeStorage(ss, STORAGE_GUEST_NICK, nickname);
+    if (useLocal) {
+      writeStorage(ls, STORAGE_REMEMBER, '1');
+      writeStorage(ls, STORAGE_GUEST_TOKEN, gTok);
+      writeStorage(ls, STORAGE_GUEST_NICK, nickname);
+    }
+  }
+
+  function isPersistentGuestRemembered() {
+    if (!shouldPersistGuestLocal()) return false;
+    const ls = typeof localStorage !== 'undefined' ? localStorage : null;
+    const flag = readStorage(ls, STORAGE_REMEMBER);
+    return flag !== '0';
   }
 
   function getOrCreateGuestToken(persistLocal) {
+    const useLocal = typeof persistLocal === 'boolean' ? persistLocal : shouldPersistGuestLocal();
     let tok = memoryState.guestToken ||
       readStorage(typeof localStorage !== 'undefined' ? localStorage : null, STORAGE_GUEST_TOKEN) ||
       readStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : null, STORAGE_GUEST_TOKEN);
     if (!tok) tok = generateGuestToken();
     memoryState.guestToken = tok;
     writeStorage(typeof sessionStorage !== 'undefined' ? sessionStorage : null, STORAGE_GUEST_TOKEN, tok);
-    if (persistLocal) {
+    if (useLocal) {
       writeStorage(typeof localStorage !== 'undefined' ? localStorage : null, STORAGE_GUEST_TOKEN, tok);
     }
     return tok;
   }
 
   function saveGuestSession({ guestToken, sessionToken, nickname, expiresAt, locked }, persistLocal) {
+    const useLocal = typeof persistLocal === 'boolean' ? persistLocal : shouldPersistGuestLocal();
     const expMs = typeof expiresAt === 'number' ? expiresAt : Date.parse(expiresAt || '') || (Date.now() + 24 * 60 * 60 * 1000);
     const isLocked = Boolean(locked);
     memoryState = { guestToken, sessionToken, nickname, expiresAt: expMs, locked: isLocked };
@@ -136,7 +182,7 @@
     writeStorage(ss, STORAGE_GUEST_NICK, nickname);
     writeStorage(ss, STORAGE_GUEST_EXP, String(expMs));
     writeStorage(ss, STORAGE_GUEST_LOCKED, isLocked ? '1' : '0');
-    if (persistLocal) {
+    if (useLocal) {
       writeStorage(ls, STORAGE_REMEMBER, '1');
       writeStorage(ls, STORAGE_GUEST_TOKEN, guestToken);
       writeStorage(ls, STORAGE_GUEST_SESSION, sessionToken);
@@ -167,12 +213,22 @@
     return loadGuestSession();
   }
 
-  function clearGuestSession() {
-    memoryState = { guestToken: '', sessionToken: '', nickname: '', expiresAt: 0, locked: false };
+  function clearGuestSession(options) {
+    const preserveIdentity = !options || options.preserveIdentity !== false;
     const stores = [
       typeof sessionStorage !== 'undefined' ? sessionStorage : null,
       typeof localStorage !== 'undefined' ? localStorage : null
     ];
+    if (preserveIdentity) {
+      memoryState.sessionToken = '';
+      memoryState.expiresAt = 0;
+      stores.forEach(function (st) {
+        removeStorage(st, STORAGE_GUEST_SESSION);
+        removeStorage(st, STORAGE_GUEST_EXP);
+      });
+      return;
+    }
+    memoryState = { guestToken: '', sessionToken: '', nickname: '', expiresAt: 0, locked: false };
     stores.forEach(function (st) {
       removeStorage(st, STORAGE_GUEST_TOKEN);
       removeStorage(st, STORAGE_GUEST_SESSION);
@@ -181,6 +237,28 @@
       removeStorage(st, STORAGE_GUEST_LOCKED);
       removeStorage(st, STORAGE_REMEMBER);
     });
+  }
+
+  function applyStorageConsentMode(mode) {
+    const ls = typeof localStorage !== 'undefined' ? localStorage : null;
+    if (mode === 'session') {
+      removeStorage(ls, STORAGE_REMEMBER);
+      removeStorage(ls, STORAGE_GUEST_TOKEN);
+      removeStorage(ls, STORAGE_GUEST_SESSION);
+      removeStorage(ls, STORAGE_GUEST_NICK);
+      removeStorage(ls, STORAGE_GUEST_EXP);
+      removeStorage(ls, STORAGE_GUEST_LOCKED);
+      return;
+    }
+    const active = loadGuestSession();
+    if (active) {
+      saveGuestSession(active, true);
+    } else {
+      const saved = getSavedGuestIdentity();
+      if (saved.nickname) {
+        persistDraftGuestIdentity(saved.nickname, true);
+      }
+    }
   }
 
   function rerollGuestNickname() {
@@ -419,7 +497,9 @@
     card.setAttribute('role', 'region');
     card.setAttribute('aria-label', 'Guest identity and spam check');
 
-    let chosenNick = generateNickname();
+    const savedIdent = getSavedGuestIdentity();
+    let chosenNick = savedIdent.nickname || generateNickname();
+    persistDraftGuestIdentity(chosenNick, shouldPersistGuestLocal());
 
     const nickRow = document.createElement('div');
     nickRow.className = 'guest-nick-row';
@@ -438,6 +518,7 @@
     rerollBtn.addEventListener('click', function () {
       chosenNick = generateNickname();
       nickBadge.textContent = chosenNick;
+      persistDraftGuestIdentity(chosenNick, rememberChk.checked);
     });
     actionsWrap.appendChild(rerollBtn);
     nickRow.appendChild(nickLabel);
@@ -593,7 +674,9 @@
       header.appendChild(title);
       header.appendChild(closeBtn);
 
-      let chosenNick = generateNickname();
+      const savedIdent = getSavedGuestIdentity();
+      let chosenNick = savedIdent.nickname || generateNickname();
+      persistDraftGuestIdentity(chosenNick, shouldPersistGuestLocal());
 
       const nickRow = document.createElement('div');
       nickRow.className = 'guest-nick-row';
@@ -610,6 +693,7 @@
       rerollBtn.addEventListener('click', function () {
         chosenNick = generateNickname();
         nickBadge.textContent = chosenNick;
+        persistDraftGuestIdentity(chosenNick, rememberChk.checked);
       });
       nickRow.appendChild(nickLabel);
       nickRow.appendChild(nickBadge);
@@ -1236,11 +1320,36 @@
     });
   }
 
+  // Listen for site-wide storage consent changes and guest handle resets
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('amaes:storage-consent-changed', function (ev) {
+      const mode = ev && ev.detail && ev.detail.mode === 'session' ? 'session' : 'local';
+      applyStorageConsentMode(mode);
+      if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll('.guest-remember-row input[type="checkbox"]').forEach(function (chk) {
+          chk.checked = mode !== 'session';
+        });
+      }
+    });
+    window.addEventListener('amaes:guest-reset', function () {
+      clearGuestSession({ preserveIdentity: false });
+      try { window.dispatchEvent(new CustomEvent('amaes:guest-changed')); } catch (_) {}
+      const inlineHost = typeof document !== 'undefined' ? document.getElementById('rootCommentCheckinSlot') : null;
+      if (inlineHost && typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:') {
+        mountInlineCheckin(inlineHost, {});
+      }
+    });
+  }
+
   // Export shared client API for portal/requests.js
   if (typeof globalThis !== 'undefined') {
     globalThis.AMAESCommunity = {
       RELAY_BASE_URL: RELAY_BASE_URL,
       loadGuestSession: loadGuestSession,
+      getSavedGuestIdentity: getSavedGuestIdentity,
+      persistDraftGuestIdentity: persistDraftGuestIdentity,
+      shouldPersistGuestLocal: shouldPersistGuestLocal,
+      applyStorageConsentMode: applyStorageConsentMode,
       updateGuestSession: updateGuestSession,
       clearGuestSession: clearGuestSession,
       rerollGuestNickname: rerollGuestNickname,
