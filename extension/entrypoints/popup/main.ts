@@ -114,9 +114,38 @@ async function loadConfig(forceRefresh = false) {
   }
 }
 
+const OPTIONAL_AI_ORIGINS = [
+  'https://generativelanguage.googleapis.com/*',
+  'https://api.anthropic.com/*',
+  'https://api.openai.com/*',
+];
+
+async function syncOptionalAiPermissionsUi() {
+  const btn = document.getElementById('ai-perm-btn') as HTMLButtonElement | null;
+  if (!btn || !browser.permissions?.contains || !browser.permissions?.request) return;
+  try {
+    const granted = await browser.permissions.contains({ origins: OPTIONAL_AI_ORIGINS });
+    btn.classList.remove('hidden');
+    btn.disabled = Boolean(granted);
+    btn.textContent = granted ? 'AI Hosts Enabled' : 'Enable Optional AI Hosts';
+  } catch {
+    btn.classList.add('hidden');
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   applyConfigToUi(DEFAULT_REMOTE_CONFIG);
   void loadConfig(false);
+  void syncOptionalAiPermissionsUi();
+
+  const aiPermBtn = document.getElementById('ai-perm-btn') as HTMLButtonElement | null;
+  aiPermBtn?.addEventListener('click', () => {
+    if (!browser.permissions?.request) return;
+    void browser.permissions
+      .request({ origins: OPTIONAL_AI_ORIGINS })
+      .then(() => syncOptionalAiPermissionsUi())
+      .catch(() => {});
+  });
 
   const refreshBtn = document.getElementById('refresh-config-btn');
   refreshBtn?.addEventListener('click', () => {

@@ -110,4 +110,23 @@ describe('update helpers', () => {
     const firefox = getBrowserUpdateGuide('Mozilla/5.0 Gecko/20100101 Firefox/132.0');
     expect(firefox.extensionsUrl).toBe('about:debugging#/runtime/this-firefox');
   });
+
+  it('keeps MV3 host_permissions least-privilege and moves AI/external hosts to optional_host_permissions', async () => {
+    const { default: wxtConfig } = await import('../wxt.config');
+    const manifest = (typeof wxtConfig.manifest === 'function' ? {} : wxtConfig.manifest) as {
+      host_permissions?: string[];
+      optional_host_permissions?: string[];
+    };
+    const required = manifest.host_permissions || [];
+    const optional = manifest.optional_host_permissions || [];
+
+    expect(required).toContain('https://semestral.amaes.com/*');
+    expect(required).toContain('https://study-tool-amaes.pages.dev/*');
+    expect(required).not.toContain('https://api.openai.com/*');
+    expect(required).not.toContain('https://api.anthropic.com/*');
+    expect(required).not.toContain('https://generativelanguage.googleapis.com/*');
+    expect(optional).toContain('https://api.openai.com/*');
+    expect(optional).toContain('https://api.anthropic.com/*');
+    expect(optional).toContain('https://generativelanguage.googleapis.com/*');
+  });
 });

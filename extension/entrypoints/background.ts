@@ -19,6 +19,28 @@ interface GmXhrMessage {
   responseType?: 'text' | 'json' | 'blob';
 }
 
+const OPTIONAL_AI_ORIGINS = [
+  'https://generativelanguage.googleapis.com/*',
+  'https://api.anthropic.com/*',
+  'https://api.openai.com/*',
+];
+
+function getOriginPattern(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return `${parsed.origin}/*`;
+  } catch {
+    return null;
+  }
+}
+
+interface HostPermissionMessage {
+  type: 'CHECK_HOST_PERMISSION' | 'REQUEST_HOST_PERMISSION';
+  origins?: string[];
+  url?: string;
+}
+
 interface GmXhrAbortMessage {
   type: 'GM_XHR_ABORT';
   requestId?: string;
@@ -166,6 +188,24 @@ export default defineBackground(() => {
         }
       }
       return Promise.resolve({ ok: true });
+    }
+
+    if (msg.type === 'CHECK_HOST_PERMISSION' || msg.type === 'REQUEST_HOST_PERMISSION') {
+      const req = message as HostPermissionMessage;
+      const origins = Array.isArray(req.origins) && req.origins.length > 0
+        ? req.origins.filter((o): o is string => typeof o === 'string' && o.startsWith('https://'))
+        : req.url
+          ? [getOriginPattern(req.url)].filter((o): o is string => Boolean(o))
+          : OPTIONAL_AI_ORIGINS;
+      if (origins.length === 0 || !browser.permissions) {
+        return Promise.resolve({ ok: true, granted: true, origins });
+      }
+      const permCall = msg.type === 'REQUEST_HOST_PERMISSION'
+        ? (typeof browser.permissions.request === 'function' ? browser.permissions.request({ origins }) : Promise.resolve(true))
+        : (typeof browser.permissions.contains === 'function' ? browser.permissions.contains({ origins }) : Promise.resolve(true));
+      return Promise.resolve(permCall)
+        .then((granted) => ({ ok: true, granted: Boolean(granted), origins }))
+        .catch((err) => ({ ok: false, granted: false, origins, error: String(err?.message || err) }));
     }
 
     if (msg.type === 'GM_XHR') {

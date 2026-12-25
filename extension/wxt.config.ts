@@ -6,7 +6,6 @@ export default defineConfig({
     description:
       'Universal Study Toolkit for AMA Online Education (AMAOEd / AMAES) Moodle portals.',
     version: '0.1.12',
-    author: 'Study-Tool Maintainers',
     homepage_url: 'https://study-tool-amaes.pages.dev/',
     icons: {
       16: 'icon/16.png',
@@ -30,13 +29,15 @@ export default defineConfig({
       'https://study-tool-amaes.pages.dev/*',
       'https://amaes-community-relay.study-tool-amaes-relay.workers.dev/*',
       'https://raw.githubusercontent.com/*',
+    ],
+    optional_host_permissions: [
+      'https://generativelanguage.googleapis.com/*',
+      'https://api.anthropic.com/*',
+      'https://api.openai.com/*',
       'https://amauoed.com/*',
       'https://*.amauoed.com/*',
       'https://jennysonline.blogspot.com/*',
       'https://docs.google.com/*',
-      'https://generativelanguage.googleapis.com/*',
-      'https://api.anthropic.com/*',
-      'https://api.openai.com/*',
     ],
     browser_specific_settings: {
       gecko: {

@@ -1343,10 +1343,10 @@ describe('portal /search controller integration (progressive shards, retry, Esca
     } | null = null;
 
     class MockURL extends URL {
-      static createObjectURL(_blob: unknown) {
+      static override createObjectURL(_blob: unknown) {
         return 'blob:https://study-tool-amaes.pages.dev/worker-1';
       }
-      static revokeObjectURL(_url: string) {}
+      static override revokeObjectURL(_url: string) {}
     }
     class MockBlob {
       constructor(public parts: unknown[], public opts?: unknown) {}
@@ -1505,10 +1505,10 @@ describe('portal /search controller integration (progressive shards, retry, Esca
     // Capture exact Blob Worker source emitted by the minified production bundle
     let capturedWorkerCode = '';
     class CaptureURL extends URL {
-      static createObjectURL(_blob: unknown) {
+      static override createObjectURL(_blob: unknown) {
         return 'blob:https://study-tool-amaes.pages.dev/prod-worker';
       }
-      static revokeObjectURL(_url: string) {}
+      static override revokeObjectURL(_url: string) {}
     }
     class CaptureBlob {
       constructor(parts: unknown[]) {
