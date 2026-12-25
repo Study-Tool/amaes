@@ -14,17 +14,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Study-Tool/amaes
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout Study-Tool/database
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Study-Tool/database
           path: database
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -60,7 +60,7 @@ jobs:
 
       - name: Publish GitHub Release on version tag
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             extension/.output/amaes-toolkit-chrome-v*.zip
