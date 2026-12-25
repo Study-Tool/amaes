@@ -65,7 +65,16 @@
       try {
         localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch (_) {}
+      document.documentElement.classList.add('theme-switching');
       applyPortalTheme(next);
+      void document.documentElement.offsetHeight;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function () {
+          document.documentElement.classList.remove('theme-switching');
+        });
+      } else {
+        document.documentElement.classList.remove('theme-switching');
+      }
     });
   });
 
@@ -3555,6 +3564,9 @@
 
       const tsWrap = document.createElement('div');
       tsWrap.className = 'share-rate-turnstile';
+      tsWrap.hidden = true;
+
+      let tsHideTimer = null;
 
       function syncSubmitDisabled() {
         const needsTs = rateTsMounted && !rateTsToken;
@@ -3563,6 +3575,7 @@
 
       function mountRateTurnstile() {
         if (rateTsMounted || window.location.protocol === 'file:' || !document.head) return;
+        tsWrap.hidden = false;
         Promise.all([getTurnstileSiteKey(), loadTurnstileScript()])
           .then(function (pair) {
             if (!backdrop.isConnected) return;
@@ -3579,13 +3592,23 @@
               callback: function (token) {
                 rateTsToken = String(token || '');
                 syncSubmitDisabled();
+                if (tsHideTimer) clearTimeout(tsHideTimer);
+                tsHideTimer = setTimeout(function () {
+                  if (rateTsToken && backdrop.isConnected) {
+                    tsWrap.hidden = true;
+                  }
+                }, 700);
               },
               'expired-callback': function () {
+                if (tsHideTimer) clearTimeout(tsHideTimer);
                 rateTsToken = '';
+                tsWrap.hidden = false;
                 syncSubmitDisabled();
               },
               'error-callback': function () {
+                if (tsHideTimer) clearTimeout(tsHideTimer);
                 rateTsToken = '';
+                tsWrap.hidden = false;
                 syncSubmitDisabled();
               }
             });
@@ -3609,6 +3632,9 @@
       function setSelectedScore(val) {
         selectedScore = val;
         updateStarVisuals();
+        if (val >= 1 && val <= 5 && !rateTsToken) {
+          mountRateTurnstile();
+        }
         syncSubmitDisabled();
       }
 
@@ -3865,7 +3891,6 @@
           return;
         }
         statusEl.hidden = true;
-        mountRateTurnstile();
         starButtons[0].focus();
       }
 
@@ -3947,9 +3972,11 @@
             formActions.insertBefore(postReviewLink, cancelRateBtn);
           })
           .catch(function (err) {
+            if (tsHideTimer) clearTimeout(tsHideTimer);
             if (rateTsWidgetId !== null && window.turnstile && typeof window.turnstile.reset === 'function') {
               try { window.turnstile.reset(rateTsWidgetId); } catch (_) {}
               rateTsToken = '';
+              tsWrap.hidden = false;
             }
             submitBtn.disabled = rateTsMounted && !rateTsToken;
             submitBtn.textContent = 'Retry';

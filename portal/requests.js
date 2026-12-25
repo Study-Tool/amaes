@@ -119,6 +119,20 @@
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
     }
+    const navForumLink = document.querySelector('#site-nav a[href="/community"]');
+    const navContribLink = document.querySelector('#site-nav a[href="/community#contribute"]');
+    if (navForumLink && navContribLink) {
+      const isContrib = mode === 'contribute';
+      navForumLink.classList.toggle('active', !isContrib);
+      navContribLink.classList.toggle('active', isContrib);
+      if (isContrib) {
+        navForumLink.removeAttribute('aria-current');
+        navContribLink.setAttribute('aria-current', 'page');
+      } else {
+        navContribLink.removeAttribute('aria-current');
+        navForumLink.setAttribute('aria-current', 'page');
+      }
+    }
     if (discussionsPane) discussionsPane.hidden = mode !== 'discussions';
     if (requestsPane) requestsPane.hidden = mode !== 'requests';
     if (contributePane) contributePane.hidden = mode !== 'contribute';

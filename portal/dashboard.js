@@ -81,7 +81,7 @@
   }
 
   function deptLabel(dept) {
-    const map = { IT: 'IT / ITE', CS: 'CS / COMP', GE: 'General Ed', MATH: 'Math & Science', OTHER: 'PE / NSTP / Other' };
+    const map = { IT: 'IT / ITE', CS: 'CS / COMP', GE: 'General Ed', MATH: 'Math & Science', OTHER: 'Business, Humanities & Other' };
     return map[dept] || 'Course';
   }
 
@@ -1045,7 +1045,7 @@
     const plotW = svgW - padL - padR;
     const plotH = svgH - padT - padB;
     const slotW = plotW / series.length;
-    const barW = Math.min(48, Math.max(18, Math.floor(slotW * 0.54)));
+    const barW = Math.min(34, Math.max(16, Math.floor(slotW * 0.36)));
 
     const gridLines = [0, 0.5, 1].map(function (frac) {
       const y = (padT + plotH * (1 - frac)).toFixed(1);
@@ -1125,7 +1125,7 @@
       return (
         '<a class="metrics-subject-chip" href="' + escapeHtml(item.href) + '">' +
           '<strong>' + escapeHtml(item.code) + '</strong>' +
-          '<span>' + escapeHtml(item.views.toLocaleString('en-US')) + ' views</span>' +
+          '<span>' + escapeHtml(item.views.toLocaleString('en-US')) + (item.views === 1 ? ' view' : ' views') + '</span>' +
         '</a>'
       );
     }).join('');

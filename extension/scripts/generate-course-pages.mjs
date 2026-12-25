@@ -68,7 +68,7 @@ export function classifyDept(code) {
   if (/^(CS|COMP)/.test(upper)) return { slug: 'cs', label: 'CS / COMP' };
   if (/^(GE|FILI|ETHNS)/.test(upper)) return { slug: 'ge', label: 'General Ed' };
   if (/^(MATH|NSCI)/.test(upper)) return { slug: 'math', label: 'Math & Science' };
-  return { slug: 'other', label: 'PE / NSTP / Other' };
+  return { slug: 'other', label: 'Business, Humanities & Other' };
 }
 
 export function getAnswerText(q) {
@@ -1555,7 +1555,7 @@ ${jsonLd}
         <button type="button" class="dept-tab" data-dept="cs">CS / COMP</button>
         <button type="button" class="dept-tab" data-dept="ge">General Ed</button>
         <button type="button" class="dept-tab" data-dept="math">Math &amp; Science</button>
-        <button type="button" class="dept-tab" data-dept="other">PE / NSTP / Other</button>
+        <button type="button" class="dept-tab" data-dept="other">Business, Humanities &amp; Other</button>
       </div>
 
       ${renderSortTabsHtml()}
