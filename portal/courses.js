@@ -383,7 +383,6 @@
     const noBtn = widgetEl.querySelector('[data-useful-choice="no"]');
     const dismissBtn = widgetEl.querySelector('[data-useful-dismiss]');
     const summaryEl = widgetEl.querySelector('#courseUsefulnessSummary') || widgetEl.querySelector('.course-usefulness-note');
-    const tsHost = widgetEl.querySelector('#courseUsefulnessTurnstile') || widgetEl.querySelector('.course-usefulness-turnstile');
     const statusEl = widgetEl.querySelector('#courseUsefulnessStatus') || widgetEl.querySelector('.course-usefulness-status');
     const doFetch = typeof fetchImpl === 'function' ? fetchImpl : (typeof fetch === 'function' ? fetch : null);
     if (!yesBtn || !noBtn) return null;
@@ -429,7 +428,6 @@
       noBtn.setAttribute('aria-pressed', choice === 'no' ? 'true' : 'false');
       yesBtn.classList.toggle('active', choice === 'yes');
       noBtn.classList.toggle('active', choice === 'no');
-      if (tsHost) tsHost.hidden = true;
       if (statusEl) {
         statusEl.classList.remove('is-err');
         statusEl.classList.add('is-ok');
@@ -452,61 +450,8 @@
     }
 
     let inFlight = false;
-    let pendingChoice = '';
-    let tsWidgetId = null;
-    let tsToken = '';
-    let tsMounted = false;
 
-    function mountCourseTurnstile() {
-      const portalApi = typeof window !== 'undefined' ? window.amaesPortal : null;
-      if (
-        tsMounted ||
-        !tsHost ||
-        !portalApi ||
-        typeof portalApi.loadTurnstile !== 'function' ||
-        typeof portalApi.getTurnstileSiteKey !== 'function' ||
-        typeof fetchImpl === 'function' ||
-        (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')
-      ) {
-        return;
-      }
-      tsMounted = true;
-      tsHost.hidden = false;
-      Promise.all([portalApi.getTurnstileSiteKey(), portalApi.loadTurnstile()])
-        .then(function (pair) {
-          if (!widgetEl.isConnected) return;
-          const siteKey = pair[0];
-          const ts = pair[1];
-          if (!siteKey || !ts || typeof ts.render !== 'function') return;
-          const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-          tsWidgetId = ts.render(tsHost, {
-            sitekey: siteKey,
-            theme: theme,
-            appearance: 'always',
-            callback: function (token) {
-              tsToken = String(token || '');
-              if (pendingChoice) {
-                const chosen = pendingChoice;
-                pendingChoice = '';
-                postChoice(chosen, tsToken);
-              }
-            },
-            'expired-callback': function () {
-              tsToken = '';
-            },
-            'error-callback': function () {
-              tsToken = '';
-            }
-          });
-        })
-        .catch(function () {});
-    }
-
-    if (existing !== 'yes' && existing !== 'no') {
-      mountCourseTurnstile();
-    }
-
-    function postChoice(choice, turnstileToken) {
+    function submitChoice(choice) {
       if (inFlight) return Promise.resolve();
       const saved = readMap()[courseCode];
       if (saved === 'yes' || saved === 'no') {
@@ -532,15 +477,12 @@
         statusEl.hidden = false;
       }
 
-      const bodyObj = { subjectCode: courseCode, useful: choice === 'yes' };
-      if (turnstileToken) bodyObj.turnstileToken = turnstileToken;
-
       return Promise.resolve()
         .then(function () {
           return doFetch(RELAY_BASE_URL + '/v1/portal/course-usefulness', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify(bodyObj)
+            body: JSON.stringify({ subjectCode: courseCode, useful: choice === 'yes' })
           });
         })
         .then(function (res) {
@@ -563,10 +505,6 @@
           inFlight = false;
           yesBtn.disabled = false;
           noBtn.disabled = false;
-          tsToken = '';
-          if (tsWidgetId !== null && typeof window !== 'undefined' && window.turnstile && typeof window.turnstile.reset === 'function') {
-            try { window.turnstile.reset(tsWidgetId); } catch (_) {}
-          }
           if (statusEl) {
             statusEl.classList.remove('is-ok');
             statusEl.classList.add('is-err');
@@ -576,28 +514,6 @@
             statusEl.hidden = false;
           }
         });
-    }
-
-    function submitChoice(choice) {
-      if (inFlight) return Promise.resolve();
-      const saved = readMap()[courseCode];
-      if (saved === 'yes' || saved === 'no') {
-        applyRecordedState(saved);
-        return Promise.resolve();
-      }
-      if (tsMounted && !tsToken && typeof fetchImpl !== 'function') {
-        pendingChoice = choice;
-        yesBtn.classList.toggle('active', choice === 'yes');
-        noBtn.classList.toggle('active', choice === 'no');
-        if (tsHost) tsHost.hidden = false;
-        if (statusEl) {
-          statusEl.classList.remove('is-err', 'is-ok');
-          statusEl.textContent = 'Complete the human check below to submit.';
-          statusEl.hidden = false;
-        }
-        return Promise.resolve();
-      }
-      return postChoice(choice, tsToken);
     }
 
     yesBtn.addEventListener('click', function () { submitChoice('yes'); });
@@ -931,6 +847,7 @@
         : (document.body.getAttribute('data-course-json') || '/data/courses/' + paginatedCode + '.json');
 
       const paginationBar = document.getElementById('qaPaginationBar');
+      const collapsedNotice = document.getElementById('qaCollapsedNotice');
       const pageStatusEl = document.getElementById('qaPageStatus');
       const prevBtn = document.getElementById('qaPrevPageBtn');
       const nextBtn = document.getElementById('qaNextPageBtn');
@@ -949,6 +866,12 @@
       let activeQType = 'all';
       let loadedFullJson = false;
       let debounceTimer = null;
+
+      function syncCollapsedNoticeVisibility() {
+        if (!collapsedNotice) return;
+        const hasFilter = Boolean(searchInput.value.trim() || activeStatus !== 'all' || activeQType !== 'all');
+        collapsedNotice.hidden = hasFilter;
+      }
 
       function syncUnansweredCards(queryLower) {
         let matchedUnanswered = 0;
@@ -1004,8 +927,11 @@
       function handleSearchInput() {
         const val = searchInput.value.trim();
         if (clearBtn) clearBtn.hidden = !val;
+        syncCollapsedNoticeVisibility();
         if (loadedFullJson) {
           controller.applyFilter(val, { status: activeStatus, qtype: activeQType });
+        } else if ((val || activeStatus !== 'all' || activeQType !== 'all') && countEl) {
+          countEl.textContent = 'Loading all questions to search...';
         }
       }
 
@@ -1135,6 +1061,7 @@
             activeStatus = 'all';
             activeQType = 'all';
             if (clearBtn) clearBtn.hidden = true;
+            syncCollapsedNoticeVisibility();
           }
           const card = controller.jumpToNumber(num);
           if (card) {
@@ -1168,6 +1095,7 @@
           if (searchInput.value.trim() || activeStatus !== 'all' || activeQType !== 'all') {
             controller.applyFilter(searchInput.value, { status: activeStatus, qtype: activeQType });
           }
+          syncCollapsedNoticeVisibility();
           if (/^#q-u?\d+$/i.test(window.location.hash || '')) {
             jumpPaginatedHash(window.location.hash);
           }

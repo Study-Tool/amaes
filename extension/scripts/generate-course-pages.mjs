@@ -915,6 +915,12 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   const remainingInitialCount = isPaginatedCourse
     ? Math.max(0, course.questions.length - COURSE_PAGE_SIZE)
     : 0;
+  const collapsedNoticeHtml = isPaginatedCourse
+    ? `\n    <div class="qa-collapsed-notice" id="qaCollapsedNotice" role="note">
+      <span>This course has <strong>${course.questions.length.toLocaleString()} questions</strong>, so only the first ${COURSE_PAGE_SIZE} are shown right away. Use the search bar above to find any answer instantly, or scroll to the bottom for more.</span>
+      <a class="qa-collapsed-jump" href="#qaPaginationBar">Jump to bottom</a>
+    </div>`
+    : '';
   const paginationBarHtml = isPaginatedCourse
     ? `\n    <nav class="qa-pagination-bar" id="qaPaginationBar" aria-label="Archive pagination">
       <button type="button" class="button outline compact-btn" id="qaPrevPageBtn" disabled>Prev Page</button>
@@ -939,7 +945,6 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
           <button type="button" class="course-usefulness-dismiss" data-useful-dismiss aria-label="Hide rating bar">x</button>
         </div>
       </div>
-      <div class="course-usefulness-turnstile" id="courseUsefulnessTurnstile"></div>
       <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
     </aside>`
     : '';
@@ -1036,7 +1041,7 @@ ${jsonLd}
         </div>
         <span id="qaMatchCount" class="qa-match-count">${matchCountLabel}</span>
       </div>${qaFilterBarHtml}
-    </div>
+    </div>${collapsedNoticeHtml}
 
     <section class="qa-list" id="qaList" aria-label="${escapeHtml(course.code)} questions and answers">
       ${qaCardsHtml}
@@ -1335,6 +1340,11 @@ ${jsonLd}
       </div>
     </div>
 
+    <div class="qa-collapsed-notice" id="qaCollapsedNotice" role="note">
+      <span>This archive has <strong>${totalCount.toLocaleString()} entries</strong>, so only ${pageSize} are shown per page. Use the search bar above to find any entry instantly, or scroll to the bottom for more.</span>
+      <a class="qa-collapsed-jump" href="#qaPaginationBar">Jump to bottom</a>
+    </div>
+
     <section class="qa-list" id="qaList" aria-label="Uncategorized archive questions and answers">
       ${qaCardsHtml}
     </section>
@@ -1363,7 +1373,6 @@ ${jsonLd}
           <button type="button" class="course-usefulness-dismiss" data-useful-dismiss aria-label="Hide rating bar">x</button>
         </div>
       </div>
-      <div class="course-usefulness-turnstile" id="courseUsefulnessTurnstile"></div>
       <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
     </aside>` : ''}
   </main>

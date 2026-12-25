@@ -4247,18 +4247,24 @@ footer a:hover { color: var(--text); text-decoration: underline; }
 }
 
 .guest-verified-bar {
-  align-items: center;
   background: var(--bg-subtle);
   border: 1px solid var(--line);
   border-radius: 9px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 10px;
   margin: 4px 0 0;
   max-width: 100%;
   min-width: 0;
-  padding: 9px 12px;
+  padding: 10px 12px;
+}
+
+.guest-verified-top {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
 }
 
 .guest-verified-left,
@@ -4269,21 +4275,6 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   gap: 6px 8px;
   max-width: 100%;
   min-width: 0;
-}
-
-.guest-verified-icon {
-  color: var(--status-ok);
-  flex: 0 0 auto;
-}
-
-.guest-verified-label {
-  color: var(--status-ok);
-  font-size: 12.5px;
-  font-weight: 700;
-}
-
-.guest-verified-sep {
-  color: var(--muted);
 }
 
 .guest-locked-tag {
@@ -7353,7 +7344,51 @@ textarea:focus-visible,
   }
 }
 
-.course-usefulness-turnstile,
+.qa-collapsed-notice {
+  align-items: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 8px 14px;
+  justify-content: space-between;
+  line-height: 1.5;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+}
+
+.qa-collapsed-notice strong {
+  color: var(--text);
+}
+
+.qa-collapsed-jump {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.qa-collapsed-jump:hover {
+  background: var(--surface-hover);
+}
+
+@media (max-width: 768px) {
+  .qa-collapsed-jump {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
+
 .share-rate-turnstile {
   flex: 1 0 100%;
   min-height: 0;

@@ -216,92 +216,143 @@
     });
   }
 
-  function renderVerifiedInlineBar(hostEl, sess, options) {
-    if (!hostEl || !sess) return;
-    const opts = options || {};
-    hostEl.textContent = '';
-
-    const bar = document.createElement('div');
-    bar.className = 'guest-verified-bar';
-    bar.setAttribute('role', 'status');
-
-    const left = document.createElement('div');
-    left.className = 'guest-verified-left';
-
-    const svgNs = 'http://www.w3.org/2000/svg';
-    const icon = document.createElementNS(svgNs, 'svg');
-    icon.setAttribute('viewBox', '0 0 16 16');
-    icon.setAttribute('width', '15');
-    icon.setAttribute('height', '15');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('class', 'guest-verified-icon');
-    const circle = document.createElementNS(svgNs, 'circle');
-    circle.setAttribute('cx', '8');
-    circle.setAttribute('cy', '8');
-    circle.setAttribute('r', '7');
-    circle.setAttribute('fill', 'none');
-    circle.setAttribute('stroke', 'currentColor');
-    circle.setAttribute('stroke-width', '1.6');
-    const path = document.createElementNS(svgNs, 'path');
-    path.setAttribute('d', 'M4.8 8.2L7 10.4L11.4 5.8');
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '1.7');
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round');
-    icon.appendChild(circle);
-    icon.appendChild(path);
-
-    const verifiedText = document.createElement('span');
-    verifiedText.className = 'guest-verified-label';
-    verifiedText.textContent = 'Verified';
-
-    const sep = document.createElement('span');
-    sep.className = 'guest-verified-sep';
-    sep.textContent = '·';
-
-    const nickBadge = document.createElement('span');
-    nickBadge.className = 'guest-nick-badge';
-    nickBadge.textContent = sess.nickname;
-
-    left.appendChild(icon);
-    left.appendChild(verifiedText);
-    left.appendChild(sep);
-    left.appendChild(nickBadge);
-
-    const right = document.createElement('div');
-    right.className = 'guest-verified-actions';
-
+  function renderGuestIdentityActions(actionsEl, sess, onUpdated, updateNickFn) {
+    actionsEl.textContent = '';
     if (sess.locked) {
       const lockedTag = document.createElement('span');
       lockedTag.className = 'guest-locked-tag';
       lockedTag.title = 'Handle locks after your first post so replies stay consistent';
       lockedTag.textContent = 'Handle locked';
-      right.appendChild(lockedTag);
-    } else {
-      const rerollBtn = document.createElement('button');
-      rerollBtn.type = 'button';
-      rerollBtn.className = 'button outline compact-btn guest-reroll-btn';
-      rerollBtn.textContent = 'New Name';
-      rerollBtn.addEventListener('click', function () {
-        rerollBtn.disabled = true;
-        rerollGuestNickname()
-          .then(function (result) {
-            const updated = loadGuestSession();
-            if (updated) {
-              renderVerifiedInlineBar(hostEl, updated, opts);
-            }
-            if (typeof opts.onUpdated === 'function') opts.onUpdated(updated, result);
-          })
-          .finally(function () {
-            rerollBtn.disabled = false;
-          });
-      });
-      right.appendChild(rerollBtn);
+      actionsEl.appendChild(lockedTag);
+      return;
+    }
+    const rerollBtn = document.createElement('button');
+    rerollBtn.type = 'button';
+    rerollBtn.className = 'button outline compact-btn guest-reroll-btn';
+    rerollBtn.textContent = 'New Name';
+    rerollBtn.addEventListener('click', function () {
+      rerollBtn.disabled = true;
+      rerollGuestNickname()
+        .then(function (result) {
+          const updated = loadGuestSession();
+          if (updated) {
+            if (typeof updateNickFn === 'function') updateNickFn(updated);
+            renderGuestIdentityActions(actionsEl, updated, onUpdated, updateNickFn);
+          }
+          if (typeof onUpdated === 'function') onUpdated(updated, result);
+        })
+        .finally(function () {
+          rerollBtn.disabled = false;
+        });
+    });
+    actionsEl.appendChild(rerollBtn);
+  }
+
+  function renderVerifiedInlineBar(hostEl, sess, options) {
+    if (!hostEl || !sess) return;
+    const opts = options || {};
+
+    // Update existing inline bar or mounted check-in card in place so Turnstile stays visible without flickering
+    const existingMounted = hostEl.querySelector('[data-ts-mounted="1"]');
+    if (existingMounted) {
+      const existingNick = existingMounted.querySelector('.guest-nick-badge');
+      if (existingNick) existingNick.textContent = sess.nickname;
+      const existingActions = existingMounted.querySelector('.guest-verified-actions');
+      if (existingActions) {
+        renderGuestIdentityActions(existingActions, sess, opts.onUpdated, function (u) {
+          if (existingNick && u) existingNick.textContent = u.nickname;
+        });
+      }
+      return;
     }
 
-    bar.appendChild(left);
-    bar.appendChild(right);
+    hostEl.textContent = '';
+
+    const bar = document.createElement('div');
+    bar.className = 'guest-verified-bar';
+    bar.setAttribute('data-ts-mounted', '1');
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'Guest identity and spam check');
+
+    const topRow = document.createElement('div');
+    topRow.className = 'guest-verified-top';
+
+    const left = document.createElement('div');
+    left.className = 'guest-verified-left';
+
+    const postingLabel = document.createElement('span');
+    postingLabel.className = 'guest-nick-label';
+    postingLabel.textContent = 'Posting as';
+
+    const nickBadge = document.createElement('span');
+    nickBadge.className = 'guest-nick-badge';
+    nickBadge.textContent = sess.nickname;
+
+    left.appendChild(postingLabel);
+    left.appendChild(nickBadge);
+
+    const right = document.createElement('div');
+    right.className = 'guest-verified-actions';
+    renderGuestIdentityActions(right, sess, opts.onUpdated, function (u) {
+      if (u) nickBadge.textContent = u.nickname;
+    });
+
+    topRow.appendChild(left);
+    topRow.appendChild(right);
+    bar.appendChild(topRow);
+
+    if (activeSiteKey && typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:') {
+      const widgetWrap = document.createElement('div');
+      widgetWrap.className = 'guest-turnstile-wrap';
+      bar.appendChild(widgetWrap);
+
+      loadTurnstileScript()
+        .then(function (turnstile) {
+          if (!hostEl.contains(bar) || !bar.isConnected) return;
+          const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+          turnstile.render(widgetWrap, {
+            sitekey: activeSiteKey,
+            theme: isLight ? 'light' : 'dark',
+            appearance: 'always',
+            callback: function (tsToken) {
+              if (loadGuestSession()) return;
+              const persistLocal = isPersistentGuestRemembered() || !prefersNoPersistentStorage();
+              const guestToken = getOrCreateGuestToken(persistLocal);
+              fetch(RELAY_BASE_URL + '/v1/guest/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({
+                  turnstileToken: tsToken,
+                  guestToken: guestToken,
+                  preferredNickname: nickBadge.textContent || sess.nickname
+                })
+              })
+                .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+                .then(function (result) {
+                  if (!result.ok || !result.data || !result.data.sessionToken) return;
+                  saveGuestSession({
+                    guestToken: guestToken,
+                    sessionToken: result.data.sessionToken,
+                    nickname: result.data.nickname,
+                    expiresAt: result.data.expiresAt,
+                    locked: Boolean(result.data.locked)
+                  }, persistLocal);
+                  const latest = loadGuestSession();
+                  if (latest) {
+                    nickBadge.textContent = latest.nickname;
+                    renderGuestIdentityActions(right, latest, opts.onUpdated, function (u) {
+                      if (u) nickBadge.textContent = u.nickname;
+                    });
+                    if (typeof opts.onVerified === 'function') opts.onVerified(latest);
+                  }
+                })
+                .catch(function () {});
+            }
+          });
+        })
+        .catch(function () {});
+    }
+
     hostEl.appendChild(bar);
   }
 
@@ -356,16 +407,17 @@
     if (!hostEl) return null;
     const opts = options || {};
     const existing = loadGuestSession();
-    hostEl.textContent = '';
     if (existing) {
       renderVerifiedInlineBar(hostEl, existing, opts);
       return null;
     }
+    hostEl.textContent = '';
 
     const card = document.createElement('div');
     card.className = 'guest-checkin-card is-inline';
+    card.setAttribute('data-ts-mounted', '1');
     card.setAttribute('role', 'region');
-    card.setAttribute('aria-label', 'Guest verification');
+    card.setAttribute('aria-label', 'Guest identity and spam check');
 
     let chosenNick = generateNickname();
 
@@ -373,10 +425,12 @@
     nickRow.className = 'guest-nick-row';
     const nickLabel = document.createElement('span');
     nickLabel.className = 'guest-nick-label';
-    nickLabel.textContent = 'Posting as guest:';
+    nickLabel.textContent = 'Posting as';
     const nickBadge = document.createElement('span');
     nickBadge.className = 'guest-nick-badge';
     nickBadge.textContent = chosenNick;
+    const actionsWrap = document.createElement('div');
+    actionsWrap.className = 'guest-verified-actions';
     const rerollBtn = document.createElement('button');
     rerollBtn.type = 'button';
     rerollBtn.className = 'button outline compact-btn guest-reroll-btn';
@@ -385,9 +439,10 @@
       chosenNick = generateNickname();
       nickBadge.textContent = chosenNick;
     });
+    actionsWrap.appendChild(rerollBtn);
     nickRow.appendChild(nickLabel);
     nickRow.appendChild(nickBadge);
-    nickRow.appendChild(rerollBtn);
+    nickRow.appendChild(actionsWrap);
 
     const rememberLabel = document.createElement('label');
     rememberLabel.className = 'guest-remember-row';
@@ -404,7 +459,7 @@
 
     const statusEl = document.createElement('div');
     statusEl.className = 'guest-checkin-status';
-    statusEl.textContent = 'Loading Cloudflare verification...';
+    statusEl.textContent = 'Loading Cloudflare check...';
 
     card.appendChild(nickRow);
     card.appendChild(rememberLabel);
@@ -440,9 +495,10 @@
         widgetId = turnstile.render(widgetWrap, {
           sitekey: activeSiteKey,
           theme: isLight ? 'light' : 'dark',
+          appearance: 'always',
           callback: function (tsToken) {
             if (!active) return;
-            statusEl.textContent = 'Verifying guest session...';
+            statusEl.textContent = 'Checking session...';
             const persistLocal = rememberChk.checked;
             const guestToken = getOrCreateGuestToken(persistLocal);
             fetch(RELAY_BASE_URL + '/v1/guest/verify', {
@@ -460,7 +516,7 @@
               .then(function (result) {
                 if (!active) return;
                 if (!result.ok || !result.data || !result.data.sessionToken) {
-                  statusEl.textContent = (result.data && result.data.error) || 'Verification failed. Please retry.';
+                  statusEl.textContent = (result.data && result.data.error) || 'Check failed. Please retry.';
                   if (widgetId !== null && turnstile.reset) {
                     try { turnstile.reset(widgetId); } catch (_) {}
                   }
@@ -475,33 +531,31 @@
                 }, persistLocal);
                 active = false;
                 const verifiedSession = loadGuestSession();
-                statusEl.textContent = 'Verified as ' + verifiedSession.nickname + '.';
+                statusEl.textContent = '';
+                rememberLabel.hidden = true;
+                if (verifiedSession) {
+                  nickBadge.textContent = verifiedSession.nickname;
+                  renderGuestIdentityActions(actionsWrap, verifiedSession, opts.onUpdated, function (u) {
+                    if (u) nickBadge.textContent = u.nickname;
+                  });
+                }
                 if (typeof opts.onVerified === 'function') opts.onVerified(verifiedSession);
-                setTimeout(function () {
-                  if (widgetId !== null && turnstile.remove) {
-                    try { turnstile.remove(widgetId); } catch (_) {}
-                  }
-                  const latest = loadGuestSession();
-                  if (latest && hostEl.isConnected) {
-                    renderVerifiedInlineBar(hostEl, latest, opts);
-                  }
-                }, 900);
               })
               .catch(function () {
-                if (active) showRetryButton('Network error during verification.');
+                if (active) showRetryButton('Network error during check.');
               });
           },
           'error-callback': function () {
-            if (active) showRetryButton('Verification check errored.');
+            if (active) showRetryButton('Check errored.');
           },
           'expired-callback': function () {
-            if (active) statusEl.textContent = 'Verification expired. Please verify again.';
+            if (active) statusEl.textContent = 'Check expired. Please try again.';
           }
         });
       })
       .catch(function (err) {
         if (active) {
-          showRetryButton((err && err.message) ? err.message : 'Verification widget could not load.');
+          showRetryButton((err && err.message) ? err.message : 'Check widget could not load.');
         }
       });
 
@@ -615,6 +669,7 @@
           widgetId = turnstile.render(widgetWrap, {
             sitekey: activeSiteKey,
             theme: isLight ? 'light' : 'dark',
+            appearance: 'always',
             callback: function (tsToken) {
               if (settled) return;
               statusEl.textContent = 'Verifying...';
@@ -2648,7 +2703,7 @@
         roleTag.textContent = 'Maintainer';
       } else if (role === 'member') {
         roleTag.className = 'comment-guest-tag is-member';
-        roleTag.textContent = node.isOwn ? 'You · Verified' : 'Verified Account';
+        roleTag.textContent = node.isOwn ? 'You' : 'Member';
       } else {
         roleTag.className = 'comment-guest-tag';
         roleTag.textContent = node.isOwn ? 'You' : 'Guest';
@@ -3154,7 +3209,9 @@
   // Course-page Questions | Discussion top tab switcher (avoids scrolling past 1,000 questions)
   const courseViewTabs = document.getElementById('courseViewTabs');
   const stickyQaBar = document.querySelector('.sticky-qa-search');
+  const qaCollapsedNoticeEl = document.getElementById('qaCollapsedNotice');
   const qaListEl = document.getElementById('qaList');
+  const qaPaginationBarEl = document.getElementById('qaPaginationBar');
   const qaUnansweredEl = document.getElementById('qaUnansweredList');
   const noMatchEl = document.getElementById('noMatchState');
 
@@ -3168,7 +3225,23 @@
       });
     }
     if (stickyQaBar) stickyQaBar.hidden = showDiscussion;
+    if (qaCollapsedNoticeEl) {
+      if (showDiscussion) {
+        qaCollapsedNoticeEl.setAttribute('data-was-hidden', qaCollapsedNoticeEl.hidden ? '1' : '0');
+        qaCollapsedNoticeEl.hidden = true;
+      } else {
+        qaCollapsedNoticeEl.hidden = qaCollapsedNoticeEl.getAttribute('data-was-hidden') === '1';
+      }
+    }
     if (qaListEl) qaListEl.hidden = showDiscussion;
+    if (qaPaginationBarEl) {
+      if (showDiscussion) {
+        qaPaginationBarEl.setAttribute('data-was-hidden', qaPaginationBarEl.hidden ? '1' : '0');
+        qaPaginationBarEl.hidden = true;
+      } else {
+        qaPaginationBarEl.hidden = qaPaginationBarEl.getAttribute('data-was-hidden') === '1';
+      }
+    }
     if (qaUnansweredEl) {
       if (showDiscussion) qaUnansweredEl.hidden = true;
       else qaUnansweredEl.hidden = false;
