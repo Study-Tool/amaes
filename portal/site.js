@@ -3266,16 +3266,47 @@
           .catch(function () {});
       }
 
-      function setSelectedScore(val) {
-        selectedScore = val;
+      let hoverScore = 0;
+      function updateStarVisuals() {
+        const litUpTo = hoverScore > 0 ? hoverScore : selectedScore;
         starButtons.forEach(function (btn, idx) {
           const scoreVal = idx + 1;
           const isChecked = scoreVal === selectedScore;
           btn.setAttribute('aria-checked', isChecked ? 'true' : 'false');
           btn.classList.toggle('is-selected', scoreVal <= selectedScore);
+          btn.classList.toggle('is-lit', scoreVal <= litUpTo);
           btn.setAttribute('tabindex', (selectedScore === 0 ? idx === 0 : isChecked) ? '0' : '-1');
         });
+      }
+
+      function setSelectedScore(val) {
+        selectedScore = val;
+        updateStarVisuals();
         syncSubmitDisabled();
+      }
+
+      starsGroup.addEventListener('mouseleave', function () {
+        hoverScore = 0;
+        updateStarVisuals();
+      });
+
+      function createStarSvg() {
+        if (typeof document.createElementNS === 'function') {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('width', '22');
+          svg.setAttribute('height', '22');
+          svg.setAttribute('aria-hidden', 'true');
+          svg.setAttribute('class', 'share-rate-star-svg');
+          const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+          poly.setAttribute('points', '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2');
+          svg.appendChild(poly);
+          return svg;
+        }
+        const span = document.createElement('span');
+        span.setAttribute('aria-hidden', 'true');
+        span.className = 'share-rate-star-svg';
+        return span;
       }
 
       for (let s = 1; s <= 5; s += 1) {
@@ -3288,7 +3319,11 @@
           starBtn.setAttribute('aria-label', scoreVal + (scoreVal === 1 ? ' star' : ' stars'));
           starBtn.setAttribute('data-star-value', String(scoreVal));
           starBtn.setAttribute('tabindex', scoreVal === 1 ? '0' : '-1');
-          starBtn.textContent = String(scoreVal) + ' / 5';
+          starBtn.appendChild(createStarSvg());
+          starBtn.addEventListener('mouseenter', function () {
+            hoverScore = scoreVal;
+            updateStarVisuals();
+          });
           starBtn.addEventListener('click', function () {
             setSelectedScore(scoreVal);
           });

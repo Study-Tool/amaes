@@ -7201,22 +7201,46 @@ textarea:focus-visible,
 }
 
 .share-rate-star-btn {
+  align-items: center;
   background: var(--bg-subtle);
   border: 1px solid var(--line-strong);
   border-radius: 10px;
-  color: var(--text);
+  color: var(--muted);
   cursor: pointer;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  min-height: 44px;
+  display: inline-flex;
+  justify-content: center;
+  min-height: 46px;
   padding: 8px 4px;
+  transition: border-color .15s ease, color .15s ease, background-color .15s ease, transform .12s ease;
 }
 
+.share-rate-star-svg {
+  display: block;
+  fill: none;
+  height: 22px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  transition: fill .15s ease, stroke .15s ease;
+  width: 22px;
+}
+
+.share-rate-star-btn.is-lit,
 .share-rate-star-btn.is-selected {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
+  background: rgba(251, 191, 36, .12);
+  border-color: rgba(251, 191, 36, .6);
+  color: #fbbf24;
+}
+
+.share-rate-star-btn.is-lit .share-rate-star-svg,
+.share-rate-star-btn.is-selected .share-rate-star-svg {
+  fill: #fbbf24;
+  stroke: #fbbf24;
+}
+
+.share-rate-star-btn:hover {
+  transform: translateY(-1px);
 }
 
 .share-rate-status,
