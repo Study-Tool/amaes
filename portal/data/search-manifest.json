@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-21T02:29:27Z",
+  "generatedAt": "2026-12-24T10:35:30Z",
   "totals": {
     "courses": 134,
     "verifiedEntries": 11430,
@@ -21,28 +21,28 @@
   },
   "shards": {
     "verified": {
-      "path": "assets/search-verified.9e4cb737.json",
+      "path": "assets/search-verified.36620d76.json",
       "count": 11093,
       "rawEntries": 11430,
       "bytes": 1754327,
       "gzipBytes": 437674
     },
     "study_guide": {
-      "path": "assets/search-studyguide.2ae0eab5.json",
+      "path": "assets/search-studyguide.beb4eefa.json",
       "count": 16593,
       "rawEntries": 16859,
       "bytes": 2728308,
       "gzipBytes": 671162
     },
     "uncategorized": {
-      "path": "assets/search-uncategorized.38d81f07.json",
+      "path": "assets/search-uncategorized.8718a05c.json",
       "count": 7233,
       "rawEntries": 7233,
       "bytes": 1105608,
       "gzipBytes": 314597
     },
     "unanswered": {
-      "path": "assets/search-unanswered.46ac1c9e.json",
+      "path": "assets/search-unanswered.98a1c7b2.json",
       "count": 348,
       "rawEntries": 348,
       "bytes": 95904,

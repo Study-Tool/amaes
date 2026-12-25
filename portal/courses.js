@@ -372,10 +372,126 @@
     };
   }
 
+  const RELAY_BASE_URL = 'https://amaes-community-relay.study-tool-amaes-relay.workers.dev';
+  const COURSE_USEFUL_STORAGE_KEY = 'amaes_course_useful_v1';
+
+  function initCourseUsefulnessWidget(widgetEl, fetchImpl) {
+    if (!widgetEl) return null;
+    const courseCode = String(widgetEl.getAttribute('data-course-code') || '').trim().toUpperCase();
+    if (!courseCode) return null;
+    const yesBtn = widgetEl.querySelector('[data-useful-choice="yes"]');
+    const noBtn = widgetEl.querySelector('[data-useful-choice="no"]');
+    const statusEl = widgetEl.querySelector('#courseUsefulnessStatus') || widgetEl.querySelector('.course-usefulness-status');
+    const doFetch = typeof fetchImpl === 'function' ? fetchImpl : (typeof fetch === 'function' ? fetch : null);
+    if (!yesBtn || !noBtn) return null;
+
+    function readMap() {
+      try {
+        const raw = localStorage.getItem(COURSE_USEFUL_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function writeChoice(choice) {
+      try {
+        const map = readMap();
+        map[courseCode] = choice;
+        localStorage.setItem(COURSE_USEFUL_STORAGE_KEY, JSON.stringify(map));
+      } catch (_) {}
+    }
+
+    function applyRecordedState(choice) {
+      yesBtn.disabled = true;
+      noBtn.disabled = true;
+      yesBtn.setAttribute('aria-pressed', choice === 'yes' ? 'true' : 'false');
+      noBtn.setAttribute('aria-pressed', choice === 'no' ? 'true' : 'false');
+      yesBtn.classList.toggle('active', choice === 'yes');
+      noBtn.classList.toggle('active', choice === 'no');
+      if (statusEl) {
+        statusEl.classList.remove('is-err');
+        statusEl.classList.add('is-ok');
+        statusEl.textContent = 'Thanks — your feedback for ' + courseCode + ' was recorded.';
+        statusEl.hidden = false;
+      }
+    }
+
+    const existing = readMap()[courseCode];
+    if (existing === 'yes' || existing === 'no') {
+      applyRecordedState(existing);
+    }
+
+    let inFlight = false;
+    function submitChoice(choice) {
+      if (inFlight) return;
+      const saved = readMap()[courseCode];
+      if (saved === 'yes' || saved === 'no') {
+        applyRecordedState(saved);
+        return;
+      }
+      if (!doFetch || (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')) {
+        if (statusEl) {
+          statusEl.classList.remove('is-ok');
+          statusEl.classList.add('is-err');
+          statusEl.textContent = 'Feedback requires the online portal connection. Please try again online.';
+          statusEl.hidden = false;
+        }
+        return;
+      }
+
+      inFlight = true;
+      yesBtn.disabled = true;
+      noBtn.disabled = true;
+      if (statusEl) {
+        statusEl.classList.remove('is-err', 'is-ok');
+        statusEl.textContent = 'Saving feedback...';
+        statusEl.hidden = false;
+      }
+
+      return Promise.resolve()
+        .then(function () {
+          return doFetch(RELAY_BASE_URL + '/v1/portal/course-usefulness', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ subjectCode: courseCode, useful: choice === 'yes' })
+          });
+        })
+        .then(function (res) {
+          if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'ERR'));
+          return res.json();
+        })
+        .then(function (data) {
+          if (!data || data.ok !== true) throw new Error('Invalid response');
+          writeChoice(choice);
+          applyRecordedState(choice);
+          inFlight = false;
+        })
+        .catch(function () {
+          inFlight = false;
+          yesBtn.disabled = false;
+          noBtn.disabled = false;
+          if (statusEl) {
+            statusEl.classList.remove('is-ok');
+            statusEl.classList.add('is-err');
+            statusEl.textContent = 'Could not save feedback right now. Please try again.';
+            statusEl.hidden = false;
+          }
+        });
+    }
+
+    yesBtn.addEventListener('click', function () { submitChoice('yes'); });
+    noBtn.addEventListener('click', function () { submitChoice('no'); });
+
+    return { submitChoice: submitChoice };
+  }
+
   if (typeof globalThis !== 'undefined') {
     globalThis.AMAESPortalCourses = {
       renderPaginatedCard: renderPaginatedCard,
-      createPaginatedController: createPaginatedController
+      createPaginatedController: createPaginatedController,
+      initCourseUsefulnessWidget: initCourseUsefulnessWidget
     };
   }
 
@@ -599,6 +715,11 @@
 
   // --- Course Detail Page (/courses/<dept>/<slug>) ---
   if (pageType === 'course-detail') {
+    const usefulnessWidget = document.getElementById('courseUsefulnessWidget');
+    if (usefulnessWidget) {
+      initCourseUsefulnessWidget(usefulnessWidget);
+    }
+
     const searchInput = document.getElementById('courseQaSearch');
     const clearBtn = document.getElementById('clearSearchBtn');
     const countEl = document.getElementById('qaMatchCount');

@@ -925,6 +925,19 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
       </div>
     </nav>`
     : '';
+  const usefulnessWidgetHtml = course.questions.length > 0
+    ? `\n    <section class="course-usefulness-card" id="courseUsefulnessWidget" data-course-code="${escapeHtml(course.code)}" aria-label="Rate usefulness of ${escapeHtml(course.code)} answers">
+      <div class="course-usefulness-copy">
+        <strong id="courseUsefulnessPrompt">Were these answers useful?</strong>
+        <span class="course-usefulness-note">Anonymous aggregate feedback for ${escapeHtml(course.code)} only.</span>
+      </div>
+      <div class="course-usefulness-actions" role="group" aria-labelledby="courseUsefulnessPrompt">
+        <button type="button" class="button outline compact-btn" data-useful-choice="yes" aria-pressed="false">Yes</button>
+        <button type="button" class="button outline compact-btn" data-useful-choice="no" aria-pressed="false">Not yet</button>
+      </div>
+      <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
+    </section>`
+    : '';
   const unifiedFooterHtml = renderUnifiedFooter({
     rootRel: '../../',
     coursesRel: '../index.html',
@@ -1024,7 +1037,7 @@ ${jsonLd}
       ${qaCardsHtml}
     </section>${paginationBarHtml}${unansweredSectionHtml}
 
-    <div id="noMatchState" class="empty-state" hidden>No questions matched your search. Try fewer keywords.</div>
+    <div id="noMatchState" class="empty-state" hidden>No questions matched your search. Try fewer keywords.</div>${usefulnessWidgetHtml}
 
     <section class="course-discussion" id="subjectCommentsSection" data-subject-code="${escapeHtml(course.code)}" aria-label="${escapeHtml(course.code)} course discussion">
       <div class="discussion-head">
@@ -1331,7 +1344,18 @@ ${jsonLd}
         <button type="button" id="qaShowMoreBtn" class="button primary compact-btn"${remainingCount <= 0 ? ' hidden' : ''}>Show More (+${Math.min(pageSize, remainingCount)})</button>
       </div>
     </nav>
-    ${staticPaginationHtml}
+    ${staticPaginationHtml}${totalCount > 0 ? `
+    <section class="course-usefulness-card" id="courseUsefulnessWidget" data-course-code="UNCATEGORIZED" aria-label="Rate usefulness of uncategorized archive answers">
+      <div class="course-usefulness-copy">
+        <strong id="courseUsefulnessPrompt">Were these answers useful?</strong>
+        <span class="course-usefulness-note">Anonymous aggregate feedback for UNCATEGORIZED only.</span>
+      </div>
+      <div class="course-usefulness-actions" role="group" aria-labelledby="courseUsefulnessPrompt">
+        <button type="button" class="button outline compact-btn" data-useful-choice="yes" aria-pressed="false">Yes</button>
+        <button type="button" class="button outline compact-btn" data-useful-choice="no" aria-pressed="false">Not yet</button>
+      </div>
+      <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
+    </section>` : ''}
   </main>
 
   <button type="button" id="backToTopBtn" class="back-to-top-btn" hidden>Back to top</button>

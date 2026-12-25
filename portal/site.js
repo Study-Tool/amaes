@@ -2952,4 +2952,343 @@
       renderSavedCoursesStrip();
     }
   } catch (_) {}
+
+  // 16. Optional Landing-Page Share-and-Rate Modal (Issue #12)
+  try {
+    const shareRatePageId = (document.body && document.body.getAttribute('data-page')) || '';
+    const SHARE_RATE_DISMISS_KEY = 'amaes_share_rate_dismissed_at';
+    const SHARE_RATE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+    const SHARE_RATE_DELAY_MS = 30 * 1000;
+    const isShareRateBot = Boolean(navigator && navigator.webdriver) || /bot|crawl|spider|slurp|lighthouse|pagespeed/i.test((navigator && navigator.userAgent) || '');
+
+    function isShareRateCoolingDown(nowMs) {
+      const now = typeof nowMs === 'number' ? nowMs : Date.now();
+      try {
+        const dismissedAt = Number(localStorage.getItem(SHARE_RATE_DISMISS_KEY) || 0);
+        if (Number.isFinite(dismissedAt) && dismissedAt > 0 && (now - dismissedAt) < SHARE_RATE_COOLDOWN_MS) {
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    function markShareRateDismissed(nowMs) {
+      const now = typeof nowMs === 'number' ? nowMs : Date.now();
+      try {
+        localStorage.setItem(SHARE_RATE_DISMISS_KEY, String(now));
+      } catch (_) {}
+    }
+
+    function canTriggerShareRatePrompt(nowMs) {
+      if (shareRatePageId !== 'home') return false;
+      if (window.location.protocol === 'file:') return false;
+      if (isShareRateBot) return false;
+      if (isShareRateCoolingDown(nowMs)) return false;
+      if (document.getElementById('amaesShareRateModal')) return false;
+      if (document.getElementById('amaesAdblockGate') || document.getElementById('amaesContactModal') || document.getElementById('quickSearchBackdrop')) return false;
+      return true;
+    }
+
+    function openShareRateModal() {
+      if (!document || typeof document.createElement !== 'function' || !document.body) return null;
+      if (document.getElementById('amaesShareRateModal')) return null;
+
+      const prevActive = document.activeElement;
+      const backdrop = document.createElement('div');
+      backdrop.id = 'amaesShareRateModal';
+      backdrop.className = 'share-rate-backdrop';
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.setAttribute('aria-labelledby', 'amaesShareRateTitle');
+
+      const card = document.createElement('div');
+      card.className = 'share-rate-card';
+
+      const head = document.createElement('div');
+      head.className = 'share-rate-head';
+
+      const title = document.createElement('h2');
+      title.id = 'amaesShareRateTitle';
+      title.textContent = 'Finding AMAES Toolkit useful?';
+
+      const xBtn = document.createElement('button');
+      xBtn.type = 'button';
+      xBtn.className = 'button outline compact-btn share-rate-close';
+      xBtn.setAttribute('aria-label', 'Close share and rating prompt');
+      xBtn.textContent = 'Close';
+
+      head.appendChild(title);
+      head.appendChild(xBtn);
+
+      const lead = document.createElement('p');
+      lead.className = 'share-rate-lead';
+      lead.textContent = 'Share it with classmates or leave an anonymous 1-to-5 star rating. No login or personal info required.';
+
+      const promptActions = document.createElement('div');
+      promptActions.className = 'share-rate-actions';
+
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'button primary';
+      shareBtn.textContent = 'Share';
+
+      const rateBtn = document.createElement('button');
+      rateBtn.type = 'button';
+      rateBtn.className = 'button outline';
+      rateBtn.textContent = 'Rate the site';
+
+      const laterBtn = document.createElement('button');
+      laterBtn.type = 'button';
+      laterBtn.className = 'button outline';
+      laterBtn.textContent = 'Not now';
+
+      promptActions.appendChild(shareBtn);
+      promptActions.appendChild(rateBtn);
+      promptActions.appendChild(laterBtn);
+
+      // Inline accessible 1-5 star rating form
+      const rateForm = document.createElement('form');
+      rateForm.className = 'share-rate-form';
+      rateForm.hidden = true;
+
+      const starsGroup = document.createElement('div');
+      starsGroup.className = 'share-rate-stars';
+      starsGroup.setAttribute('role', 'radiogroup');
+      starsGroup.setAttribute('aria-label', 'Site rating from 1 to 5 stars');
+
+      let selectedScore = 0;
+      const starButtons = [];
+
+      function setSelectedScore(val) {
+        selectedScore = val;
+        starButtons.forEach(function (btn, idx) {
+          const scoreVal = idx + 1;
+          const isChecked = scoreVal === selectedScore;
+          btn.setAttribute('aria-checked', isChecked ? 'true' : 'false');
+          btn.classList.toggle('is-selected', scoreVal <= selectedScore);
+          btn.setAttribute('tabindex', (selectedScore === 0 ? idx === 0 : isChecked) ? '0' : '-1');
+        });
+        submitBtn.disabled = selectedScore < 1 || selectedScore > 5;
+      }
+
+      for (let s = 1; s <= 5; s += 1) {
+        (function (scoreVal) {
+          const starBtn = document.createElement('button');
+          starBtn.type = 'button';
+          starBtn.className = 'share-rate-star-btn';
+          starBtn.setAttribute('role', 'radio');
+          starBtn.setAttribute('aria-checked', 'false');
+          starBtn.setAttribute('aria-label', scoreVal + (scoreVal === 1 ? ' star' : ' stars'));
+          starBtn.setAttribute('data-star-value', String(scoreVal));
+          starBtn.setAttribute('tabindex', scoreVal === 1 ? '0' : '-1');
+          starBtn.textContent = String(scoreVal) + ' / 5';
+          starBtn.addEventListener('click', function () {
+            setSelectedScore(scoreVal);
+          });
+          starBtn.addEventListener('keydown', function (ev) {
+            if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
+              ev.preventDefault();
+              const next = Math.min(5, (selectedScore || scoreVal) + 1);
+              setSelectedScore(next);
+              starButtons[next - 1].focus();
+            } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
+              ev.preventDefault();
+              const prev = Math.max(1, (selectedScore || scoreVal) - 1);
+              setSelectedScore(prev);
+              starButtons[prev - 1].focus();
+            }
+          });
+          starButtons.push(starBtn);
+          starsGroup.appendChild(starBtn);
+        }(s));
+      }
+
+      const statusEl = document.createElement('p');
+      statusEl.className = 'share-rate-status';
+      statusEl.setAttribute('role', 'status');
+      statusEl.setAttribute('aria-live', 'polite');
+      statusEl.hidden = true;
+
+      const formActions = document.createElement('div');
+      formActions.className = 'share-rate-actions';
+
+      const submitBtn = document.createElement('button');
+      submitBtn.type = 'submit';
+      submitBtn.className = 'button primary';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submit rating';
+
+      const cancelRateBtn = document.createElement('button');
+      cancelRateBtn.type = 'button';
+      cancelRateBtn.className = 'button outline';
+      cancelRateBtn.textContent = 'Cancel';
+
+      formActions.appendChild(submitBtn);
+      formActions.appendChild(cancelRateBtn);
+      rateForm.appendChild(starsGroup);
+      rateForm.appendChild(statusEl);
+      rateForm.appendChild(formActions);
+
+      function closeModal(persistDismiss) {
+        if (persistDismiss !== false) markShareRateDismissed();
+        document.removeEventListener('keydown', onModalKeydown);
+        backdrop.remove();
+        document.body.style.overflow = '';
+        if (prevActive && typeof prevActive.focus === 'function') {
+          try { prevActive.focus(); } catch (_) {}
+        }
+      }
+
+      function onModalKeydown(ev) {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          closeModal(true);
+          return;
+        }
+        if (ev.key === 'Tab') {
+          const focusables = Array.from(card.querySelectorAll('button:not([disabled]), a[href], [tabindex="0"]'))
+            .filter(function (el) { return !el.hidden && !el.closest('[hidden]'); });
+          if (focusables.length > 0) {
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (ev.shiftKey && document.activeElement === first) {
+              ev.preventDefault();
+              last.focus();
+            } else if (!ev.shiftKey && document.activeElement === last) {
+              ev.preventDefault();
+              first.focus();
+            }
+          }
+        }
+      }
+
+      xBtn.addEventListener('click', function () { closeModal(true); });
+      laterBtn.addEventListener('click', function () { closeModal(true); });
+      cancelRateBtn.addEventListener('click', function () {
+        rateForm.hidden = true;
+        promptActions.hidden = false;
+        statusEl.hidden = true;
+        rateBtn.focus();
+      });
+      backdrop.addEventListener('click', function (ev) {
+        if (ev.target === backdrop) closeModal(true);
+      });
+
+      shareBtn.addEventListener('click', function () {
+        closeModal(true);
+        const shareTarget = document.getElementById('share-step');
+        if (shareTarget && typeof shareTarget.scrollIntoView === 'function') {
+          try { shareTarget.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { shareTarget.scrollIntoView(); }
+        }
+        try { window.location.hash = '#share-step'; } catch (_) {}
+      });
+
+      rateBtn.addEventListener('click', function () {
+        promptActions.hidden = true;
+        rateForm.hidden = false;
+        statusEl.hidden = true;
+        starButtons[0].focus();
+      });
+
+      rateForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        if (selectedScore < 1 || selectedScore > 5) return;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Submitting...';
+        statusEl.hidden = true;
+        statusEl.classList.remove('is-err', 'is-ok');
+
+        fetch(`${RELAY_BASE_URL}/v1/portal/site-rating`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ score: selectedScore })
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            if (!data || data.ok !== true) throw new Error('Unexpected response');
+            markShareRateDismissed();
+            starsGroup.hidden = true;
+            submitBtn.hidden = true;
+            cancelRateBtn.textContent = 'Done';
+            statusEl.classList.add('is-ok');
+            const avgText = typeof data.average === 'number' && typeof data.count === 'number'
+              ? ' Community average: ' + data.average + '/5 (' + data.count.toLocaleString('en-US') + ' ratings).'
+              : '';
+            statusEl.textContent = 'Thanks for rating AMAES Toolkit (' + selectedScore + '/5).' + avgText;
+            statusEl.hidden = false;
+          })
+          .catch(function () {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Retry';
+            statusEl.classList.add('is-err');
+            statusEl.textContent = 'Could not submit your rating right now. Please try again or close this dialog.';
+            statusEl.hidden = false;
+          });
+      });
+
+      card.appendChild(head);
+      card.appendChild(lead);
+      card.appendChild(promptActions);
+      card.appendChild(rateForm);
+      backdrop.appendChild(card);
+
+      document.body.style.overflow = 'hidden';
+      document.body.appendChild(backdrop);
+      document.addEventListener('keydown', onModalKeydown);
+      shareBtn.focus();
+      return backdrop;
+    }
+
+    if (shareRatePageId === 'home' && window.location.protocol !== 'file:' && !isShareRateBot && !isShareRateCoolingDown()) {
+      let visibleAccumMs = 0;
+      let visibleStartMs = document.hidden ? 0 : Date.now();
+      let promptTimer = null;
+
+      function clearPromptTimer() {
+        if (promptTimer !== null) {
+          clearTimeout(promptTimer);
+          promptTimer = null;
+        }
+      }
+
+      function scheduleRemaining() {
+        clearPromptTimer();
+        if (document.hidden || isShareRateCoolingDown()) return;
+        const remaining = Math.max(0, SHARE_RATE_DELAY_MS - visibleAccumMs);
+        visibleStartMs = Date.now();
+        promptTimer = setTimeout(function () {
+          promptTimer = null;
+          try {
+            if (!document.hidden && canTriggerShareRatePrompt()) {
+              openShareRateModal();
+            }
+          } catch (_) {}
+        }, remaining);
+      }
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          if (visibleStartMs > 0) {
+            visibleAccumMs += Math.max(0, Date.now() - visibleStartMs);
+            visibleStartMs = 0;
+          }
+          clearPromptTimer();
+        } else {
+          scheduleRemaining();
+        }
+      });
+
+      scheduleRemaining();
+    }
+
+    window.amaesPortal = Object.assign(window.amaesPortal || {}, {
+      SHARE_RATE_COOLDOWN_MS: SHARE_RATE_COOLDOWN_MS,
+      SHARE_RATE_DELAY_MS: SHARE_RATE_DELAY_MS,
+      canTriggerShareRatePrompt: canTriggerShareRatePrompt,
+      openShareRateModal: openShareRateModal
+    });
+  } catch (_) {}
 }());
