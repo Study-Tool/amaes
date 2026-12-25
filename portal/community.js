@@ -869,40 +869,55 @@
     const now = Date.now();
     const mem = apiMemoryCache.get(path);
     if (mem && (now - mem.ts) <= ttlMs) return mem.data;
-    try {
-      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(API_CACHE_PREFIX + path) : null;
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (parsed && Number.isFinite(parsed.ts) && (now - parsed.ts) <= ttlMs) {
-        apiMemoryCache.set(path, parsed);
-        return parsed.data;
-      }
-    } catch (_) {}
+    const isSharedSummary = path.indexOf('/v1/community/summary') === 0;
+    const stores = [];
+    if (isSharedSummary) {
+      try { if (typeof localStorage !== 'undefined') stores.push(localStorage); } catch (_) {}
+    }
+    try { if (typeof sessionStorage !== 'undefined') stores.push(sessionStorage); } catch (_) {}
+    for (let i = 0; i < stores.length; i += 1) {
+      try {
+        const raw = stores[i].getItem(API_CACHE_PREFIX + path);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && Number.isFinite(parsed.ts) && (now - parsed.ts) <= ttlMs) {
+          apiMemoryCache.set(path, parsed);
+          return parsed.data;
+        }
+      } catch (_) {}
+    }
     return null;
   }
 
   function writeApiCache(path, data) {
     const entry = { ts: Date.now(), data: data };
     apiMemoryCache.set(path, entry);
+    const str = JSON.stringify(entry);
     try {
       if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem(API_CACHE_PREFIX + path, JSON.stringify(entry));
+        sessionStorage.setItem(API_CACHE_PREFIX + path, str);
+      }
+      if (path.indexOf('/v1/community/summary') === 0 && typeof localStorage !== 'undefined') {
+        localStorage.setItem(API_CACHE_PREFIX + path, str);
       }
     } catch (_) {}
   }
 
   function invalidateApiCache() {
     apiMemoryCache.clear();
-    try {
-      if (typeof sessionStorage !== 'undefined') {
-        for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
-          const k = sessionStorage.key(i);
+    const stores = [];
+    try { if (typeof sessionStorage !== 'undefined') stores.push(sessionStorage); } catch (_) {}
+    try { if (typeof localStorage !== 'undefined') stores.push(localStorage); } catch (_) {}
+    stores.forEach(function (st) {
+      try {
+        for (let i = st.length - 1; i >= 0; i -= 1) {
+          const k = st.key(i);
           if (k && k.indexOf(API_CACHE_PREFIX) === 0) {
-            sessionStorage.removeItem(k);
+            st.removeItem(k);
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    });
   }
 
   function apiFetch(path, options) {
@@ -921,7 +936,9 @@
     }
 
     const headers = Object.assign({ Accept: 'application/json' }, opts.headers || {});
-    const sess = loadGuestSession();
+    // Avoid attaching custom X-AMAES-Guest-Session header on anonymous public GETs (summary/gifs) to prevent wasted CORS OPTIONS preflight Worker invocations
+    const needsGuestHeader = method !== 'GET' || path.indexOf('/v1/comments') === 0 || path.indexOf('/v1/requests') === 0;
+    const sess = needsGuestHeader ? loadGuestSession() : null;
     if (sess && sess.sessionToken) {
       headers['X-AMAES-Guest-Session'] = sess.sessionToken;
     }

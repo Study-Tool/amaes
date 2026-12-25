@@ -546,7 +546,12 @@
         .then(function (data) {
           if (!data || data.ok !== true) throw new Error('Invalid response');
           writeChoice(choice);
-          try { sessionStorage.removeItem('amaes_cache_ratings_v1'); } catch (_) {}
+          if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.clearPortalCache === 'function') {
+            window.amaesPortal.clearPortalCache('amaes_cache_ratings_v1');
+          } else {
+            try { localStorage.removeItem('amaes_cache_ratings_v1'); } catch (_) {}
+            try { sessionStorage.removeItem('amaes_cache_ratings_v1'); } catch (_) {}
+          }
           if (typeof data.yes === 'number' && typeof data.no === 'number') {
             updateSummaryText(data.yes, data.no);
           }

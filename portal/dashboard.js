@@ -855,7 +855,7 @@
     }
   }
 
-  async function runChecks() {
+  async function runChecks(forceRefresh) {
     const dot = document.getElementById('relayDot');
     const statusText = document.getElementById('statusText');
     const latencyEl = document.getElementById('relayLatency');
@@ -866,17 +866,28 @@
     if (extText) extText.textContent = extVer ? 'v' + extVer + ' Active' : 'Not installed';
 
     try {
-      const res = await fetch(RELAY_URL + '/v1/config', { cache: 'no-cache' });
+      let cfg = null;
+      if (!forceRefresh && window.amaesPortal && typeof window.amaesPortal.getRelayConfig === 'function') {
+        cfg = await window.amaesPortal.getRelayConfig(false);
+      }
+      if (!cfg) {
+        const res = await fetch(RELAY_URL + '/v1/config', { cache: forceRefresh ? 'no-cache' : 'default' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        cfg = await res.json();
+        if (window.amaesPortal && typeof window.amaesPortal.writePortalCache === 'function') {
+          window.amaesPortal.writePortalCache('amaes_cache_config_v1', cfg);
+        }
+      }
       const ms = Math.round(performance.now() - t0);
       latencyEl.textContent = ms + ' ms';
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const cfg = await res.json();
       dot.className = 'status-dot-sm is-ok';
       statusText.textContent = 'Service Online';
       document.getElementById('dashVersionBadge').textContent = 'v' + (cfg.latestVersion || BUILD_VERSION);
       document.getElementById('minVerBadge').textContent = 'min v' + (cfg.minVersion || '0.1.0');
       appendLog('Service check OK (' + ms + ' ms) — latest v' + (cfg.latestVersion || BUILD_VERSION), 'is-ok');
     } catch (err) {
+      const ms = Math.round(performance.now() - t0);
+      latencyEl.textContent = ms + ' ms';
       dot.className = 'status-dot-sm is-err';
       statusText.textContent = 'Service Unreachable';
       appendLog('Service check failed: ' + err.message, 'is-err');
@@ -1143,11 +1154,24 @@
     const localUrl = isFile ? 'data/portal-stats.json' : '/data/portal-stats.json';
     const remoteUrl = RELAY_URL + '/v1/portal-stats';
 
+    const cachedRemote = (!isFile && !bypassCache && window.amaesPortal && typeof window.amaesPortal.readPortalCache === 'function')
+      ? window.amaesPortal.readPortalCache('amaes_cache_stats_v1', 5 * 60 * 1000)
+      : null;
+
     const results = await Promise.allSettled([
       fetch(localUrl, { cache: 'no-cache', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }),
       isFile
         ? Promise.resolve(null)
-        : fetch(remoteUrl, { cache: bypassCache ? 'no-store' : 'default', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; })
+        : (cachedRemote
+          ? Promise.resolve(cachedRemote)
+          : fetch(remoteUrl, { cache: bypassCache ? 'no-store' : 'default', headers: { Accept: 'application/json' } })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (d) {
+                if (d && window.amaesPortal && typeof window.amaesPortal.writePortalCache === 'function') {
+                  window.amaesPortal.writePortalCache('amaes_cache_stats_v1', d);
+                }
+                return d;
+              }))
     ]);
 
     const localData = results[0].status === 'fulfilled' ? results[0].value : null;
@@ -1188,12 +1212,12 @@
   }
 
   document.getElementById('refreshBtn').addEventListener('click', function () {
-    runChecks();
+    runChecks(true);
     loadCatalog();
     loadTrafficMetrics(true);
     if (activeCourseCode) loadCourse(activeCourseCode, null, false);
   });
-  document.addEventListener('amaes-toolkit-detected', runChecks);
+  document.addEventListener('amaes-toolkit-detected', function () { runChecks(false); });
   document.addEventListener('amaes-portal-stats-updated', function () {
     loadTrafficMetrics(true);
   });

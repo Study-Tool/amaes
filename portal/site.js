@@ -8,29 +8,37 @@
   const REL_ROOT = (rootMeta && rootMeta.getAttribute('content') || '.').replace(/\/+$/, '');
   let latestVersion = BUILD_VERSION;
 
-  function readSessionCache(key, ttlMs) {
-    try {
-      const raw = sessionStorage.getItem(key);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object' || !Number.isFinite(parsed.ts)) return null;
-      if (Date.now() - parsed.ts > ttlMs) return null;
-      return parsed.data;
-    } catch (_) {
-      return null;
+  function readPortalCache(key, ttlMs) {
+    const stores = [];
+    try { if (typeof localStorage !== 'undefined') stores.push(localStorage); } catch (_) {}
+    try { if (typeof sessionStorage !== 'undefined') stores.push(sessionStorage); } catch (_) {}
+    for (let i = 0; i < stores.length; i += 1) {
+      try {
+        const raw = stores[i].getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !Number.isFinite(parsed.ts)) continue;
+        if (Date.now() - parsed.ts <= ttlMs) return parsed.data;
+      } catch (_) {}
     }
+    return null;
   }
 
-  function writeSessionCache(key, data) {
-    try {
-      sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), data: data }));
-    } catch (_) {}
+  function writePortalCache(key, data) {
+    const str = JSON.stringify({ ts: Date.now(), data: data });
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, str); } catch (_) {}
+    try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(key, str); } catch (_) {}
+  }
+
+  function clearPortalCache(key) {
+    try { if (typeof localStorage !== 'undefined') localStorage.removeItem(key); } catch (_) {}
+    try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key); } catch (_) {}
   }
 
   let sharedRelayConfigPromise = null;
   function getRelayConfig(forceRefresh) {
     if (!forceRefresh) {
-      const cached = readSessionCache('amaes_cache_config_v1', 10 * 60 * 1000);
+      const cached = readPortalCache('amaes_cache_config_v1', 30 * 60 * 1000);
       if (cached) return Promise.resolve(cached);
       if (sharedRelayConfigPromise) return sharedRelayConfigPromise;
     }
@@ -38,13 +46,13 @@
       return Promise.resolve(null);
     }
     sharedRelayConfigPromise = fetch(`${RELAY_BASE_URL}/v1/config`, {
-      cache: 'default',
+      cache: forceRefresh ? 'no-cache' : 'default',
       headers: { Accept: 'application/json' }
     })
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (cfg) {
         if (cfg && typeof cfg === 'object') {
-          writeSessionCache('amaes_cache_config_v1', cfg);
+          writePortalCache('amaes_cache_config_v1', cfg);
           return cfg;
         }
         sharedRelayConfigPromise = null;
@@ -970,7 +978,7 @@
         try { document.dispatchEvent(new CustomEvent('amaes-portal-stats-updated', { detail: data })); } catch (_) {}
       };
       if (!bypassCache) {
-        const cachedStats = readSessionCache('amaes_cache_stats_v1', 5 * 60 * 1000);
+        const cachedStats = readPortalCache('amaes_cache_stats_v1', 5 * 60 * 1000);
         if (cachedStats) {
           applyStats(cachedStats);
           return;
@@ -983,7 +991,7 @@
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (data) {
           if (!data || !data.months || typeof data.months !== 'object') return;
-          writeSessionCache('amaes_cache_stats_v1', data);
+          writePortalCache('amaes_cache_stats_v1', data);
           applyStats(data);
         })
         .catch(function () {});
@@ -1100,13 +1108,13 @@
     const homeReqsEl = document.getElementById('homeTopRequests');
     if ((homeActiveEl || homeReqsEl) && window.location.protocol !== 'file:') {
       const loadHomeCommunity = function () {
-        const cachedSummary = readSessionCache('amaes_api_cache:/v1/community/summary', 120 * 1000);
+        const cachedSummary = readPortalCache('amaes_api_cache:/v1/community/summary', 120 * 1000);
         const summaryPromise = cachedSummary
           ? Promise.resolve(cachedSummary)
           : fetch(`${RELAY_BASE_URL}/v1/community/summary`, { headers: { Accept: 'application/json' } })
               .then(function (r) { return r.ok ? r.json() : null; })
               .then(function (d) {
-                if (d) writeSessionCache('amaes_api_cache:/v1/community/summary', d);
+                if (d) writePortalCache('amaes_api_cache:/v1/community/summary', d);
                 return d;
               })
               .catch(function () { return null; });
@@ -3179,7 +3187,7 @@
 
     function getRatingsSummary(forceRefresh) {
       if (!forceRefresh) {
-        const cached = readSessionCache('amaes_cache_ratings_v1', 5 * 60 * 1000);
+        const cached = readPortalCache('amaes_cache_ratings_v1', 10 * 60 * 1000);
         if (cached) return Promise.resolve(cached);
         if (sharedRatingsSummaryPromise) return sharedRatingsSummaryPromise;
       }
@@ -3191,7 +3199,7 @@
       })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          if (d) writeSessionCache('amaes_cache_ratings_v1', d);
+          if (d) writePortalCache('amaes_cache_ratings_v1', d);
           return d;
         })
         .catch(function () {
@@ -4061,7 +4069,7 @@
           .then(function (data) {
             if (!data || data.ok !== true) throw new Error('Unexpected response');
             markSiteRated(selectedScore);
-            try { sessionStorage.removeItem('amaes_cache_ratings_v1'); } catch (_) {}
+            clearPortalCache('amaes_cache_ratings_v1');
             sharedRatingsSummaryPromise = null;
             applySiteRatingUi({ count: data.count, average: data.average });
             starsGroup.hidden = true;
@@ -4395,6 +4403,10 @@
       getStorageConsent: getStorageConsent,
       setStorageConsent: setStorageConsent,
       openStorageNotice: openStorageNotice,
+      getRelayConfig: getRelayConfig,
+      readPortalCache: readPortalCache,
+      writePortalCache: writePortalCache,
+      clearPortalCache: clearPortalCache,
       loadTurnstile: loadTurnstileScript,
       getTurnstileSiteKey: getTurnstileSiteKey,
       getRatingsSummary: getRatingsSummary
