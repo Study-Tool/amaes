@@ -7501,20 +7501,69 @@ textarea:focus-visible,
 .hero-ratings-stars {
   color: #fbbf24;
   display: inline-flex;
-  gap: 3px;
+  gap: 2px;
+}
+
+.hero-ratings-star-btn {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  padding: 4px 3px;
+  transition: transform .12s ease;
+}
+
+.hero-ratings-star-btn:hover {
+  transform: scale(1.14);
 }
 
 .hero-ratings-star {
   fill: none;
-  height: 14px;
+  height: 17px;
   stroke: var(--muted);
   stroke-width: 1.8;
-  width: 14px;
+  transition: fill .12s ease, stroke .12s ease;
+  width: 17px;
 }
 
+.hero-ratings-star-btn.is-filled .hero-ratings-star,
 .hero-ratings-star.is-filled {
   fill: #fbbf24;
   stroke: #fbbf24;
+}
+
+.discussion-search-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+
+.discussion-search-input {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  flex: 1 1 auto;
+  font-family: inherit;
+  font-size: max(14px, .92rem);
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
+.discussion-search-input:focus {
+  border-color: var(--line-strong);
+  outline: none;
+}
+
+@media (max-width: 768px) {
+  .discussion-search-input {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
 }
 
 .hero-ratings-count {

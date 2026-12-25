@@ -11,6 +11,11 @@
   ! Cache-Control
   Cache-Control: public, max-age=604800
 
+/sw.js
+  ! Cache-Control
+  Cache-Control: no-cache, must-revalidate
+  Service-Worker-Allowed: /
+
 /site.webmanifest
   ! Cache-Control
   Cache-Control: public, max-age=86400

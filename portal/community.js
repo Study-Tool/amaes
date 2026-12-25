@@ -1442,6 +1442,7 @@
 
   let currentSort = 'top';
   let activeFlairFilter = 'all';
+  let commentSearchQuery = '';
   let loadedComments = [];
   let hasMounted = false;
   let collapsedSet = new Set();
@@ -2606,6 +2607,25 @@
 
     const rootMedia = createMediaControls(msgEl);
 
+    if (!isSiteForum) {
+      const flagWrongBtn = document.createElement('button');
+      flagWrongBtn.type = 'button';
+      flagWrongBtn.className = 'button outline compact-btn flag-wrong-preset-btn';
+      flagWrongBtn.textContent = 'Flag Wrong Answer';
+      flagWrongBtn.title = 'Prefill a wrong or outdated answer report';
+      flagWrongBtn.addEventListener('click', function () {
+        const current = textarea.value.trim();
+        const tag = '[Wrong Answer]';
+        if (current.indexOf(tag) === -1) {
+          textarea.value = current ? (tag + ' ' + current + ' — Expected: ') : (tag + ' #');
+        }
+        try { textarea.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+        textarea.focus();
+        try { textarea.setSelectionRange(textarea.value.length, textarea.value.length); } catch (_) {}
+      });
+      rootMedia.bar.appendChild(flagWrongBtn);
+    }
+
     textarea.addEventListener('input', function () {
       counter.textContent = textarea.value.length + ' / 600';
     });
@@ -2674,6 +2694,36 @@
       renderFlairFilterBar();
     }
 
+    const searchRow = document.createElement('div');
+    searchRow.className = 'discussion-search-row';
+    const discSearchInput = document.createElement('input');
+    discSearchInput.type = 'search';
+    discSearchInput.id = 'discussionSearchInput';
+    discSearchInput.className = 'discussion-search-input';
+    discSearchInput.placeholder = isSiteForum
+      ? 'Search threads, replies, or guest handles...'
+      : ('Search ' + subjectCode + ' discussion...');
+    discSearchInput.setAttribute('aria-label', isSiteForum ? 'Search forum discussions' : ('Search ' + subjectCode + ' discussion'));
+    const discSearchClear = document.createElement('button');
+    discSearchClear.type = 'button';
+    discSearchClear.className = 'button outline compact-btn';
+    discSearchClear.textContent = 'Clear';
+    discSearchClear.hidden = true;
+    discSearchInput.addEventListener('input', function () {
+      commentSearchQuery = discSearchInput.value.trim().toLowerCase();
+      discSearchClear.hidden = !commentSearchQuery;
+      renderCommentsList();
+    });
+    discSearchClear.addEventListener('click', function () {
+      discSearchInput.value = '';
+      commentSearchQuery = '';
+      discSearchClear.hidden = true;
+      renderCommentsList();
+      discSearchInput.focus();
+    });
+    searchRow.appendChild(discSearchInput);
+    searchRow.appendChild(discSearchClear);
+
     const listEl = document.createElement('div');
     listEl.className = 'comment-thread-list';
     listEl.id = 'discussionList';
@@ -2701,6 +2751,9 @@
           subjectCode = ch.code;
           activeFlairFilter = 'all';
           selectedFlair = '';
+          commentSearchQuery = '';
+          discSearchInput.value = '';
+          discSearchClear.hidden = true;
           collapsedSet.clear();
           autoCollapsedInitialized.clear();
           channelBar.querySelectorAll('[data-forum-channel]').forEach(function (b) {
@@ -2729,6 +2782,7 @@
     section.appendChild(checkinHost);
     section.appendChild(form);
     if (flairFilterBar) section.appendChild(flairFilterBar);
+    section.appendChild(searchRow);
     section.appendChild(listEl);
 
     syncRootInlineBar();
@@ -3212,9 +3266,22 @@
       }
     });
 
+    function nodeMatchesSearch(node, query) {
+      if (!query) return true;
+      const hay = [node.title || '', node.body || '', node.flair || '', node.nickname || ''].join(' ').toLowerCase();
+      if (hay.indexOf(query) !== -1) return true;
+      if (Array.isArray(node.children)) {
+        for (let i = 0; i < node.children.length; i += 1) {
+          if (nodeMatchesSearch(node.children[i], query)) return true;
+        }
+      }
+      return false;
+    }
+
     const pinnedRoots = [];
     const regularRoots = [];
     allRoots.forEach(function (root) {
+      if (!nodeMatchesSearch(root, commentSearchQuery)) return;
       if (root.isPinned) {
         if (activeFlairFilter === 'all' || root.flair === activeFlairFilter) pinnedRoots.push(root);
       } else {
@@ -3225,7 +3292,9 @@
     if (pinnedRoots.length === 0 && regularRoots.length === 0) {
       const emptyFilter = document.createElement('div');
       emptyFilter.className = 'empty-state';
-      emptyFilter.textContent = 'No threads tagged "' + activeFlairFilter + '" yet.';
+      emptyFilter.textContent = commentSearchQuery
+        ? ('No posts matched "' + commentSearchQuery + '".')
+        : ('No threads tagged "' + activeFlairFilter + '" yet.');
       listEl.appendChild(emptyFilter);
       return;
     }

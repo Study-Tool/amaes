@@ -3143,18 +3143,50 @@
 
       const starsRow = document.createElement('div');
       starsRow.className = 'hero-ratings-stars';
-      starsRow.setAttribute('aria-hidden', 'true');
-      for (let i = 1; i <= 5; i += 1) {
-        if (typeof document.createElementNS === 'function') {
-          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          svg.setAttribute('viewBox', '0 0 24 24');
-          svg.setAttribute('class', 'hero-ratings-star' + (i <= filledStars ? ' is-filled' : ''));
-          const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-          poly.setAttribute('points', '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2');
-          svg.appendChild(poly);
-          starsRow.appendChild(svg);
-        }
+      starsRow.setAttribute('role', 'group');
+      starsRow.setAttribute('aria-label', 'Click a star to rate AMAES Toolkit');
+      const starBtns = [];
+      let heroHover = 0;
+
+      function syncHeroStars() {
+        const lit = heroHover > 0 ? heroHover : filledStars;
+        starBtns.forEach(function (btn, idx) {
+          btn.classList.toggle('is-filled', (idx + 1) <= lit);
+        });
       }
+
+      for (let i = 1; i <= 5; i += 1) {
+        (function (starVal) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hero-ratings-star-btn' + (starVal <= filledStars ? ' is-filled' : '');
+          btn.setAttribute('data-hero-star', String(starVal));
+          btn.setAttribute('aria-label', 'Rate ' + starVal + (starVal === 1 ? ' star' : ' stars'));
+          if (typeof document.createElementNS === 'function') {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('class', 'hero-ratings-star');
+            const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+            poly.setAttribute('points', '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2');
+            svg.appendChild(poly);
+            btn.appendChild(svg);
+          }
+          btn.addEventListener('mouseenter', function () {
+            heroHover = starVal;
+            syncHeroStars();
+          });
+          btn.addEventListener('click', function () {
+            openShareRateModal('rate', starVal);
+          });
+          starBtns.push(btn);
+          starsRow.appendChild(btn);
+        }(i));
+      }
+      starsRow.addEventListener('mouseleave', function () {
+        heroHover = 0;
+        syncHeroStars();
+      });
 
       const countEl = document.createElement('div');
       countEl.className = 'hero-ratings-count';
@@ -3434,10 +3466,17 @@
       return bar;
     }
 
-    function openShareRateModal(initialView) {
+    function openShareRateModal(initialView, preselectScore) {
       if (!document || typeof document.createElement !== 'function' || !document.body) return null;
       closeSitePromptBar();
-      if (document.getElementById('amaesShareRateModal')) return null;
+      const existingModal = document.getElementById('amaesShareRateModal');
+      if (existingModal) {
+        if (typeof preselectScore === 'number' && preselectScore >= 1 && preselectScore <= 5) {
+          existingModal.remove();
+        } else {
+          return null;
+        }
+      }
 
       const prevActive = document.activeElement;
       const backdrop = document.createElement('div');
@@ -3933,6 +3972,9 @@
       document.addEventListener('keydown', onModalKeydown);
       if (initialView === 'rate') {
         openRateView();
+        if (typeof preselectScore === 'number' && Number.isInteger(preselectScore) && preselectScore >= 1 && preselectScore <= 5 && getSavedSiteRating() === null) {
+          setSelectedScore(preselectScore);
+        }
       } else if (initialView === 'share') {
         openShareView();
       } else {
@@ -4189,6 +4231,20 @@
       getStorageConsent() === null
     ) {
       openStorageNotice({ preferences: false });
+    }
+
+    // Register lightweight offline PWA Service Worker for visited course pages & static bundles
+    if (
+      shareRatePageId !== 'mod' &&
+      typeof navigator !== 'undefined' &&
+      'serviceWorker' in navigator &&
+      navigator.serviceWorker &&
+      typeof navigator.serviceWorker.register === 'function' &&
+      (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+      });
     }
 
     window.amaesPortal = Object.assign(window.amaesPortal || {}, {
