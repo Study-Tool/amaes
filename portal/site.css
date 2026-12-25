@@ -6958,3 +6958,84 @@ textarea:focus-visible,
   border-color: rgba(248, 113, 113, .45);
   color: #f87171;
 }
+
+/* ==========================================================================
+   iOS Safari Safe Areas, Anti-Auto-Zoom & 44px Mobile Touch Targets
+   ========================================================================== */
+@supports (padding: env(safe-area-inset-left)) {
+  .topbar {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+
+  .sticky-qa-search {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .site-footer {
+    padding-bottom: max(28px, calc(18px + env(safe-area-inset-bottom)));
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+
+  .back-to-top-btn {
+    bottom: max(20px, calc(16px + env(safe-area-inset-bottom)));
+    right: max(20px, calc(16px + env(safe-area-inset-right)));
+  }
+}
+
+@media (max-width: 768px) {
+  /* Prevent iOS Safari input auto-zoom on tap (<16px triggers viewport zoom) */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea,
+  .course-search-row input,
+  .question-filter-bar input[type="search"],
+  .sticky-qa-inner .big-search-wrap input {
+    font-size: max(16px, 1rem);
+  }
+
+  /* Apple HIG 44x44px minimum touch targets on mobile controls without overflow */
+  .brand,
+  .topbar .theme-toggle-btn,
+  .topbar .nav-toggle-btn,
+  .top-links .github-link,
+  .button,
+  .compact-btn,
+  .qa-filter-pill,
+  .qa-copy-btn,
+  .qa-discuss-btn,
+  .qa-page-link,
+  .course-view-tab,
+  .sort-tab,
+  .search-scope-tab,
+  .search-clear-btn,
+  .metrics-subject-chip,
+  .hero-visits-link,
+  .save-course-btn,
+  .site-footer a,
+  .course-breadcrumbs a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .topbar .theme-toggle-btn,
+  .topbar .nav-toggle-btn,
+  .qa-copy-btn,
+  .qa-discuss-btn,
+  .qa-page-link,
+  .search-clear-btn {
+    justify-content: center;
+    min-width: 44px;
+  }
+
+  .qa-filter-pill,
+  .course-view-tab,
+  .sort-tab,
+  .search-scope-tab {
+    padding-bottom: 10px;
+    padding-top: 10px;
+  }
+}

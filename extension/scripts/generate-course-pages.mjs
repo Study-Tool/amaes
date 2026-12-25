@@ -938,7 +938,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
   <meta name="keywords" content="${escapeHtml(keywordsList)}">
@@ -1231,7 +1231,7 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
   <meta name="keywords" content="AMAES uncategorized answers, uncategorized study archive, AMAOEd study archive, AMAES Toolkit">
@@ -1458,7 +1458,7 @@ function renderCoursesIndex(
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
   <meta name="keywords" content="AMAOEd courses, AMAES Moodle answers, IT6205A, CS6204, ITE6200, GE6101, AMAES answer bank, AMAES Toolkit">
@@ -1657,7 +1657,7 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
   <meta name="keywords" content="AMAOEd programs, BSIT courses, BSCS courses, BSBA BSA courses, BSCpE ECE EE, AMA Senior High School, SHS STEM ABM HUMSS GAS TVL-ICT, AMAES Toolkit">
@@ -1825,7 +1825,7 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
   <meta name="keywords" content="AMA Senior High School, AMA OEd SHS, Grade 11 subjects, Grade 12 subjects, STEM ABM HUMSS GAS TVL-ICT, AMAES Toolkit">
@@ -1966,7 +1966,7 @@ function renderProgramDetail(
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDesc)}">
   <meta name="keywords" content="${escapeHtml(`${program.name}, ${program.shortName || ''}, AMAOEd ${program.shortName || ''}, AMAES Toolkit`)}">
