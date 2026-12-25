@@ -12,25 +12,45 @@
   const STORAGE_CONSENT_KEY = 'amaes_storage_consent_v1';
 
   const ADJECTIVES = [
-    'Astig', 'Bibo', 'Bongga', 'Charot', 'Chill', 'Dasurv', 'Gising', 'Kalma',
-    'Lodi', 'Lutang', 'Mabait', 'Mabilis', 'Mainit', 'Maliksi', 'Masipag',
-    'Matalino', 'Petmalu', 'Presko', 'Puyat', 'Sabaw', 'Sakto', 'SanaAll',
-    'Sigla', 'Sipag', 'Solid', 'Sulit', 'Swabe', 'Swerte', 'Werpa'
+    'Abala', 'Alerto', 'Aligaga', 'Antok', 'Astig', 'Bagets', 'Bibo', 'Bida',
+    'Bigatin', 'Bongga', 'Busog', 'Charot', 'Chika', 'Chill', 'Dalisay', 'Dasurv',
+    'Diskarte', 'EdiWow', 'Forda', 'Galing', 'Ganado', 'Gising', 'Goods', 'Gutom',
+    'Handa', 'Hataw', 'Hirit', 'Jolly', 'Kabado', 'Kalma', 'Kaya', 'Kikay',
+    'Kilig', 'Kulit', 'Kuwela', 'Laban', 'Lakas', 'Lamig', 'Laro', 'Legit',
+    'Likas', 'Lodi', 'Lutang', 'Mabait', 'Mabilis', 'Mabisa', 'Mabuhay', 'Magaling',
+    'Magiting', 'Mahinahon', 'Mahusay', 'Mainit', 'Maingat', 'Malakas', 'Malamig', 'Malaya',
+    'Maliksi', 'Malinaw', 'Masaya', 'Masigla', 'Masipag', 'Matalas', 'Matalino', 'Matapang',
+    'Matatag', 'Matibay', 'Matinik', 'Matulin', 'Ngiti', 'Panalo', 'Pasado', 'Petmalu',
+    'Pino', 'Polido', 'Presko', 'Puyat', 'Rakista', 'Sabaw', 'Sakto', 'SanaAll',
+    'Seryoso', 'Sigla', 'Sigurado', 'Siklab', 'Simple', 'Sipag', 'Solid', 'Solido',
+    'Subok', 'Sulit', 'Super', 'Swabe', 'Swerte', 'Tahimik', 'Tapang', 'Tapat',
+    'Tunay', 'Wagi', 'Wais', 'Werpa'
   ];
   const NOUNS = [
-    // Pet nicknames
-    'Bantay', 'Brownie', 'Blackie', 'Whitey', 'Muning', 'Mingming', 'Tagpi',
-    'Bogart', 'Aspin', 'Puspin',
-    // Classic Pinoy palayaw & celeb-style monikers
-    'Bossing', 'Idol', 'Master', 'Marites', 'JunJun', 'Totoy', 'Beshy',
-    'Mamshie', 'Ninong', 'Tito', 'Tita', 'Tropa',
-    // Philippine wildlife & nature
-    'Tarsier', 'Tamaraw', 'Agila', 'Haribon', 'Kalabaw', 'Pawikan',
-    'Butanding', 'Maya', 'Pilandok', 'Lawin', 'Dugong', 'Alitaptap', 'Tuko',
-    // Pinoy food, merienda & campus icons
-    'Taho', 'Siomai', 'Pandesal', 'Turon', 'Lumpia', 'Adobo', 'Sinigang',
-    'Sisig', 'KwekKwek', 'Fishball', 'Tapsilog', 'HaloHalo', 'Pancit',
-    'Bibingka', 'Puto', 'Kape', 'Tsinelas'
+    // Pet nicknames (20)
+    'Aspin', 'Bantay', 'Blackie', 'Bogart', 'Brownie', 'Bruno', 'Choco', 'Cookie',
+    'Kuting', 'Max', 'Mingming', 'Mocha', 'Muning', 'Oreo', 'Princess', 'Puspin',
+    'Puti', 'Snowy', 'Tagpi', 'Toby',
+    // Classic Pinoy palayaw & celeb-style monikers (28)
+    'Ate', 'Bebe', 'Besh', 'Beshy', 'Boss', 'Bossing', 'Bunso', 'Dodong',
+    'Idol', 'Inday', 'JunJun', 'Kabayan', 'Kapatid', 'Kosa', 'Kuya', 'Mamshie',
+    'Mare', 'Marites', 'Master', 'Nene', 'Ninang', 'Ninong', 'Pare', 'Tita',
+    'Tito', 'Toto', 'Totoy', 'Tropa',
+    // Philippine wildlife & nature (26)
+    'Agila', 'Alitaptap', 'Amihan', 'BaboyRamo', 'Bakunawa', 'Bangus', 'Butanding', 'Diwata',
+    'Dugong', 'Habagat', 'Haribon', 'Kagwang', 'Kalabaw', 'Kalapati', 'Kambing', 'Lawin',
+    'Maya', 'Musang', 'Palaka', 'Paruparo', 'Pawikan', 'Pilandok', 'Sampaguita', 'Tamaraw',
+    'Tarsier', 'Tuko',
+    // Pinoy food & merienda (46)
+    'Adobo', 'ArrozCaldo', 'Balut', 'Bananacue', 'Bibingka', 'Biko', 'Buko', 'Bulalo',
+    'Camote', 'Champorado', 'Chicharon', 'Empanada', 'Ensaymada', 'Fishball', 'HaloHalo', 'Isaw',
+    'Kaldereta', 'Kape', 'KareKare', 'Kikiam', 'KwekKwek', 'Laing', 'Lechon', 'Lomi',
+    'Longganisa', 'Lumpia', 'Maja', 'Mami', 'Palabok', 'Pancit', 'Pandesal', 'Pares',
+    'Puto', 'Sago', 'Sardinas', 'Sinigang', 'Siomai', 'Siopao', 'Sisig', 'Suman',
+    'Taho', 'Tapsilog', 'Tinola', 'Tocino', 'Turon', 'Ube',
+    // Campus, street & cultural icons (15)
+    'BahayKubo', 'Balisong', 'Bangka', 'Barong', 'Jeepney', 'Kalesa', 'Kariton', 'Kuliglig',
+    'Parol', 'Pedicab', 'SariSari', 'Tambay', 'Traysikel', 'Tsinelas', 'Vinta'
   ];
 
   let memoryState = {
