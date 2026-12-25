@@ -3705,7 +3705,17 @@
         selectedScore = val;
         updateStarVisuals();
         if (feedbackWrap) {
-          feedbackWrap.hidden = !(val >= 1 && val <= 3);
+          const isValid = val >= 1 && val <= 5;
+          feedbackWrap.hidden = !isValid;
+          if (isValid) {
+            if (val <= 3) {
+              feedbackLabel.textContent = 'What could we improve? (optional)';
+              feedbackInput.placeholder = 'Missing a course, wrong answer, layout issue, or suggestion...';
+            } else {
+              feedbackLabel.textContent = 'What did you like most? (optional)';
+              feedbackInput.placeholder = 'Quick note or feedback about AMAES Toolkit...';
+            }
+          }
         }
         if (val >= 1 && val <= 5 && !rateTsToken) {
           mountRateTurnstile();
@@ -4027,7 +4037,7 @@
         statusEl.classList.remove('is-err', 'is-ok');
 
         const payload = { score: selectedScore };
-        const fbVal = selectedScore <= 3 ? String(feedbackInput.value || '').trim() : '';
+        const fbVal = String(feedbackInput.value || '').trim();
         if (fbVal) {
           payload.feedback = fbVal;
           payload.pagePath = (window.location && window.location.pathname) || '/';
