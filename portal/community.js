@@ -3443,7 +3443,51 @@
     }
   }
 
+  function applyCommentsPayload(data) {
+    if (data.turnstileSiteKey) setSiteKey(data.turnstileSiteKey);
+    gifPickerEnabled = Boolean(data.gifPickerEnabled);
+    requireImagePreApproval = Boolean(data.requireImagePreApproval);
+    isCommunityPaused = Boolean(data.communityReadOnly);
+    communityPauseReason = String(data.pauseReason || '');
+    const banner = document.getElementById('discussionPauseBanner');
+    if (banner) {
+      banner.hidden = !isCommunityPaused;
+      banner.textContent = isCommunityPaused
+        ? (communityPauseReason || 'Community posting is temporarily paused \u2014 browsing all course answers still works 100%.')
+        : '';
+    }
+    loadedComments = Array.isArray(data.comments) ? data.comments : [];
+    renderCommentsList();
+  }
+
   function fetchComments() {
+    if (window.location.protocol === 'file:' || isSiteForum || /^#comment-/.test(window.location.hash || '')) {
+      fetchCommentsFromRelay();
+      return;
+    }
+    // Course pages: use the shared (cached) community summary to skip the
+    // /v1/comments request entirely when this course has zero comments.
+    apiFetch('/v1/community/summary')
+      .then(function (res) {
+        const d = res && res.ok ? res.data : null;
+        const counts = d && d.subjectCommentCounts;
+        if (counts && typeof counts === 'object' && Number(counts[subjectCode] || 0) === 0) {
+          applyCommentsPayload({
+            comments: [],
+            turnstileSiteKey: d.turnstileSiteKey,
+            gifPickerEnabled: d.gifPickerEnabled,
+            requireImagePreApproval: d.requireImagePreApproval,
+            communityReadOnly: d.communityReadOnly,
+            pauseReason: d.pauseReason
+          });
+          return;
+        }
+        fetchCommentsFromRelay();
+      })
+      .catch(function () { fetchCommentsFromRelay(); });
+  }
+
+  function fetchCommentsFromRelay() {
     if (window.location.protocol === 'file:') {
       const listEl = document.getElementById('discussionList');
       if (listEl) {
