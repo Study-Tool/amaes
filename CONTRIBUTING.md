@@ -6,16 +6,11 @@ Contributions to the extension, static web portal, documentation, and verificati
 
 ## 1. Contributor Identity & OPSEC Rules
 
-All commits to `Study-Tool/amaes` (and `Study-Tool/database`) must use the neutral project identity and contain zero generic emojis or personal paths/usernames:
+Outside contributors should keep their **own** Git author and committer identity so commits are accurately attributed. Git commit metadata (`user.name` and `user.email`) is separate from the GitHub account used to authenticate a push.
 
-```bash
-git config user.name "RealGoodStudent"
-git config user.email "357379015+RealGoodStudent@users.noreply.github.com"
-```
-
-- Automated CI snapshot commits in `Study-Tool/database`'s `daily-sync.yml` workflow are the sole permitted exception (`github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>`).
-- Avoid committing via the GitHub Web UI so personal account metadata is not attached to commits.
-- Read [GEMINI.md](GEMINI.md) and [SECURITY.md](SECURITY.md) before making changes.
+- **Outside Contributors:** Use your own Git author and committer identity. Do **not** impersonate the project maintainer (`RealGoodStudent`). If you want to keep your personal email address private in commit metadata, you may optionally configure your GitHub-provided noreply email (for example, `<id>+<username>@users.noreply.github.com`), though this is optional.
+- **Maintainers & Automated CI:** Maintainers may continue using `RealGoodStudent <357379015+RealGoodStudent@users.noreply.github.com>`, and automated daily snapshots in `Study-Tool/database`'s `daily-sync.yml` use `github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>`.
+- **Content Privacy & Quality Rules (Mandatory for Everyone):** Never commit personal local filesystem paths, secrets/private keys, generic emojis, or banned third-party study-guide naming/URLs. Read [GEMINI.md](GEMINI.md) and [SECURITY.md](SECURITY.md) before opening a pull request.
 
 ---
 
@@ -59,4 +54,4 @@ node extension/scripts/check-docs.mjs
 - [ ] `node extension/scripts/build-portal.mjs --verify-only` passes.
 - [ ] `bash extension/scripts/check-identity.sh` and `node extension/scripts/check-docs.mjs` pass.
 - [ ] Zero generic emojis in code, UI strings, logs, or documentation.
-- [ ] Git author and committer match `RealGoodStudent <357379015+RealGoodStudent@users.noreply.github.com>`.
+- [ ] Commits use your own Git author/committer identity (or the maintainer identity if you are a repository maintainer) and contain no private local paths or secrets.

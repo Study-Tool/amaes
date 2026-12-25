@@ -1,17 +1,18 @@
 # Repository Identity & Privacy Rules
 
-## Mandatory Contributor Identity
-When staging, committing, or pushing changes in this repository (`Study-Tool/amaes`), `Study-Tool/database`, or any connected repo:
-- **Git Author & Committer**: Must ALWAYS be strictly and exclusively:
-  - **Name:** `RealGoodStudent`
-  - **Email:** `357379015+RealGoodStudent@users.noreply.github.com`
-- **Automated CI Snapshot Exception**:
-  - Automated daily database snapshot commits executed by `database/.github/workflows/daily-sync.yml` may use `github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>` (as permitted in `database/.github/workflows/privacy-check.yml`). All maintainer and contributor commits must strictly use `RealGoodStudent`.
-- **Zero Personal Linkage**:
-  - NEVER use personal names, personal email addresses, local system user accounts, or external usernames.
+## Contributor & Maintainer Identity
+- **Maintainer & Automated-Agent Commits**: When staging, committing, or pushing maintainer changes in this repository (`Study-Tool/amaes`), `Study-Tool/database`, or any connected repo:
+  - **Git Author & Committer**: Must ALWAYS be strictly:
+    - **Name:** `RealGoodStudent`
+    - **Email:** `357379015+RealGoodStudent@users.noreply.github.com`
   - Commits MUST be made using `--author="RealGoodStudent <357379015+RealGoodStudent@users.noreply.github.com>"` and verified with `git config user.name "RealGoodStudent"` and `git config user.email "357379015+RealGoodStudent@users.noreply.github.com"`.
-- **Pre-Push Inspection**:
-  - Always verify `git log -1` to confirm author is `RealGoodStudent` before pushing to remote.
+  - Always verify `git log -1` to confirm author is `RealGoodStudent` before pushing maintainer commits to remote.
+- **External Community Contributors**:
+  - Outside contributors keep their own Git author and committer identity (and must NOT be required to impersonate `RealGoodStudent`). Git commit metadata is separate from GitHub push authentication; contributors may optionally use a GitHub noreply email for privacy.
+- **Automated CI Snapshot Exception**:
+  - Automated daily database snapshot commits executed by `database/.github/workflows/daily-sync.yml` use `github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>` (as permitted in `database/.github/workflows/privacy-check.yml`).
+- **Content Privacy & OPSEC (Mandatory for All Commits)**:
+  - NEVER commit personal local file paths, credentials, secrets, or private keys. Always keep `.githooks/privacy-check` and `extension/scripts/check-identity.sh` active.
 
 # Visual Style & Professionalism Rules
 

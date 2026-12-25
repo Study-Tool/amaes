@@ -13,7 +13,7 @@
   <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="/assets/site.40848ecc.css">
+  <link rel="stylesheet" href="/assets/site.6716c54b.css">
 </head>
 <body data-page="not-found" class="not-found-body">
   <header class="topbar">
@@ -40,7 +40,7 @@
 
   <main class="not-found-stage">
     <div class="not-found-inner">
-      <div class="not-found-code" aria-hidden="true">404</div>
+      <div id="nfCode" class="not-found-code" aria-hidden="true">404</div>
       <h1 id="nfTitle" class="not-found-title">Page not found</h1>
       <p id="nfDesc" class="not-found-desc">The path <code id="nfPath" class="not-found-path">/</code> does not exist on AMAES Toolkit. Check the URL for typos or use one of the links below.</p>
       <div id="nfSuggestion" class="not-found-suggestion" hidden></div>
@@ -60,6 +60,7 @@
       var lower = cleanPath.toLowerCase();
       var segments = lower.split('/').filter(Boolean);
 
+      var codeEl = document.getElementById('nfCode');
       var pathEl = document.getElementById('nfPath');
       var titleEl = document.getElementById('nfTitle');
       var descEl = document.getElementById('nfDesc');
@@ -69,6 +70,29 @@
       var tertiaryBtn = document.getElementById('nfTertiaryBtn');
 
       if (pathEl) pathEl.textContent = rawPath.slice(0, 140);
+
+      // 0. Explicit static error routes (/:403 and /:500) without falsely claiming server HTTP status
+      if (lower === '/:403') {
+        document.title = '403 — Access Restricted | AMAES Toolkit';
+        if (codeEl) codeEl.textContent = '403';
+        if (titleEl) titleEl.textContent = 'Access restricted';
+        setDesc('The path', 'is restricted or not publicly accessible on AMAES Toolkit. Return to the public archive or report an issue if you expected a study page here.');
+        if (primaryBtn) { primaryBtn.textContent = 'Back to Home'; primaryBtn.href = '/'; }
+        if (secondaryBtn) { secondaryBtn.textContent = 'Browse Courses'; secondaryBtn.href = '/courses/'; }
+        if (tertiaryBtn) { tertiaryBtn.textContent = 'About & Contact'; tertiaryBtn.href = '/about'; }
+        return;
+      }
+
+      if (lower === '/:500') {
+        document.title = '500 — Temporary Error | AMAES Toolkit';
+        if (codeEl) codeEl.textContent = '500';
+        if (titleEl) titleEl.textContent = 'Something went wrong';
+        setDesc('The error view for', 'indicates a temporary problem loading a page. Try reloading, or continue browsing AMAES Toolkit using the links below.');
+        if (primaryBtn) { primaryBtn.textContent = 'Back to Home'; primaryBtn.href = '/'; }
+        if (secondaryBtn) { secondaryBtn.textContent = 'Browse Courses'; secondaryBtn.href = '/courses/'; }
+        if (tertiaryBtn) { tertiaryBtn.textContent = 'Search Questions'; tertiaryBtn.href = '/search'; }
+        return;
+      }
 
       function editDist(a, b) {
         var m = a.length, n = b.length;
@@ -249,6 +273,6 @@
       }
     }());
   </script>
-  <script src="/assets/site.59e7f4d8.js" defer></script>
+  <script src="/assets/site.4054c52e.js" defer></script>
 </body>
 </html>

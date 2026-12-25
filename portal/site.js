@@ -1083,6 +1083,86 @@
     if (adIframes.length > 0 && window.location.protocol !== 'file:' && typeof fetch === 'function') {
       const SOFT_GATE_KEY = 'amaes_adblock_soft_ack_at';
       const SOFT_GATE_TTL_MS = 30 * 60 * 1000;
+      const ADBLOCK_SITE_HOST = (window.location && window.location.hostname) || 'study-tool-amaes.pages.dev';
+
+      const ADBLOCK_BROWSER_GUIDES = [
+        {
+          id: 'chrome',
+          label: 'Chrome',
+          steps: [
+            'Click your ad-blocker icon in the Chrome toolbar (for example, uBlock Origin or AdGuard).',
+            'Toggle protection off for ' + ADBLOCK_SITE_HOST + ' only (click the power icon in uBlock Origin, or "Pause on this site").',
+            'Reload this page. Your blocker stays active on all other sites.'
+          ]
+        },
+        {
+          id: 'edge',
+          label: 'Edge',
+          steps: [
+            'Click the lock/shield icon in the Edge address bar and turn off Tracking prevention for ' + ADBLOCK_SITE_HOST + ' if set to Strict.',
+            'If you also use an ad-blocker extension, click its toolbar icon and allowlist ' + ADBLOCK_SITE_HOST + ' only.',
+            'Reload this page.'
+          ]
+        },
+        {
+          id: 'brave',
+          label: 'Brave',
+          steps: [
+            'Click the Brave Shields lion icon at the right side of the address bar.',
+            'Switch "Shields are UP for this site" to OFF for ' + ADBLOCK_SITE_HOST + ' only.',
+            'Brave reloads automatically while keeping Shields active everywhere else.'
+          ]
+        },
+        {
+          id: 'opera',
+          label: 'Opera',
+          steps: [
+            'Click the blue shield icon on the right side of the Opera address bar.',
+            'Turn off "Block ads" (and "Block trackers" if needed) for ' + ADBLOCK_SITE_HOST + ' only.',
+            'Click Reload to refresh this page.'
+          ]
+        },
+        {
+          id: 'firefox',
+          label: 'Firefox',
+          steps: [
+            'Click the shield icon at the left of the Firefox address bar and toggle Enhanced Tracking Protection OFF for ' + ADBLOCK_SITE_HOST + '.',
+            'If you also run uBlock Origin or another blocker, click its icon and pause it for this site only.',
+            'Reload this page.'
+          ]
+        },
+        {
+          id: 'safari',
+          label: 'Safari / Orion',
+          steps: [
+            'Open Website Settings for ' + ADBLOCK_SITE_HOST + ' (click the page menu/AA icon in the address bar).',
+            'Turn off Content Blockers for this website only (leaving blockers enabled globally).',
+            'Reload this page.'
+          ]
+        },
+        {
+          id: 'other',
+          label: 'Other / General',
+          steps: [
+            'Open your browser\'s site shield or ad-blocker extension menu while on ' + ADBLOCK_SITE_HOST + '.',
+            'Add ' + ADBLOCK_SITE_HOST + ' to the per-site allowlist or pause blocking for this site only.',
+            'Reload this page. Do not disable protection globally.'
+          ]
+        }
+      ];
+
+      function detectBrowserGuideKey(rawUa, navObj) {
+        const ua = String(rawUa || '');
+        const nav = navObj || (typeof navigator !== 'undefined' ? navigator : null);
+        if (nav && nav.brave) return 'brave';
+        if (/\bOPR\/|\bOpera\b/i.test(ua)) return 'opera';
+        if (/\bEdg(?:A|iOS)?\//i.test(ua)) return 'edge';
+        if (/\bFirefox\/|\bFxiOS\//i.test(ua)) return 'firefox';
+        if (/\bBrave\b/i.test(ua)) return 'brave';
+        if (/\b(?:Chrome|CriOS)\//i.test(ua) && !/\b(?:Edg|OPR|SamsungBrowser|DuckDuckGo)\b/i.test(ua)) return 'chrome';
+        if (/\bSafari\//i.test(ua) && !/\b(?:Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android)\b/i.test(ua)) return 'safari';
+        return 'other';
+      }
 
       const openSoftAdblockGate = function () {
         if (skipGatePages || isLikelyBot || document.getElementById('amaesAdblockGate')) return;
@@ -1114,7 +1194,89 @@
 
         const steps = document.createElement('p');
         steps.className = 'adblock-gate-steps';
-        steps.textContent = 'Pause your ad blocker (uBlock, Brave Shields, or browser Tracking Protection) for study-tool-amaes.pages.dev, then reload.';
+        steps.textContent = 'Allowlist ' + ADBLOCK_SITE_HOST + ' in your ad blocker or browser shield (keep protection active on all other sites), then reload.';
+
+        const helpToggleBtn = document.createElement('button');
+        helpToggleBtn.type = 'button';
+        helpToggleBtn.className = 'button outline compact-btn adblock-help-toggle';
+        helpToggleBtn.setAttribute('aria-expanded', 'false');
+        helpToggleBtn.setAttribute('aria-controls', 'amaesAdblockHelpPanel');
+        helpToggleBtn.textContent = 'How to unblock';
+
+        const helpPanel = document.createElement('div');
+        helpPanel.id = 'amaesAdblockHelpPanel';
+        helpPanel.className = 'adblock-help-panel';
+        helpPanel.hidden = true;
+
+        const picker = document.createElement('div');
+        picker.className = 'adblock-browser-picker';
+        picker.setAttribute('role', 'group');
+        picker.setAttribute('aria-label', 'Choose your browser for site-only allowlist steps');
+
+        const guideList = document.createElement('ol');
+        guideList.className = 'adblock-guide-list';
+
+        let activeBrowserId = detectBrowserGuideKey((navigator && navigator.userAgent) || '', navigator);
+        const browserButtons = [];
+
+        function renderBrowserGuide(browserId) {
+          let guide = ADBLOCK_BROWSER_GUIDES[ADBLOCK_BROWSER_GUIDES.length - 1];
+          for (let i = 0; i < ADBLOCK_BROWSER_GUIDES.length; i += 1) {
+            if (ADBLOCK_BROWSER_GUIDES[i].id === browserId) {
+              guide = ADBLOCK_BROWSER_GUIDES[i];
+              break;
+            }
+          }
+          activeBrowserId = guide.id;
+          browserButtons.forEach(function (btn) {
+            const selected = btn.getAttribute('data-browser-guide') === activeBrowserId;
+            btn.classList.toggle('active', selected);
+            btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+          });
+          guideList.textContent = '';
+          guide.steps.forEach(function (stepText) {
+            const li = document.createElement('li');
+            li.textContent = stepText;
+            guideList.appendChild(li);
+          });
+        }
+
+        ADBLOCK_BROWSER_GUIDES.forEach(function (g) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'adblock-browser-btn';
+          btn.setAttribute('data-browser-guide', g.id);
+          btn.setAttribute('aria-pressed', g.id === activeBrowserId ? 'true' : 'false');
+          btn.textContent = g.label;
+          btn.addEventListener('click', function () {
+            renderBrowserGuide(g.id);
+          });
+          browserButtons.push(btn);
+          picker.appendChild(btn);
+        });
+
+        const helpCloseBtn = document.createElement('button');
+        helpCloseBtn.type = 'button';
+        helpCloseBtn.className = 'inline-text-link adblock-help-close';
+        helpCloseBtn.textContent = 'Hide instructions';
+        helpCloseBtn.addEventListener('click', function () {
+          helpPanel.hidden = true;
+          helpToggleBtn.setAttribute('aria-expanded', 'false');
+          helpToggleBtn.textContent = 'How to unblock';
+          helpToggleBtn.focus();
+        });
+
+        renderBrowserGuide(activeBrowserId);
+        helpPanel.appendChild(picker);
+        helpPanel.appendChild(guideList);
+        helpPanel.appendChild(helpCloseBtn);
+
+        helpToggleBtn.addEventListener('click', function () {
+          const willOpen = helpPanel.hidden;
+          helpPanel.hidden = !willOpen;
+          helpToggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+          helpToggleBtn.textContent = willOpen ? 'Hide instructions' : 'How to unblock';
+        });
 
         const actions = document.createElement('div');
         actions.className = 'adblock-gate-actions';
@@ -1159,12 +1321,20 @@
         card.appendChild(title);
         card.appendChild(lead);
         card.appendChild(steps);
+        card.appendChild(helpToggleBtn);
+        card.appendChild(helpPanel);
         card.appendChild(actions);
         backdrop.appendChild(card);
 
         document.body.style.overflow = 'hidden';
         document.body.appendChild(backdrop);
       };
+
+      window.amaesPortal = Object.assign(window.amaesPortal || {}, {
+        detectBrowserGuideKey: detectBrowserGuideKey,
+        adblockBrowserGuides: ADBLOCK_BROWSER_GUIDES,
+        openSoftAdblockGate: openSoftAdblockGate
+      });
 
       const onBlocked = function () {
         adIframes.forEach(function (frame) {
