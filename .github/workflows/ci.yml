@@ -40,6 +40,12 @@ jobs:
         working-directory: extension
         run: npm ci
 
+      - name: Build static portal for test and parity verification
+        env:
+          DATABASE_DATA_DIR: ./database/data
+          PORTAL_BUILD_ID: ci-${{ github.sha }}
+        run: node extension/scripts/build-portal.mjs
+
       - name: Run tests, typecheck, and extension builds
         working-directory: extension
         run: |

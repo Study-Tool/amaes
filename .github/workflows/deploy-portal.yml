@@ -90,10 +90,21 @@ jobs:
             });
           '
 
-      - name: Install extension dependencies for asset minification
+      - name: Install extension dependencies for asset minification and packaging
         if: steps.check.outputs.should_deploy == 'true'
         working-directory: extension
-        run: npm ci --ignore-scripts
+        run: npm ci
+
+      - name: Build extension release ZIPs for portal downloads
+        if: steps.check.outputs.should_deploy == 'true'
+        run: |
+          cd extension
+          npm run zip
+          npm run zip:firefox
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p ../portal/downloads
+          cp ".output/amaes-toolkit-extension-${VERSION}-chrome.zip" "../portal/downloads/amaes-toolkit-chrome-v${VERSION}.zip"
+          cp ".output/amaes-toolkit-extension-${VERSION}-firefox.zip" "../portal/downloads/amaes-toolkit-firefox-v${VERSION}.zip"
 
       - name: Sync portal pageview statistics (fail-open)
         if: steps.check.outputs.should_deploy == 'true'

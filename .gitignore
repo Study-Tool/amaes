@@ -18,3 +18,17 @@ node_modules/
 .DS_Store
 __pycache__/
 *.pyc
+
+# Generated portal build outputs (rebuilt dynamically in CI and via build-portal.mjs)
+/portal/courses/
+/portal/programs/
+/portal/data/courses/
+/portal/data/manifest.json
+/portal/data/build-meta.json
+/portal/data/search-manifest.json
+/portal/downloads/*.zip
+/portal/assets/*.*.js
+/portal/assets/*.*.css
+/portal/assets/search-*.json
+/portal/sitemap.xml
+/portal/_redirects

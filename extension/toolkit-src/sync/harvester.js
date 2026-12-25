@@ -925,49 +925,101 @@
         let amauoedCount = 0;
         let jennysonlineCount = 0;
 
-        // 1. Fetch Verified Tier (Audited Gold Standard)
-        try {
-            const verBase = cloudUrl || cloudDbBaseUrl;
-            const targetVerUrl = verBase.endsWith('/') ? `${verBase}${cleanSubCode}.json` : `${verBase}/${cleanSubCode}.json`;
-            logDebug(`Syncing verified answers from: ${targetVerUrl}`);
-            const verData = await fetchJsonUrl(targetVerUrl);
-            const parsedVer = parseIncomingAnswerPayload(verData, cleanSubCode).map(q => ({
-                ...q,
-                source: q.source || 'verified_db',
-                verified: Boolean(q.ansRaw) && String(q.source || '').toLowerCase() !== 'anomaly_demoted' && !q.deduced
-            }));
-            mergeAnswersIntoCache(cleanSubCode, parsedVer, 'Cloud-Verified');
-            verifiedCount = parsedVer.length;
-        } catch (e) {
-            // Fallback to legacy master data/{CODE}.json
+        // 1 & 2. Canonical-first sync (Stage 1 deduplication prep):
+        // When using the default database URL, fetch canonical data/{CODE}.json
+        // once and split verified vs community entries client-side; fall back to
+        // legacy data/verified/{CODE}.json + data/community/{CODE}.json if needed.
+        const isDefaultCloudSource = !cloudUrl && (
+            !cloudDbBaseUrl ||
+            cloudDbBaseUrl === 'https://raw.githubusercontent.com/Study-Tool/database/main/data/verified/' ||
+            cloudDbBaseUrl === CLOUD_DB_FALLBACK_URL
+        );
+        let syncedViaCanonical = false;
+
+        if (isDefaultCloudSource) {
             try {
-                const fbUrl = `${CLOUD_DB_FALLBACK_URL}${cleanSubCode}.json`;
-                logDebug(`Falling back to master dataset: ${fbUrl}`);
-                const fbData = await fetchJsonUrl(fbUrl);
-                const parsedFb = parseIncomingAnswerPayload(fbData, cleanSubCode);
-                mergeAnswersIntoCache(cleanSubCode, parsedFb, 'Cloud-Fallback');
-                verifiedCount = parsedFb.length;
-            } catch (err) {
-                logDebug(`Verified tier note for ${cleanSubCode}: ${err.message}`);
+                const canonicalUrl = `${CLOUD_DB_FALLBACK_URL}${cleanSubCode}.json`;
+                logDebug(`Syncing canonical dataset from: ${canonicalUrl}`);
+                const canonicalData = await fetchJsonUrl(canonicalUrl);
+                const parsedCanonical = parseIncomingAnswerPayload(canonicalData, cleanSubCode);
+                const verifiedEntries = [];
+                const communityEntries = [];
+                for (const q of parsedCanonical) {
+                    const srcLower = String(q.source || '').toLowerCase();
+                    const isAi = Boolean(q.isAiSuggestion || q.evidenceType === 'ai_inference');
+                    const isVerifiedItem = Boolean(q.ansRaw) && q.verified === true && !isAi && !q.deduced && srcLower !== 'anomaly_demoted';
+                    if (isVerifiedItem) {
+                        verifiedEntries.push({
+                            ...q,
+                            source: q.source || 'verified_db',
+                            verified: true
+                        });
+                    } else {
+                        communityEntries.push({
+                            ...q,
+                            source: q.source || 'community_cache',
+                            verified: Boolean(q.verified),
+                            isAiSuggestion: isAi
+                        });
+                    }
+                }
+                if (verifiedEntries.length > 0) {
+                    mergeAnswersIntoCache(cleanSubCode, verifiedEntries, 'Cloud-Verified');
+                }
+                if (communityEntries.length > 0) {
+                    mergeAnswersIntoCache(cleanSubCode, communityEntries, 'Cloud-Community');
+                }
+                verifiedCount = verifiedEntries.length;
+                communityCount = communityEntries.length;
+                syncedViaCanonical = true;
+            } catch (e) {
+                logDebug(`Canonical dataset note for ${cleanSubCode} (falling back to legacy tiers): ${e.message}`);
             }
         }
 
-        // 2. Fetch community tier, including unverified AI suggestions.
-        // These entries are displayed as suggestions but never auto-selected
-        // unless later promoted by review evidence or a 100% score.
-        try {
-            const communityUrl = `${communityDbBaseUrl}${cleanSubCode}.json`;
-            const communityData = await fetchJsonUrl(communityUrl);
-            const parsedCommunity = parseIncomingAnswerPayload(communityData, cleanSubCode).map(q => ({
-                ...q,
-                source: q.source || 'community_cache',
-                verified: Boolean(q.verified),
-                isAiSuggestion: Boolean(q.isAiSuggestion || q.evidenceType === 'ai_inference')
-            }));
-            mergeAnswersIntoCache(cleanSubCode, parsedCommunity, 'Cloud-Community');
-            communityCount = parsedCommunity.length;
-        } catch (e) {
-            logDebug(`Community cache tier note for ${cleanSubCode}: ${e.message}`);
+        if (!syncedViaCanonical) {
+            // Legacy Step 1: Fetch Verified Tier (Audited Gold Standard)
+            try {
+                const verBase = cloudUrl || cloudDbBaseUrl;
+                const targetVerUrl = verBase.endsWith('/') ? `${verBase}${cleanSubCode}.json` : `${verBase}/${cleanSubCode}.json`;
+                logDebug(`Syncing verified answers from: ${targetVerUrl}`);
+                const verData = await fetchJsonUrl(targetVerUrl);
+                const parsedVer = parseIncomingAnswerPayload(verData, cleanSubCode).map(q => ({
+                    ...q,
+                    source: q.source || 'verified_db',
+                    verified: Boolean(q.ansRaw) && String(q.source || '').toLowerCase() !== 'anomaly_demoted' && !q.deduced
+                }));
+                mergeAnswersIntoCache(cleanSubCode, parsedVer, 'Cloud-Verified');
+                verifiedCount = parsedVer.length;
+            } catch (e) {
+                // Fallback to master data/{CODE}.json
+                try {
+                    const fbUrl = `${CLOUD_DB_FALLBACK_URL}${cleanSubCode}.json`;
+                    logDebug(`Falling back to master dataset: ${fbUrl}`);
+                    const fbData = await fetchJsonUrl(fbUrl);
+                    const parsedFb = parseIncomingAnswerPayload(fbData, cleanSubCode);
+                    mergeAnswersIntoCache(cleanSubCode, parsedFb, 'Cloud-Fallback');
+                    verifiedCount = parsedFb.length;
+                } catch (err) {
+                    logDebug(`Verified tier note for ${cleanSubCode}: ${err.message}`);
+                }
+            }
+
+            // Legacy Step 2: Fetch community tier, including unverified AI suggestions.
+            try {
+                const communityUrl = `${communityDbBaseUrl}${cleanSubCode}.json`;
+                const communityData = await fetchJsonUrl(communityUrl);
+                const parsedCommunity = parseIncomingAnswerPayload(communityData, cleanSubCode).map(q => ({
+                    ...q,
+                    source: q.source || 'community_cache',
+                    verified: Boolean(q.verified),
+                    isAiSuggestion: Boolean(q.isAiSuggestion || q.evidenceType === 'ai_inference')
+                }));
+                mergeAnswersIntoCache(cleanSubCode, parsedCommunity, 'Cloud-Community');
+                communityCount = parsedCommunity.length;
+            } catch (e) {
+                logDebug(`Community cache tier note for ${cleanSubCode}: ${e.message}`);
+            }
         }
 
         // 3. Fetch near-real-time pending submissions from Cloudflare D1 relay
