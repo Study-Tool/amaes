@@ -17,7 +17,6 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Checkout Study-Tool/database
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/checkout@v7
         with:
           repository: Study-Tool/database
@@ -34,6 +33,12 @@ jobs:
       - name: Install extension dependencies
         working-directory: extension
         run: npm ci
+
+      - name: Build static portal for test parity
+        env:
+          DATABASE_DATA_DIR: ./database/data
+          PORTAL_BUILD_ID: release-${{ github.sha }}
+        run: node extension/scripts/build-portal.mjs
 
       - name: Run tests, typecheck, and build packages
         working-directory: extension
