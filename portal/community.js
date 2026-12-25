@@ -12,12 +12,25 @@
   const STORAGE_CONSENT_KEY = 'amaes_storage_consent_v1';
 
   const ADJECTIVES = [
-    'Bright', 'Calm', 'Clever', 'Crisp', 'Keen', 'Kind', 'Lucid', 'Nimble',
-    'Quick', 'Quiet', 'Sharp', 'Steady', 'Swift', 'Vivid', 'Warm', 'Wise'
+    'Astig', 'Bibo', 'Bongga', 'Charot', 'Chill', 'Dasurv', 'Gising', 'Kalma',
+    'Lodi', 'Lutang', 'Mabait', 'Mabilis', 'Mainit', 'Maliksi', 'Masipag',
+    'Matalino', 'Petmalu', 'Presko', 'Puyat', 'Sabaw', 'Sakto', 'SanaAll',
+    'Sigla', 'Sipag', 'Solid', 'Sulit', 'Swabe', 'Swerte', 'Werpa'
   ];
   const NOUNS = [
-    'Badger', 'Bear', 'Crane', 'Falcon', 'Finch', 'Fox', 'Hawk', 'Heron',
-    'Koala', 'Lynx', 'Otter', 'Owl', 'Panda', 'Robin', 'Tiger', 'Wolf'
+    // Pet nicknames
+    'Bantay', 'Brownie', 'Blackie', 'Whitey', 'Muning', 'Mingming', 'Tagpi',
+    'Bogart', 'Aspin', 'Puspin',
+    // Classic Pinoy palayaw & celeb-style monikers
+    'Bossing', 'Idol', 'Master', 'Marites', 'JunJun', 'Totoy', 'Beshy',
+    'Mamshie', 'Ninong', 'Tito', 'Tita', 'Tropa',
+    // Philippine wildlife & nature
+    'Tarsier', 'Tamaraw', 'Agila', 'Haribon', 'Kalabaw', 'Pawikan',
+    'Butanding', 'Maya', 'Pilandok', 'Lawin', 'Dugong', 'Alitaptap', 'Tuko',
+    // Pinoy food, merienda & campus icons
+    'Taho', 'Siomai', 'Pandesal', 'Turon', 'Lumpia', 'Adobo', 'Sinigang',
+    'Sisig', 'KwekKwek', 'Fishball', 'Tapsilog', 'HaloHalo', 'Pancit',
+    'Bibingka', 'Puto', 'Kape', 'Tsinelas'
   ];
 
   let memoryState = {
