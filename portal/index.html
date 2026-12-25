@@ -31,7 +31,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <meta name="theme-color" content="#0c0d10">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.6ab43b25.css">
+  <link rel="stylesheet" href="assets/site.200531be.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -245,12 +245,19 @@
           </button>
         </div>
 
-        <div class="hero-visits-card" aria-label="6-month site visits trend">
+        <div class="hero-visits-card" id="heroPulseCard" aria-label="Live site visits and community ratings">
           <div class="hero-visits-head">
-            <span class="hero-visits-kicker">SITE VISITS · 6-MONTH TREND</span>
-            <a class="hero-visits-link" href="/dashboard#monthly-traffic-metrics" data-local-href="dashboard.html#monthly-traffic-metrics">Open Dashboard</a>
+            <span class="hero-visits-kicker" id="heroPulseKicker">SITE VISITS · 6-MONTH TREND</span>
+            <div class="hero-pulse-controls">
+              <div class="hero-pulse-tabs" role="tablist" aria-label="Switch hero stats view">
+                <button type="button" class="hero-pulse-tab active" data-hero-pulse-tab="visits" role="tab" aria-selected="true">Visits</button>
+                <button type="button" class="hero-pulse-tab" data-hero-pulse-tab="ratings" role="tab" aria-selected="false">Ratings</button>
+              </div>
+              <a class="hero-visits-link" id="heroPulseActionLink" href="/dashboard#monthly-traffic-metrics" data-local-href="dashboard.html#monthly-traffic-metrics">Open Dashboard</a>
+            </div>
           </div>
           <div class="hero-line-chart-wrap" id="heroVisitsLineChart" role="img" aria-label="Line graph of total site visits over the last 6 months"></div>
+          <div class="hero-ratings-panel" id="heroRatingsPanel" hidden aria-label="Community site rating breakdown"></div>
         </div>
 
         <div class="inline-site-notice" id="hero-announcement" hidden></div>
@@ -259,7 +266,6 @@
       <div class="landing-preview-card">
         <div class="demo-header">
           <span class="demo-label">LIVE INTERFACE PREVIEW</span>
-          <span class="demo-pill">Never auto-submits quizzes</span>
         </div>
         <div class="demo-stage">
           <video muted loop playsinline preload="none" width="634" height="720" poster="assets/amaes-toolkit-live-demo-poster.webp" data-video-src="assets/amaes-toolkit-live-demo.mp4" aria-label="AMAES Toolkit interface preview"></video>
@@ -673,6 +679,6 @@
       </div>
     </div>
   </div>
-  <script src="assets/site.ea31ef30.js" defer></script>
+  <script src="assets/site.ff1132ac.js" defer></script>
 </body>
 </html>

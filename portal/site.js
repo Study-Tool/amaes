@@ -948,8 +948,25 @@
         return;
       }
       const pvKey = `amaes_pv2:${pageType}:${subjectCode || programSlug || 'root'}`;
-      let lastPv = 0;
-      try { lastPv = Number(sessionStorage.getItem(pvKey) || 0); } catch (_) {}
+      function useLocalPvStore() {
+        try { return localStorage.getItem('amaes_storage_consent_v1') !== 'session'; } catch (_) { return true; }
+      }
+      function readLastPv() {
+        let best = 0;
+        try { best = Math.max(best, Number(sessionStorage.getItem(pvKey) || 0) || 0); } catch (_) {}
+        if (useLocalPvStore()) {
+          try { best = Math.max(best, Number(localStorage.getItem(pvKey) || 0) || 0); } catch (_) {}
+        }
+        return best;
+      }
+      function saveLastPv(ts) {
+        const str = String(ts);
+        try { sessionStorage.setItem(pvKey, str); } catch (_) {}
+        if (useLocalPvStore()) {
+          try { localStorage.setItem(pvKey, str); } catch (_) {}
+        }
+      }
+      const lastPv = readLastPv();
       if (Number.isFinite(lastPv) && lastPv > 0 && Date.now() - lastPv < 1800000) {
         if (pvEls.length > 0) {
           if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(function () { refreshPageviews(false); }, { timeout: 1500 });
@@ -977,7 +994,7 @@
           })
             .then(function (res) {
               if (res && res.ok) {
-                try { sessionStorage.setItem(pvKey, String(Date.now())); } catch (_) {}
+                saveLastPv(Date.now());
               }
               if (pvEls.length > 0) refreshPageviews(true);
             })
@@ -985,7 +1002,7 @@
               if (typeof navigator.sendBeacon === 'function') {
                 try {
                   if (navigator.sendBeacon(endpoint, new Blob([bodyStr], { type: 'text/plain' }))) {
-                    sessionStorage.setItem(pvKey, String(Date.now()));
+                    saveLastPv(Date.now());
                   }
                 } catch (_) {}
               }
@@ -995,7 +1012,7 @@
         }
         if (typeof navigator.sendBeacon === 'function') {
           if (navigator.sendBeacon(endpoint, new Blob([bodyStr], { type: 'text/plain' }))) {
-            try { sessionStorage.setItem(pvKey, String(Date.now())); } catch (_) {}
+            saveLastPv(Date.now());
           }
           if (pvEls.length > 0) setTimeout(function () { refreshPageviews(true); }, 650);
         }
@@ -3103,6 +3120,147 @@
       return sharedRatingsSummaryPromise;
     }
 
+    function renderHeroRatingsPanel(siteRating) {
+      const host = document.getElementById('heroRatingsPanel');
+      if (!host) return;
+      const count = Number((siteRating && siteRating.count) || 0);
+      const avg = siteRating && typeof siteRating.average === 'number' && Number.isFinite(siteRating.average)
+        ? siteRating.average
+        : null;
+      const breakdown = (siteRating && siteRating.breakdown && typeof siteRating.breakdown === 'object')
+        ? siteRating.breakdown
+        : {};
+      const filledStars = avg !== null ? Math.round(avg) : 0;
+
+      host.textContent = '';
+
+      const summaryCol = document.createElement('div');
+      summaryCol.className = 'hero-ratings-summary';
+
+      const scoreEl = document.createElement('div');
+      scoreEl.className = 'hero-ratings-score';
+      scoreEl.textContent = count > 0 && avg !== null ? (avg.toFixed(1) + ' / 5') : 'No ratings yet';
+
+      const starsRow = document.createElement('div');
+      starsRow.className = 'hero-ratings-stars';
+      starsRow.setAttribute('aria-hidden', 'true');
+      for (let i = 1; i <= 5; i += 1) {
+        if (typeof document.createElementNS === 'function') {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('class', 'hero-ratings-star' + (i <= filledStars ? ' is-filled' : ''));
+          const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+          poly.setAttribute('points', '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2');
+          svg.appendChild(poly);
+          starsRow.appendChild(svg);
+        }
+      }
+
+      const countEl = document.createElement('div');
+      countEl.className = 'hero-ratings-count';
+      countEl.textContent = count > 0
+        ? (count.toLocaleString('en-US') + (count === 1 ? ' student rating' : ' student ratings'))
+        : 'Be the first to rate this site';
+
+      const ctas = document.createElement('div');
+      ctas.className = 'hero-ratings-ctas';
+      const rateBtn = document.createElement('button');
+      rateBtn.type = 'button';
+      rateBtn.className = 'button outline compact-btn';
+      rateBtn.setAttribute('data-open-share-rate', 'rate');
+      rateBtn.textContent = 'Rate Site';
+      const revLink = document.createElement('a');
+      revLink.className = 'button outline compact-btn';
+      revLink.href = resolvePortalPath('community') + '?channel=REVIEWS#siteForumSection';
+      revLink.textContent = 'Reviews';
+      ctas.appendChild(rateBtn);
+      ctas.appendChild(revLink);
+
+      summaryCol.appendChild(scoreEl);
+      summaryCol.appendChild(starsRow);
+      summaryCol.appendChild(countEl);
+      summaryCol.appendChild(ctas);
+
+      const barsCol = document.createElement('div');
+      barsCol.className = 'hero-ratings-bars';
+      for (let star = 5; star >= 1; star -= 1) {
+        const starCount = Math.max(0, Number(breakdown[star] || breakdown[String(star)] || 0));
+        const pct = count > 0 ? Math.round((starCount / count) * 100) : 0;
+        const row = document.createElement('div');
+        row.className = 'hero-rating-bar-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'hero-rating-bar-lbl';
+        lbl.textContent = star + '/5';
+        const track = document.createElement('div');
+        track.className = 'hero-rating-bar-track';
+        const fill = document.createElement('div');
+        fill.className = 'hero-rating-bar-fill';
+        fill.style.width = pct + '%';
+        track.appendChild(fill);
+        const val = document.createElement('span');
+        val.className = 'hero-rating-bar-val';
+        val.textContent = starCount.toLocaleString('en-US');
+        row.appendChild(lbl);
+        row.appendChild(track);
+        row.appendChild(val);
+        barsCol.appendChild(row);
+      }
+
+      host.appendChild(summaryCol);
+      host.appendChild(barsCol);
+    }
+
+    let heroPulseActive = 'visits';
+    let heroPulseUserLocked = false;
+    let heroPulsePaused = false;
+    let heroPulseTimer = null;
+
+    function setHeroPulseView(view, isManual) {
+      const card = document.getElementById('heroPulseCard');
+      const visitsPanel = document.getElementById('heroVisitsLineChart');
+      const ratingsPanel = document.getElementById('heroRatingsPanel');
+      const kicker = document.getElementById('heroPulseKicker');
+      if (!card || !visitsPanel || !ratingsPanel) return;
+      heroPulseActive = view === 'ratings' ? 'ratings' : 'visits';
+      if (isManual) heroPulseUserLocked = true;
+      visitsPanel.hidden = heroPulseActive !== 'visits';
+      ratingsPanel.hidden = heroPulseActive !== 'ratings';
+      if (kicker) {
+        kicker.textContent = heroPulseActive === 'ratings'
+          ? 'COMMUNITY RATING · LIVE FEEDBACK'
+          : 'SITE VISITS · 6-MONTH TREND';
+      }
+      card.querySelectorAll('[data-hero-pulse-tab]').forEach(function (btn) {
+        const on = btn.getAttribute('data-hero-pulse-tab') === heroPulseActive;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+
+    (function initHeroPulseCard() {
+      const card = document.getElementById('heroPulseCard');
+      if (!card) return;
+      renderHeroRatingsPanel(null);
+      card.addEventListener('click', function (ev) {
+        const tab = ev.target && ev.target.closest ? ev.target.closest('[data-hero-pulse-tab]') : null;
+        if (!tab) return;
+        setHeroPulseView(tab.getAttribute('data-hero-pulse-tab') || 'visits', true);
+      });
+      card.addEventListener('mouseenter', function () { heroPulsePaused = true; });
+      card.addEventListener('mouseleave', function () { heroPulsePaused = false; });
+      card.addEventListener('focusin', function () { heroPulsePaused = true; });
+      card.addEventListener('focusout', function () { heroPulsePaused = false; });
+
+      const prefersReducedMotion = typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!prefersReducedMotion && typeof setInterval === 'function') {
+        heroPulseTimer = setInterval(function () {
+          if (heroPulseUserLocked || heroPulsePaused || document.hidden) return;
+          setHeroPulseView(heroPulseActive === 'visits' ? 'ratings' : 'visits', false);
+        }, 7000);
+      }
+    }());
+
     function applySiteRatingUi(siteRating) {
       if (!siteRating || typeof siteRating !== 'object') return;
       const count = Number(siteRating.count || 0);
@@ -3119,6 +3277,10 @@
           el.textContent = avgStr + ' (' + countLabel + ')';
           el.hidden = false;
         });
+      }
+      renderHeroRatingsPanel(siteRating);
+      if (count > 0 && !heroPulseUserLocked) {
+        setHeroPulseView('ratings', false);
       }
     }
 
@@ -3277,7 +3439,7 @@
       backdrop.id = 'amaesShareRateModal';
       backdrop.className = 'share-rate-backdrop';
       backdrop.setAttribute('role', 'dialog');
-      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.setAttribute('aria-modal', 'false');
       backdrop.setAttribute('aria-labelledby', 'amaesShareRateTitle');
 
       const card = document.createElement('div');
@@ -3500,7 +3662,6 @@
         }
         document.removeEventListener('keydown', onModalKeydown);
         backdrop.remove();
-        document.body.style.overflow = '';
         if (prevActive && typeof prevActive.focus === 'function') {
           try { prevActive.focus(); } catch (_) {}
         }
@@ -3763,7 +3924,6 @@
       card.appendChild(rateForm);
       backdrop.appendChild(card);
 
-      document.body.style.overflow = 'hidden';
       document.body.appendChild(backdrop);
       document.addEventListener('keydown', onModalKeydown);
       if (initialView === 'rate') {

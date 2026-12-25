@@ -7123,30 +7123,40 @@ textarea:focus-visible,
    Optional Landing Share-and-Rate Modal (#12) & Course Usefulness Widget (#13)
    ========================================================================== */
 .share-rate-backdrop {
-  align-items: center;
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-  background: rgba(8, 9, 12, .74);
+  bottom: max(16px, calc(12px + env(safe-area-inset-bottom)));
   display: flex;
-  inset: 0;
-  justify-content: center;
-  overflow-y: auto;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  justify-content: flex-end;
+  max-width: min(410px, calc(100vw - 24px));
   position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  width: 100%;
   z-index: 9985;
 }
 
 .share-rate-card {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   background: var(--panel);
   border: 1px solid var(--line-strong);
-  border-radius: 16px;
-  box-shadow: var(--shadow);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .48);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  max-width: 460px;
-  padding: 20px;
+  gap: 12px;
+  max-height: min(82vh, 540px);
+  overflow-y: auto;
+  padding: 16px 18px;
   width: 100%;
+}
+
+@media (max-width: 768px) {
+  .share-rate-backdrop {
+    bottom: max(10px, calc(8px + env(safe-area-inset-bottom)));
+    left: 10px;
+    max-width: calc(100vw - 20px);
+    right: 10px;
+    width: calc(100vw - 20px);
+  }
 }
 
 .share-rate-head {
@@ -7418,11 +7428,149 @@ textarea:focus-visible,
 }
 
 .demo-stat-btn {
+  align-items: center;
   appearance: none;
   cursor: pointer;
   font-family: inherit;
-  text-align: left;
+  justify-content: center;
+  text-align: center;
   width: 100%;
+}
+
+.hero-pulse-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.hero-pulse-tabs {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+}
+
+.hero-pulse-tab {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.hero-pulse-tab.active {
+  background: var(--panel-elev);
+  color: var(--text);
+}
+
+.hero-ratings-panel {
+  align-items: center;
+  display: grid;
+  gap: 12px 18px;
+  grid-template-columns: minmax(135px, auto) 1fr;
+  min-height: 118px;
+  padding: 4px 2px 2px;
+}
+
+.hero-ratings-panel[hidden] {
+  display: none;
+}
+
+.hero-ratings-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hero-ratings-score {
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+}
+
+.hero-ratings-stars {
+  color: #fbbf24;
+  display: inline-flex;
+  gap: 3px;
+}
+
+.hero-ratings-star {
+  fill: none;
+  height: 14px;
+  stroke: var(--muted);
+  stroke-width: 1.8;
+  width: 14px;
+}
+
+.hero-ratings-star.is-filled {
+  fill: #fbbf24;
+  stroke: #fbbf24;
+}
+
+.hero-ratings-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.hero-ratings-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.hero-ratings-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hero-rating-bar-row {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 26px 1fr 28px;
+}
+
+.hero-rating-bar-lbl,
+.hero-rating-bar-val {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-rating-bar-val {
+  text-align: right;
+}
+
+.hero-rating-bar-track {
+  background: var(--bg-subtle);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+}
+
+.hero-rating-bar-fill {
+  background: #fbbf24;
+  border-radius: 999px;
+  height: 100%;
+  transition: width .25s ease;
+}
+
+@media (max-width: 560px) {
+  .hero-ratings-panel {
+    grid-template-columns: 1fr;
+  }
 }
 
 .share-head-row {
