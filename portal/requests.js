@@ -152,11 +152,8 @@
       el.textContent = '';
       if (!sess) return;
       const badge = document.createElement('span');
-      badge.className = 'guest-session-pill' + (sess.locked ? ' is-locked' : '');
-      badge.textContent = 'Guest: ' + sess.nickname + (sess.locked ? ' · Locked' : '');
-      if (sess.locked) {
-        badge.title = 'Handle locks after your first post so replies stay consistent';
-      }
+      badge.className = 'guest-session-pill';
+      badge.textContent = 'Guest: ' + sess.nickname;
       el.appendChild(badge);
     });
   }

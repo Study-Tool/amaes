@@ -330,11 +330,6 @@
   function renderGuestIdentityActions(actionsEl, sess, onUpdated, updateNickFn) {
     actionsEl.textContent = '';
     if (sess.locked) {
-      const lockedTag = document.createElement('span');
-      lockedTag.className = 'guest-locked-tag';
-      lockedTag.title = 'Handle locks after your first post so replies stay consistent';
-      lockedTag.textContent = 'Handle locked';
-      actionsEl.appendChild(lockedTag);
       return;
     }
     const rerollBtn = document.createElement('button');
@@ -2456,11 +2451,8 @@
     const sess = loadGuestSession();
     if (!sess) return;
     const badge = document.createElement('span');
-    badge.className = 'guest-session-pill' + (sess.locked ? ' is-locked' : '');
-    badge.textContent = 'Guest: ' + sess.nickname + (sess.locked ? ' · Locked' : '');
-    if (sess.locked) {
-      badge.title = 'Handle locks after your first post so replies stay consistent';
-    }
+    badge.className = 'guest-session-pill';
+    badge.textContent = 'Guest: ' + sess.nickname;
     guestBarEl.appendChild(badge);
   }
 
