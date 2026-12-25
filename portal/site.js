@@ -3210,9 +3210,11 @@
       host.appendChild(barsCol);
     }
 
+    const HERO_PULSE_AUTO_MIN_RATINGS = 100;
     let heroPulseActive = 'visits';
     let heroPulseUserLocked = false;
     let heroPulsePaused = false;
+    let heroPulseAutoEnabled = false;
     let heroPulseTimer = null;
 
     function setHeroPulseView(view, isManual) {
@@ -3255,7 +3257,7 @@
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (!prefersReducedMotion && typeof setInterval === 'function') {
         heroPulseTimer = setInterval(function () {
-          if (heroPulseUserLocked || heroPulsePaused || document.hidden) return;
+          if (!heroPulseAutoEnabled || heroPulseUserLocked || heroPulsePaused || document.hidden) return;
           setHeroPulseView(heroPulseActive === 'visits' ? 'ratings' : 'visits', false);
         }, 7000);
       }
@@ -3279,8 +3281,11 @@
         });
       }
       renderHeroRatingsPanel(siteRating);
-      if (count > 0 && !heroPulseUserLocked) {
-        setHeroPulseView('ratings', false);
+      if (count >= HERO_PULSE_AUTO_MIN_RATINGS) {
+        heroPulseAutoEnabled = true;
+        if (!heroPulseUserLocked) {
+          setHeroPulseView('ratings', false);
+        }
       }
     }
 
