@@ -1463,7 +1463,7 @@ code {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 11px;
-  contain-intrinsic-size: auto 160px;
+  contain-intrinsic-size: auto 120px;
   content-visibility: auto;
   display: flex;
   flex-direction: column;
@@ -2390,7 +2390,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   background: var(--panel);
   border: 1px dashed var(--line-strong);
   border-radius: 11px;
-  contain-intrinsic-size: auto 160px;
+  contain-intrinsic-size: auto 120px;
   content-visibility: auto;
   display: flex;
   flex-direction: column;
@@ -6724,6 +6724,7 @@ textarea:focus-visible,
   }
 
   .qa-card,
+  .qa-unanswered-card,
   .about-card,
   .courses-hero,
   .course-banner {
@@ -6731,6 +6732,7 @@ textarea:focus-visible,
     border: 1px solid var(--line) !important;
     box-shadow: none !important;
     break-inside: avoid;
+    content-visibility: visible !important;
     page-break-inside: avoid;
   }
 

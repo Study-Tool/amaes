@@ -5,6 +5,7 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https://acceptable.a-ads.com https://challenges.cloudflare.com; connect-src 'self' https://amaes-community-relay.study-tool-amaes-relay.workers.dev https://raw.githubusercontent.com https://challenges.cloudflare.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 /favicon.ico
   ! Cache-Control
@@ -28,6 +29,23 @@
 /assets/*
   ! Cache-Control
   Cache-Control: no-cache, must-revalidate
+
+# 1b. Static media assets: cache 30 days for repeat visits and reliable iOS Safari 206 byte-ranges
+/assets/*.mp4
+  ! Cache-Control
+  Cache-Control: public, max-age=2592000
+
+/assets/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=2592000
+
+/assets/*.svg
+  ! Cache-Control
+  Cache-Control: public, max-age=2592000
+
+/assets/*.png
+  ! Cache-Control
+  Cache-Control: public, max-age=2592000
 
 /data/*
   ! Cache-Control

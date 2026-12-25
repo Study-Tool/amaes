@@ -13,11 +13,11 @@
   <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="/assets/site.222c7d95.css">
+  <link rel="stylesheet" href="/assets/site.c32c328a.css">
 </head>
 <body data-page="not-found" class="not-found-body">
   <header class="topbar">
-    <a class="brand" href="/" aria-label="AMAES Toolkit home"><img src="/assets/amaes-toolkit-logo.png" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
+    <a class="brand" href="/" aria-label="AMAES Toolkit home"><img src="/assets/amaes-toolkit-logo-64.webp" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
       <a class="github-link" href="/">Home</a>
       <a class="github-link" href="/courses/">Courses</a>
@@ -196,8 +196,11 @@
         // Check manifest.json for an exact/near course code match
         if (codeMatch && typeof fetch === 'function') {
           var targetCode = codeMatch[1].toUpperCase();
-          fetch('/data/manifest.json', { headers: { Accept: 'application/json' } })
-            .then(function (r) { return r.ok ? r.json() : null; })
+          var manifestReq = (window.amaesPortal && typeof window.amaesPortal.getManifest === 'function')
+            ? window.amaesPortal.getManifest()
+            : fetch('/data/manifest.json', { headers: { Accept: 'application/json' } })
+                .then(function (r) { return r.ok ? r.json() : null; });
+          manifestReq
             .then(function (data) {
               if (!data || !Array.isArray(data.courses)) return;
               var found = null;
@@ -246,6 +249,6 @@
       }
     }());
   </script>
-  <script src="/assets/site.eaa31229.js" defer></script>
+  <script src="/assets/site.59e7f4d8.js" defer></script>
 </body>
 </html>

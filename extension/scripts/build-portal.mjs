@@ -5,6 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  COURSE_PAGE_SIZE,
   escapeHtml,
   generateCoursePages,
   loadCoursesFromDataDir,
@@ -1389,8 +1390,27 @@ function verifyPortal() {
     } else {
       const content = fs.readFileSync(full, 'utf8');
       const cardCount = (content.match(/class="qa-card"/g) || []).length;
-      if (cardCount !== c.totalEntries) {
-        errors.push(`courses/${c.dept}/${c.slug}.html: expected ${c.totalEntries} crawlable HTML cards, found ${cardCount}`);
+      const expectedStaticCards = c.totalEntries > COURSE_PAGE_SIZE ? COURSE_PAGE_SIZE : c.totalEntries;
+      if (cardCount !== expectedStaticCards) {
+        errors.push(`courses/${c.dept}/${c.slug}.html: expected ${expectedStaticCards} crawlable HTML cards, found ${cardCount}`);
+      }
+      if (c.totalEntries > COURSE_PAGE_SIZE) {
+        if (!content.includes(`data-paginated-course="${c.code}"`)) {
+          errors.push(`courses/${c.dept}/${c.slug}.html: missing data-paginated-course="${c.code}"`);
+        }
+        if (!content.includes(`data-course-json="/data/courses/${c.code}.json"`)) {
+          errors.push(`courses/${c.dept}/${c.slug}.html: missing data-course-json="/data/courses/${c.code}.json"`);
+        }
+        const courseJsonPath = path.join(PORTAL_COURSES_DATA_DIR, `${c.code}.json`);
+        if (!fs.existsSync(courseJsonPath)) {
+          errors.push(`Missing paginated course JSON: data/courses/${c.code}.json`);
+        } else {
+          const courseJson = JSON.parse(fs.readFileSync(courseJsonPath, 'utf8'));
+          const jsonCount = Array.isArray(courseJson.questions) ? courseJson.questions.length : 0;
+          if (jsonCount !== c.totalEntries) {
+            errors.push(`data/courses/${c.code}.json: expected ${c.totalEntries} questions, found ${jsonCount}`);
+          }
+        }
       }
       if (!/<title>[^<]+<\/title>/i.test(content)) {
         errors.push(`courses/${c.dept}/${c.slug}.html: missing <title>`);

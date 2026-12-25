@@ -150,7 +150,7 @@ const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
           <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
           <span>If you use an ad blocker, please consider pausing it for this site.</span>
         </div>
-        <iframe data-aa="2466710" src="//acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->`;
@@ -158,7 +158,7 @@ const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
 const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div id="frame" class="sponsor-banner-frame">
-    <iframe data-aa="2466709" src="//acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->
@@ -240,7 +240,7 @@ export function renderUnifiedHeader({ rootRel, coursesRel, programsRel, activeSe
   const isInstall = activeSection === 'install';
   const isDashboard = activeSection === 'dashboard';
   const resolvedProgramsRel = programsRel || `${rootRel}programs/index.html`;
-  const logoSrc = `${rootRel}assets/amaes-toolkit-logo.png`;
+  const logoSrc = `${rootRel}assets/amaes-toolkit-logo-64.webp`;
   return `<header class="topbar">
     <a class="brand" href="/" data-local-href="${rootRel}index.html" aria-label="AMAES Toolkit home"><img src="${logoSrc}" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
@@ -702,6 +702,8 @@ function classifyQuestionType(q) {
   return 'short';
 }
 
+export const COURSE_PAGE_SIZE = 50;
+
 function renderCoursePage(course, assets, latestVersion, footerTemplate = null) {
   const displayTitle = course.title !== course.code
     ? `${course.code} — ${course.title}`
@@ -743,17 +745,23 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
     ]
   }, null, 2);
 
-  // Render every question directly in crawlable HTML for full word-for-word SEO indexing
-  // (CSS content-visibility: auto keeps mobile scrolling fast without hiding content from Googlebot).
+  // Render up to COURSE_PAGE_SIZE verified-first Q&As statically for fast FCP/SEO,
+  // and hydrate remaining Q&As incrementally from /data/courses/<CODE>.json.
+  const isPaginatedCourse = course.questions.length > COURSE_PAGE_SIZE;
   const typeCounts = { tf: 0, mc: 0, short: 0 };
-  const qaCardsHtml = course.questions.map((q, index) => {
+  for (const q of course.questions) {
+    typeCounts[classifyQuestionType(q)] += 1;
+  }
+  const initialQuestions = isPaginatedCourse
+    ? course.questions.slice(0, COURSE_PAGE_SIZE)
+    : course.questions;
+  const qaCardsHtml = initialQuestions.map((q, index) => {
     const qText = escapeHtml(q.question);
     const ansText = escapeHtml(q.answer);
     const badgeClass = q.verified ? 'qa-badge is-verified' : 'qa-badge is-unverified';
     const badgeLabel = q.verified ? 'Verified' : 'Unverified';
     const statusAttr = q.verified ? 'verified' : 'unverified';
     const qType = classifyQuestionType(q);
-    typeCounts[qType] += 1;
 
     let choicesHtml = '';
     if (q.choices.length > 1) {
@@ -898,6 +906,25 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   const aliasesLineHtml = aliases.length > 0
     ? `\n          <p class="course-aliases-line">Also searched as: ${escapeHtml(aliases.join(' · '))}</p>`
     : '';
+  const paginatedBodyAttrs = isPaginatedCourse
+    ? ` data-paginated-course="${escapeHtml(course.code)}" data-course-json="/data/courses/${escapeHtml(course.code)}.json" data-local-course-json="../../data/courses/${escapeHtml(course.code)}.json" data-page-size="${COURSE_PAGE_SIZE}" data-initial-page="1"`
+    : '';
+  const totalCoursePages = isPaginatedCourse
+    ? Math.max(1, Math.ceil(course.questions.length / COURSE_PAGE_SIZE))
+    : 1;
+  const remainingInitialCount = isPaginatedCourse
+    ? Math.max(0, course.questions.length - COURSE_PAGE_SIZE)
+    : 0;
+  const paginationBarHtml = isPaginatedCourse
+    ? `\n    <nav class="qa-pagination-bar" id="qaPaginationBar" aria-label="Archive pagination">
+      <button type="button" class="button outline compact-btn" id="qaPrevPageBtn" disabled>Prev Page</button>
+      <span class="qa-page-status" id="qaPageStatus">Page 1 of ${totalCoursePages.toLocaleString()} (1-${COURSE_PAGE_SIZE.toLocaleString()} of ${course.questions.length.toLocaleString()})</span>
+      <div class="qa-pagination-actions">
+        <button type="button" class="button outline compact-btn" id="qaShowMoreBtn">Show More (+${Math.min(COURSE_PAGE_SIZE, remainingInitialCount).toLocaleString()})</button>
+        <button type="button" class="button primary compact-btn" id="qaNextPageBtn">Next Page</button>
+      </div>
+    </nav>`
+    : '';
   const unifiedFooterHtml = renderUnifiedFooter({
     rootRel: '../../',
     coursesRel: '../index.html',
@@ -943,7 +970,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
 ${jsonLd}
   </script>
 </head>
-<body data-page="course-detail" data-course-code="${escapeHtml(course.code)}" data-canonical-url="${escapeHtml(canonicalUrl)}" data-total-questions="${course.questions.length}">
+<body data-page="course-detail" data-course-code="${escapeHtml(course.code)}"${paginatedBodyAttrs} data-canonical-url="${escapeHtml(canonicalUrl)}" data-total-questions="${course.questions.length}">
   ${renderUnifiedHeader({ rootRel: '../../', coursesRel: '../index.html', programsRel: '../../programs/index.html', activeSection: 'courses' })}
 
   <main>
@@ -995,7 +1022,7 @@ ${jsonLd}
 
     <section class="qa-list" id="qaList" aria-label="${escapeHtml(course.code)} questions and answers">
       ${qaCardsHtml}
-    </section>${unansweredSectionHtml}
+    </section>${paginationBarHtml}${unansweredSectionHtml}
 
     <div id="noMatchState" class="empty-state" hidden>No questions matched your search. Try fewer keywords.</div>
 

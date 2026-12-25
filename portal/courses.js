@@ -33,10 +33,25 @@
     tmp.remove();
   }
 
-  function renderPaginatedCard(q, absoluteIndex) {
+  function classifyQuestionType(q) {
+    const ans = String((q && q.answer) || '').trim().toLowerCase();
+    const choices = Array.isArray(q && q.choices) ? q.choices : [];
+    const normChoices = choices.map(function (c) { return String(c || '').trim().toLowerCase(); }).filter(Boolean);
+    const isTfChoices = normChoices.length === 2 && normChoices.indexOf('true') !== -1 && normChoices.indexOf('false') !== -1;
+    const isTf = ans === 'true' || ans === 'false' || isTfChoices;
+    if (isTf) return 'tf';
+    if (choices.length >= 2) return 'mc';
+    return 'short';
+  }
+
+  function renderPaginatedCard(q, absoluteIndex, courseCode) {
+    const code = String(courseCode || 'UNCATEGORIZED');
+    const isUncat = code === 'UNCATEGORIZED';
     const card = document.createElement('article');
     card.className = 'qa-card';
     card.id = 'q-' + (absoluteIndex + 1);
+    card.setAttribute('data-status', q.verified ? 'verified' : 'unverified');
+    card.setAttribute('data-qtype', classifyQuestionType(q));
 
     const top = document.createElement('div');
     top.className = 'qa-card-top';
@@ -50,7 +65,7 @@
 
     const mainBadge = document.createElement('span');
     mainBadge.className = q.verified ? 'qa-badge is-verified' : 'qa-badge is-unverified';
-    mainBadge.textContent = q.verified ? 'Verified' : 'Uncategorized (Unverified)';
+    mainBadge.textContent = q.verified ? 'Verified' : (isUncat ? 'Uncategorized (Unverified)' : 'Unverified');
     badges.appendChild(mainBadge);
 
     if (q.conflicted) {
@@ -105,7 +120,7 @@
     const discussBtn = document.createElement('button');
     discussBtn.type = 'button';
     discussBtn.className = 'qa-discuss-btn';
-    discussBtn.setAttribute('data-discuss-ref', 'UNCATEGORIZED#' + (absoluteIndex + 1));
+    discussBtn.setAttribute('data-discuss-ref', code + '#' + (absoluteIndex + 1));
     discussBtn.title = 'Discuss or report this question';
     discussBtn.textContent = 'Discuss';
 
@@ -117,6 +132,26 @@
     card.appendChild(top);
     card.appendChild(qEl);
     card.appendChild(ansRow);
+
+    if (Array.isArray(q.choices) && q.choices.length > 1) {
+      const choicesDetails = document.createElement('details');
+      choicesDetails.className = 'qa-choices-details';
+      const choicesSummary = document.createElement('summary');
+      choicesSummary.textContent = 'Show choices (' + q.choices.length + ')';
+      const choicesWrap = document.createElement('div');
+      choicesWrap.className = 'qa-choices';
+      const ansLower = ansText.toLowerCase();
+      for (let c = 0; c < q.choices.length; c += 1) {
+        const ch = String(q.choices[c] || '');
+        const pill = document.createElement('span');
+        pill.className = 'qa-choice' + (ch.toLowerCase() === ansLower ? ' is-correct' : '');
+        pill.textContent = ch;
+        choicesWrap.appendChild(pill);
+      }
+      choicesDetails.appendChild(choicesSummary);
+      choicesDetails.appendChild(choicesWrap);
+      card.appendChild(choicesDetails);
+    }
 
     if (Array.isArray(q.alternateAnswers) && q.alternateAnswers.length > 0) {
       const details = document.createElement('details');
@@ -141,6 +176,7 @@
   function createPaginatedController(options) {
     const pageSize = Number(options.pageSize) > 0 ? Number(options.pageSize) : 60;
     const initialPage = Number(options.initialPage) > 0 ? Math.floor(Number(options.initialPage)) : 1;
+    const courseCode = String(options.courseCode || 'UNCATEGORIZED');
     const qaList = options.qaList;
     const countEl = options.countEl;
     const noMatch = options.noMatch;
@@ -149,62 +185,72 @@
     const prevBtn = options.prevBtn;
     const nextBtn = options.nextBtn;
     const showMoreBtn = options.showMoreBtn;
+    const onAfterRender = typeof options.onAfterRender === 'function' ? options.onAfterRender : null;
 
     let allItems = [];
     let searchBlobs = [];
+    let itemTypes = [];
     let filteredIndices = [];
     let currentPage = initialPage;
     let visibleCount = pageSize;
     let currentQuery = '';
+    let currentStatus = 'all';
+    let currentQType = 'all';
 
     function setItems(items) {
       allItems = Array.isArray(items) ? items : [];
       searchBlobs = new Array(allItems.length);
+      itemTypes = new Array(allItems.length);
       for (let i = 0; i < allItems.length; i += 1) {
         const it = allItems[i];
-        searchBlobs[i] = (String(it.question || '') + ' ' + String(it.answer || '')).toLowerCase();
+        const choicesStr = Array.isArray(it.choices) ? (' ' + it.choices.join(' ')) : '';
+        searchBlobs[i] = (String(it.question || '') + ' ' + String(it.answer || '') + choicesStr).toLowerCase();
+        itemTypes[i] = classifyQuestionType(it);
       }
-      applyFilter(currentQuery, { preservePage: !currentQuery });
+      applyFilter(currentQuery, { preservePage: !currentQuery && currentStatus === 'all' && currentQType === 'all' });
     }
 
-    function renderSlice() {
+    function renderSlice(renderAll) {
       const totalMatched = filteredIndices.length;
       const totalPages = Math.max(1, Math.ceil(totalMatched / pageSize));
       if (currentPage > totalPages) currentPage = totalPages;
       if (currentPage < 1) currentPage = 1;
 
-      const startIdx = (currentPage - 1) * pageSize;
-      const endIdx = Math.min(totalMatched, startIdx + visibleCount);
+      const startIdx = renderAll ? 0 : (currentPage - 1) * pageSize;
+      const endIdx = renderAll ? totalMatched : Math.min(totalMatched, startIdx + visibleCount);
 
       qaList.textContent = '';
 
       if (totalMatched === 0) {
-        if (noMatch) noMatch.hidden = false;
+        if (noMatch && !onAfterRender) noMatch.hidden = false;
         if (paginationBar) paginationBar.hidden = true;
-        if (countEl) {
+        if (countEl && !onAfterRender) {
           countEl.textContent = '0 of ' + allItems.length.toLocaleString() + ' matches';
         }
-        return { rendered: 0, totalMatched: 0, currentPage: 1, totalPages: 1 };
+        const emptyRes = { rendered: 0, totalMatched: 0, currentPage: 1, totalPages: 1 };
+        if (onAfterRender) onAfterRender(emptyRes);
+        return emptyRes;
       }
 
-      if (noMatch) noMatch.hidden = true;
+      if (noMatch && !onAfterRender) noMatch.hidden = true;
 
       const frag = document.createDocumentFragment();
       for (let i = startIdx; i < endIdx; i += 1) {
         const itemIdx = filteredIndices[i];
-        frag.appendChild(renderPaginatedCard(allItems[itemIdx], i));
+        frag.appendChild(renderPaginatedCard(allItems[itemIdx], itemIdx, courseCode));
       }
       qaList.appendChild(frag);
 
       const rangeText = (startIdx + 1).toLocaleString() + '-' + endIdx.toLocaleString();
-      if (countEl) {
-        countEl.textContent = currentQuery
+      const hasAnyFilter = Boolean(currentQuery || currentStatus !== 'all' || currentQType !== 'all');
+      if (countEl && !onAfterRender) {
+        countEl.textContent = hasAnyFilter
           ? 'Showing ' + rangeText + ' of ' + totalMatched.toLocaleString() + ' matches'
           : 'Showing ' + rangeText + ' of ' + totalMatched.toLocaleString() + ' entries';
       }
 
       if (paginationBar) {
-        paginationBar.hidden = totalMatched <= pageSize && endIdx >= totalMatched;
+        paginationBar.hidden = renderAll || (totalMatched <= pageSize && endIdx >= totalMatched);
       }
       if (pageStatusEl) {
         pageStatusEl.textContent = 'Page ' + currentPage.toLocaleString() + ' of ' +
@@ -220,22 +266,36 @@
         }
       }
 
-      return { rendered: endIdx - startIdx, totalMatched: totalMatched, currentPage: currentPage, totalPages: totalPages };
+      const res = { rendered: endIdx - startIdx, totalMatched: totalMatched, currentPage: currentPage, totalPages: totalPages, rangeText: rangeText };
+      if (onAfterRender) onAfterRender(res);
+      return res;
     }
 
     function applyFilter(rawQuery, filterOpts) {
       currentQuery = String(rawQuery || '').trim().toLowerCase();
+      if (filterOpts && typeof filterOpts.status === 'string') {
+        currentStatus = filterOpts.status;
+      }
+      if (filterOpts && typeof filterOpts.qtype === 'string') {
+        currentQType = filterOpts.qtype;
+      }
       if (!(filterOpts && filterOpts.preservePage)) {
         currentPage = 1;
       }
       visibleCount = pageSize;
       filteredIndices = [];
+      if (currentStatus === 'unanswered' || currentStatus === 'broken') {
+        return renderSlice(false);
+      }
       for (let i = 0; i < allItems.length; i += 1) {
+        if (currentStatus === 'verified' && !allItems[i].verified) continue;
+        if (currentStatus === 'unverified' && allItems[i].verified) continue;
+        if (currentQType !== 'all' && itemTypes[i] !== currentQType) continue;
         if (!currentQuery || searchBlobs[i].indexOf(currentQuery) !== -1) {
           filteredIndices.push(i);
         }
       }
-      return renderSlice();
+      return renderSlice(false);
     }
 
     function nextPage() {
@@ -244,7 +304,7 @@
       if (currentPage + pagesCovered - 1 < totalPages) {
         currentPage = Math.min(totalPages, currentPage + pagesCovered);
         visibleCount = pageSize;
-        return renderSlice();
+        return renderSlice(false);
       }
       return null;
     }
@@ -253,7 +313,7 @@
       if (currentPage > 1) {
         currentPage -= 1;
         visibleCount = pageSize;
-        return renderSlice();
+        return renderSlice(false);
       }
       return null;
     }
@@ -262,7 +322,7 @@
       const startIdx = (currentPage - 1) * pageSize;
       if (startIdx + visibleCount < filteredIndices.length) {
         visibleCount += pageSize;
-        return renderSlice();
+        return renderSlice(false);
       }
       return null;
     }
@@ -270,15 +330,25 @@
     function jumpToNumber(num) {
       const targetNum = Math.floor(Number(num));
       if (!Number.isFinite(targetNum) || targetNum < 1 || targetNum > allItems.length) return null;
-      if (currentQuery) {
+      if (currentQuery || currentStatus !== 'all' || currentQType !== 'all') {
         currentQuery = '';
+        currentStatus = 'all';
+        currentQType = 'all';
         filteredIndices = [];
         for (let i = 0; i < allItems.length; i += 1) filteredIndices.push(i);
       }
       currentPage = Math.ceil(targetNum / pageSize);
       visibleCount = pageSize;
-      renderSlice();
+      renderSlice(false);
       return qaList ? qaList.querySelector('#q-' + targetNum) : null;
+    }
+
+    function renderAllForPrint() {
+      return renderSlice(true);
+    }
+
+    function restoreAfterPrint() {
+      return renderSlice(false);
     }
 
     return {
@@ -288,6 +358,8 @@
       prevPage: prevPage,
       showMore: showMore,
       jumpToNumber: jumpToNumber,
+      renderAllForPrint: renderAllForPrint,
+      restoreAfterPrint: restoreAfterPrint,
       getState: function () {
         return {
           totalItems: allItems.length,
@@ -609,7 +681,7 @@
       });
     }
 
-    // --- Paginated JSON-Backed Course Mode (UNCATEGORIZED) ---
+    // --- Paginated JSON-Backed Course Mode (Heavy Courses & UNCATEGORIZED) ---
     if (paginatedCode) {
       const pageSize = parseInt(document.body.getAttribute('data-page-size') || '100', 10) || 100;
       const initialPage = parseInt(document.body.getAttribute('data-initial-page') || '1', 10) || 1;
@@ -623,10 +695,43 @@
       const prevBtn = document.getElementById('qaPrevPageBtn');
       const nextBtn = document.getElementById('qaNextPageBtn');
       const showMoreBtn = document.getElementById('qaShowMoreBtn');
+      const unansweredSection = document.getElementById('qaUnansweredList');
+      const statusFiltersEl = document.getElementById('qaStatusFilters');
+      const typeFiltersEl = document.getElementById('qaTypeFilters');
+      const unansweredCards = unansweredSection
+        ? Array.from(unansweredSection.querySelectorAll('.qa-unanswered-card'))
+        : Array.from(document.querySelectorAll('.qa-unanswered-card'));
+      const unansweredBlobs = unansweredCards.map(function (card) {
+        return (card.textContent || '').toLowerCase();
+      });
+
+      let activeStatus = 'all';
+      let activeQType = 'all';
+      let loadedFullJson = false;
+      let debounceTimer = null;
+
+      function syncUnansweredCards(queryLower) {
+        let matchedUnanswered = 0;
+        const allowUnanswered = activeStatus === 'all' || activeStatus === 'unanswered' || activeStatus === 'broken';
+        for (let i = 0; i < unansweredCards.length; i += 1) {
+          const card = unansweredCards[i];
+          let hit = allowUnanswered;
+          if (hit && activeStatus === 'broken' && card.getAttribute('data-broken') !== 'true') hit = false;
+          if (hit && activeQType !== 'all' && (card.getAttribute('data-qtype') || '') !== activeQType) hit = false;
+          if (hit && queryLower && unansweredBlobs[i].indexOf(queryLower) === -1) hit = false;
+          card.hidden = !hit;
+          if (hit) matchedUnanswered += 1;
+        }
+        if (unansweredSection) {
+          unansweredSection.hidden = unansweredCards.length > 0 && matchedUnanswered === 0;
+        }
+        return matchedUnanswered;
+      }
 
       const controller = createPaginatedController({
         pageSize: pageSize,
         initialPage: initialPage,
+        courseCode: paginatedCode,
         qaList: qaList,
         countEl: countEl,
         noMatch: noMatch,
@@ -634,18 +739,62 @@
         pageStatusEl: pageStatusEl,
         prevBtn: prevBtn,
         nextBtn: nextBtn,
-        showMoreBtn: showMoreBtn
+        showMoreBtn: showMoreBtn,
+        onAfterRender: unansweredCards.length > 0 ? function (res) {
+          const queryLower = searchInput.value.trim().toLowerCase();
+          const matchedUnanswered = syncUnansweredCards(queryLower);
+          const totalMatchedAll = res.totalMatched + matchedUnanswered;
+          qaList.hidden = res.totalMatched === 0;
+          if (noMatch) noMatch.hidden = totalMatchedAll > 0;
+          if (countEl) {
+            const hasAnyFilter = Boolean(queryLower || activeStatus !== 'all' || activeQType !== 'all');
+            if (totalMatchedAll === 0) {
+              countEl.textContent = '0 matches';
+            } else if (res.totalMatched > 0 && res.rangeText) {
+              countEl.textContent = hasAnyFilter
+                ? 'Showing ' + res.rangeText + ' of ' + totalMatchedAll.toLocaleString() + ' matches'
+                : 'Showing ' + res.rangeText + ' of ' + totalMatchedAll.toLocaleString() + ' entries';
+            } else {
+              countEl.textContent = totalMatchedAll.toLocaleString() + ' ' + (hasAnyFilter ? 'matches' : 'entries');
+            }
+          }
+        } : null
       });
-
-      let loadedFullJson = false;
-      let debounceTimer = null;
 
       function handleSearchInput() {
         const val = searchInput.value.trim();
         if (clearBtn) clearBtn.hidden = !val;
         if (loadedFullJson) {
-          controller.applyFilter(val);
+          controller.applyFilter(val, { status: activeStatus, qtype: activeQType });
         }
+      }
+
+      if (statusFiltersEl) {
+        statusFiltersEl.addEventListener('click', function (e) {
+          const btn = e.target.closest('[data-qa-status]');
+          if (!btn) return;
+          activeStatus = btn.getAttribute('data-qa-status') || 'all';
+          statusFiltersEl.querySelectorAll('[data-qa-status]').forEach(function (b) {
+            const isOn = b === btn;
+            b.classList.toggle('active', isOn);
+            b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+          });
+          handleSearchInput();
+        });
+      }
+
+      if (typeFiltersEl) {
+        typeFiltersEl.addEventListener('click', function (e) {
+          const btn = e.target.closest('[data-qa-type]');
+          if (!btn) return;
+          activeQType = btn.getAttribute('data-qa-type') || 'all';
+          typeFiltersEl.querySelectorAll('[data-qa-type]').forEach(function (b) {
+            const isOn = b === btn;
+            b.classList.toggle('active', isOn);
+            b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+          });
+          handleSearchInput();
+        });
       }
 
       searchInput.addEventListener('input', function () {
@@ -682,10 +831,42 @@
         });
       }
 
-      const initialQuery = new URLSearchParams(window.location.search).get('q');
+      window.addEventListener('beforeprint', function () {
+        if (loadedFullJson) controller.renderAllForPrint();
+      });
+      window.addEventListener('afterprint', function () {
+        if (loadedFullJson) controller.restoreAfterPrint();
+      });
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const initialQuery = urlParams.get('q');
+      const initialStatus = (urlParams.get('status') || '').trim().toLowerCase();
+      const initialType = (urlParams.get('type') || '').trim().toLowerCase();
       if (initialQuery) {
         searchInput.value = initialQuery;
         if (clearBtn) clearBtn.hidden = false;
+      }
+      if (initialStatus && statusFiltersEl) {
+        const targetBtn = statusFiltersEl.querySelector('[data-qa-status="' + initialStatus.replace(/[^a-z]/g, '') + '"]');
+        if (targetBtn) {
+          activeStatus = targetBtn.getAttribute('data-qa-status') || 'all';
+          statusFiltersEl.querySelectorAll('[data-qa-status]').forEach(function (b) {
+            const isOn = b === targetBtn;
+            b.classList.toggle('active', isOn);
+            b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+          });
+        }
+      }
+      if (initialType && typeFiltersEl) {
+        const targetBtn = typeFiltersEl.querySelector('[data-qa-type="' + initialType.replace(/[^a-z]/g, '') + '"]');
+        if (targetBtn) {
+          activeQType = targetBtn.getAttribute('data-qa-type') || 'all';
+          typeFiltersEl.querySelectorAll('[data-qa-type]').forEach(function (b) {
+            const isOn = b === targetBtn;
+            b.classList.toggle('active', isOn);
+            b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+          });
+        }
       }
 
       function jumpPaginatedHash(rawHash) {
@@ -709,8 +890,10 @@
           return true;
         }
         if (loadedFullJson) {
-          if (searchInput.value) {
+          if (searchInput.value || activeStatus !== 'all' || activeQType !== 'all') {
             searchInput.value = '';
+            activeStatus = 'all';
+            activeQType = 'all';
             if (clearBtn) clearBtn.hidden = true;
           }
           const card = controller.jumpToNumber(num);
@@ -742,8 +925,8 @@
           loadedFullJson = true;
           const items = Array.isArray(data && data.questions) ? data.questions : [];
           controller.setItems(items);
-          if (searchInput.value.trim()) {
-            controller.applyFilter(searchInput.value);
+          if (searchInput.value.trim() || activeStatus !== 'all' || activeQType !== 'all') {
+            controller.applyFilter(searchInput.value, { status: activeStatus, qtype: activeQType });
           }
           if (/^#q-u?\d+$/i.test(window.location.hash || '')) {
             jumpPaginatedHash(window.location.hash);

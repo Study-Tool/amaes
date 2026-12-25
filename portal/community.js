@@ -725,9 +725,11 @@
       return Promise.resolve(mentionCatalog);
     }
     mentionCatalogPromise = Promise.all([
-      fetch('/data/manifest.json', { cache: 'force-cache', headers: { Accept: 'application/json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .catch(function () { return null; }),
+      (window.amaesPortal && typeof window.amaesPortal.getManifest === 'function'
+        ? window.amaesPortal.getManifest()
+        : fetch('/data/manifest.json', { headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; })),
       fetch('/data/shs-catalog.json', { cache: 'force-cache', headers: { Accept: 'application/json' } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .catch(function () { return null; })

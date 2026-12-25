@@ -735,14 +735,17 @@
   }
 
   async function fetchManifest() {
-    const sameOriginUrl = window.location.protocol === 'file:'
-      ? 'data/manifest.json'
-      : '/data/manifest.json';
-
     let localManifest = null;
     try {
-      const res = await fetch(sameOriginUrl, { cache: 'no-cache' });
-      if (res.ok) localManifest = await res.json();
+      if (window.amaesPortal && typeof window.amaesPortal.getManifest === 'function') {
+        localManifest = await window.amaesPortal.getManifest();
+      } else {
+        const sameOriginUrl = window.location.protocol === 'file:'
+          ? 'data/manifest.json'
+          : '/data/manifest.json';
+        const res = await fetch(sameOriginUrl, { headers: { Accept: 'application/json' } });
+        if (res.ok) localManifest = await res.json();
+      }
     } catch (_) {}
 
     if (window.location.protocol !== 'file:') {

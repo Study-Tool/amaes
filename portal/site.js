@@ -16,6 +16,27 @@
     return `/${clean}`;
   }
 
+  // Shared memoized manifest loader so all modules share a single /data/manifest.json fetch
+  let sharedManifestPromise = null;
+  function getManifest() {
+    if (sharedManifestPromise) return sharedManifestPromise;
+    sharedManifestPromise = fetch(resolvePortalPath('data/manifest.json'), {
+      headers: { Accept: 'application/json' }
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error('Manifest unavailable');
+        return res.json();
+      })
+      .catch(function () {
+        sharedManifestPromise = null;
+        return null;
+      });
+    return sharedManifestPromise;
+  }
+  window.amaesPortal = Object.assign(window.amaesPortal || {}, {
+    getManifest: getManifest
+  });
+
   // 1. Theme toggle (default: dark, toggleable to light)
   const THEME_STORAGE_KEY = 'amaes_portal_theme';
   function applyPortalTheme(theme) {
@@ -139,16 +160,31 @@
       }
 
       if (!preferManualPlay && 'IntersectionObserver' in window) {
-        const io = new IntersectionObserver(function (entries) {
-          for (let i = 0; i < entries.length; i += 1) {
-            if (entries[i].isIntersecting) {
-              io.disconnect();
-              startVideo();
-              break;
+        const attachVideoObserver = function () {
+          if (loaded) return;
+          const io = new IntersectionObserver(function (entries) {
+            for (let i = 0; i < entries.length; i += 1) {
+              if (entries[i].isIntersecting) {
+                io.disconnect();
+                startVideo();
+                break;
+              }
             }
+          }, { rootMargin: '120px' });
+          io.observe(video);
+        };
+        const scheduleDesktopVideo = function () {
+          if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(attachVideoObserver, { timeout: 2500 });
+          } else {
+            setTimeout(attachVideoObserver, 1200);
           }
-        }, { rootMargin: '120px' });
-        io.observe(video);
+        };
+        if (document.readyState === 'complete') {
+          scheduleDesktopVideo();
+        } else {
+          window.addEventListener('load', scheduleDesktopVideo, { once: true });
+        }
       }
     });
   }
@@ -551,21 +587,15 @@
   }
 
   if ((liveCourseEls.length > 0 || liveVerifiedEls.length > 0 || liveTotalEls.length > 0 || liveUnverifiedEls.length > 0 || liveUncatEls.length > 0 || liveGlobalTotalEls.length > 0 || liveAllQuestionsEls.length > 0) && window.location.protocol !== 'file:') {
-    let localGeneratedAt = '';
-    fetch(resolvePortalPath('data/manifest.json'), {
-      cache: 'no-cache',
-      headers: { Accept: 'application/json' }
-    })
-      .then(function (res) {
-        if (!res.ok) throw new Error('Manifest unavailable');
-        return res.json();
-      })
+    getManifest()
       .then(function (manifest) {
-        localGeneratedAt = String(manifest.generatedAt || '');
-        applyManifestTotals(manifest);
-      })
-      .catch(function () {})
-      .finally(function () {
+        const localGeneratedAt = String(manifest && manifest.generatedAt || '');
+        if (manifest) {
+          applyManifestTotals(manifest);
+        }
+        const localMs = localGeneratedAt ? Date.parse(localGeneratedAt) : NaN;
+        const isFreshLocal = Boolean(manifest && manifest.totals && Number.isFinite(localMs) && (Date.now() - localMs) < 24 * 60 * 60 * 1000);
+        if (isFreshLocal) return;
         fetch(REMOTE_MANIFEST_URL, { cache: 'no-cache' })
           .then(function (res) {
             return res.ok ? res.json() : null;
@@ -992,7 +1022,7 @@
       const loadHomeCommunity = function () {
         Promise.all([
           fetch(`${RELAY_BASE_URL}/v1/community/summary`, { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
-          fetch(resolvePortalPath('data/manifest.json'), { cache: 'no-cache', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+          getManifest()
         ]).then(function (pair) {
           const summary = pair[0];
           const manifest = pair[1];
@@ -2404,8 +2434,7 @@
       function loadQuickSearchCourses() {
         if (qsCoursesCache) return Promise.resolve(qsCoursesCache);
         if (qsCoursesPromise) return qsCoursesPromise;
-        qsCoursesPromise = fetch(resolvePortalPath('data/manifest.json'), { headers: { Accept: 'application/json' } })
-          .then(function (r) { return r.ok ? r.json() : null; })
+        qsCoursesPromise = getManifest()
           .then(function (data) {
             const list = [];
             if (data && Array.isArray(data.courses)) {

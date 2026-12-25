@@ -1147,9 +1147,11 @@
     if (contributePane && !contributePane.hidden) mountContribTurnstileIfNeeded(true);
   });
 
-  const manifestUrl = window.location.protocol === 'file:' ? 'data/manifest.json' : '/data/manifest.json';
-  fetch(manifestUrl, { cache: 'no-cache', headers: { Accept: 'application/json' } })
-    .then(function (r) { return r.ok ? r.json() : null; })
+  const manifestReq = window.amaesPortal && typeof window.amaesPortal.getManifest === 'function'
+    ? window.amaesPortal.getManifest()
+    : fetch(window.location.protocol === 'file:' ? 'data/manifest.json' : '/data/manifest.json', { headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; });
+  manifestReq
     .then(function (m) {
       if (m && Array.isArray(m.courses)) {
         m.courses.forEach(function (c) {

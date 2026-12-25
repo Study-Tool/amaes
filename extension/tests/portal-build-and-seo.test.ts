@@ -461,7 +461,8 @@ describe('portal dual-source counting, kicker hydration, and SEO generation', ()
       expect(courseHtml).toMatch(/<meta name="description" content="[^"]+">/);
       expect(courseHtml).toContain(`<link rel="canonical" href="${expectedUrl}">`);
       expect(courseHtml).toContain('<script type="application/ld+json">');
-      expect((courseHtml.match(/class="qa-card"/g) || []).length).toBe(course.questions.length);
+      const expectedStaticCards = Math.min(course.questions.length, 50);
+      expect((courseHtml.match(/class="qa-card"/g) || []).length).toBe(expectedStaticCards);
       if (course.unansweredQuestions.length > 0) {
         expect((courseHtml.match(/<article class="qa-unanswered-card/g) || []).length).toBe(
           course.unansweredQuestions.length
