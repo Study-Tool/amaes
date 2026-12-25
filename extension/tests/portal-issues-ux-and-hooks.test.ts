@@ -263,6 +263,7 @@ describe('Phase 3 GitHub issues (#7, #8, #10, #11)', () => {
     expect(api.detectBrowserGuideKey('Mozilla/5.0 Gecko/20100101 Firefox/132.0')).toBe('firefox');
     expect(api.detectBrowserGuideKey('Mozilla/5.0 Version/18.0 Safari/605.1.15')).toBe('safari');
     expect(api.detectBrowserGuideKey('Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36', { brave: {} })).toBe('brave');
+    expect(api.detectBrowserGuideKey('Mozilla/5.0 Chrome/131.0.0.0', { userAgentData: { brands: [{ brand: 'Microsoft Edge' }] } })).toBe('edge');
     expect(api.detectBrowserGuideKey('CustomUnknownAgent/1.0')).toBe('other');
 
     api.openSoftAdblockGate();
@@ -274,10 +275,22 @@ describe('Phase 3 GitHub issues (#7, #8, #10, #11)', () => {
     expect(helpPanel).not.toBeNull();
     expect(helpPanel!.hidden).toBe(true);
 
-    // Open help, verify Firefox preselected, switch to Brave, then close
+    // Open help, verify Firefox auto-detected & labeled, switch to Brave and uBlock Origin, then close
     helpBtn!.click();
     expect(helpPanel!.hidden).toBe(false);
     expect(helpBtn!.getAttribute('aria-expanded')).toBe('true');
+    const firefoxBtn = helpPanel!.querySelectorAll('.adblock-browser-btn').find((b) => b.getAttribute('data-browser-guide') === 'firefox');
+    expect(firefoxBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(firefoxBtn?.textContent).toContain('(Detected)');
+
+    const ublockBtn = helpPanel!.querySelectorAll('.adblock-browser-btn').find((b) => b.getAttribute('data-browser-guide') === 'ublock');
+    expect(ublockBtn).toBeDefined();
+    ublockBtn!.click();
+    expect(ublockBtn!.getAttribute('aria-pressed')).toBe('true');
+    const ublockSteps = helpPanel!.querySelectorAll('li').map((li) => li.textContent).join(' ');
+    expect(ublockSteps).toContain('uBlock Origin');
+    expect(ublockSteps).toContain('study-tool-amaes.pages.dev');
+
     const braveBtn = helpPanel!.querySelectorAll('.adblock-browser-btn').find((b) => b.getAttribute('data-browser-guide') === 'brave');
     expect(braveBtn).toBeDefined();
     braveBtn!.click();

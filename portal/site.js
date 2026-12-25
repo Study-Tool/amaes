@@ -1088,24 +1088,27 @@
       const ADBLOCK_BROWSER_GUIDES = [
         {
           id: 'chrome',
+          category: 'browser',
           label: 'Chrome',
           steps: [
-            'Click your ad-blocker icon in the Chrome toolbar (for example, uBlock Origin or AdGuard).',
-            'Toggle protection off for ' + ADBLOCK_SITE_HOST + ' only (click the power icon in uBlock Origin, or "Pause on this site").',
-            'Reload this page. Your blocker stays active on all other sites.'
+            'Click your ad-blocker extension icon in the Chrome toolbar (or click the puzzle-piece Extensions icon to find it).',
+            'Pause or allowlist ' + ADBLOCK_SITE_HOST + ' only — leave blocking active on all other websites.',
+            'Reload this page.'
           ]
         },
         {
           id: 'edge',
+          category: 'browser',
           label: 'Edge',
           steps: [
-            'Click the lock/shield icon in the Edge address bar and turn off Tracking prevention for ' + ADBLOCK_SITE_HOST + ' if set to Strict.',
-            'If you also use an ad-blocker extension, click its toolbar icon and allowlist ' + ADBLOCK_SITE_HOST + ' only.',
+            'Click the lock/shield icon at the left of the Edge address bar and turn off Tracking prevention for ' + ADBLOCK_SITE_HOST + ' (if set to Strict).',
+            'If you also use an ad-blocker extension, allowlist ' + ADBLOCK_SITE_HOST + ' only in its toolbar popup.',
             'Reload this page.'
           ]
         },
         {
           id: 'brave',
+          category: 'browser',
           label: 'Brave',
           steps: [
             'Click the Brave Shields lion icon at the right side of the address bar.',
@@ -1115,6 +1118,7 @@
         },
         {
           id: 'opera',
+          category: 'browser',
           label: 'Opera',
           steps: [
             'Click the blue shield icon on the right side of the Opera address bar.',
@@ -1124,29 +1128,72 @@
         },
         {
           id: 'firefox',
+          category: 'browser',
           label: 'Firefox',
           steps: [
             'Click the shield icon at the left of the Firefox address bar and toggle Enhanced Tracking Protection OFF for ' + ADBLOCK_SITE_HOST + '.',
-            'If you also run uBlock Origin or another blocker, click its icon and pause it for this site only.',
+            'If you also run an extension like uBlock Origin or AdGuard, allowlist ' + ADBLOCK_SITE_HOST + ' only.',
             'Reload this page.'
           ]
         },
         {
           id: 'safari',
+          category: 'browser',
           label: 'Safari / Orion',
           steps: [
-            'Open Website Settings for ' + ADBLOCK_SITE_HOST + ' (click the page menu/AA icon in the address bar).',
+            'Open Website Settings for ' + ADBLOCK_SITE_HOST + ' (click the page menu / AA icon in the address bar).',
             'Turn off Content Blockers for this website only (leaving blockers enabled globally).',
             'Reload this page.'
           ]
         },
         {
           id: 'other',
-          label: 'Other / General',
+          category: 'browser',
+          label: 'Other Browser',
           steps: [
-            'Open your browser\'s site shield or ad-blocker extension menu while on ' + ADBLOCK_SITE_HOST + '.',
+            'Open your browser\'s built-in site shield or ad-blocker menu while on ' + ADBLOCK_SITE_HOST + '.',
             'Add ' + ADBLOCK_SITE_HOST + ' to the per-site allowlist or pause blocking for this site only.',
             'Reload this page. Do not disable protection globally.'
+          ]
+        },
+        {
+          id: 'ublock',
+          category: 'extension',
+          label: 'uBlock Origin / Lite',
+          steps: [
+            'Click the uBlock Origin (or uBlock Origin Lite) shield icon in your browser toolbar.',
+            'Click the large blue power button (or slide filtering to "No filtering" in Lite) for ' + ADBLOCK_SITE_HOST + ' only.',
+            'Click the refresh icon inside uBlock or reload this page.'
+          ]
+        },
+        {
+          id: 'adblock',
+          category: 'extension',
+          label: 'AdBlock / ABP',
+          steps: [
+            'Click the red AdBlock or Adblock Plus (ABP) icon in your browser toolbar.',
+            'Select "Pause on this site" (AdBlock) or toggle "Block ads on this website" OFF (ABP) for ' + ADBLOCK_SITE_HOST + '.',
+            'Reload this page. Blocking remains enabled on all other sites.'
+          ]
+        },
+        {
+          id: 'adguard',
+          category: 'extension',
+          label: 'AdGuard',
+          steps: [
+            'Click the green AdGuard shield icon in your browser toolbar.',
+            'Toggle "Protection on this website" OFF for ' + ADBLOCK_SITE_HOST + ' only.',
+            'Reload this page.'
+          ]
+        },
+        {
+          id: 'privacy-badger',
+          category: 'extension',
+          label: 'Ghostery / Privacy Badger',
+          steps: [
+            'Click the Ghostery or Privacy Badger icon in your browser toolbar.',
+            'Choose "Trust site" (Ghostery) or "Disable for this site" (Privacy Badger) for ' + ADBLOCK_SITE_HOST + ' only.',
+            'Reload this page.'
           ]
         }
       ];
@@ -1155,11 +1202,14 @@
         const ua = String(rawUa || '');
         const nav = navObj || (typeof navigator !== 'undefined' ? navigator : null);
         if (nav && nav.brave) return 'brave';
-        if (/\bOPR\/|\bOpera\b/i.test(ua)) return 'opera';
-        if (/\bEdg(?:A|iOS)?\//i.test(ua)) return 'edge';
+        const brands = nav && nav.userAgentData && Array.isArray(nav.userAgentData.brands)
+          ? nav.userAgentData.brands.map(function (b) { return String((b && b.brand) || ''); }).join(' ')
+          : '';
+        if (/\bBrave\b/i.test(brands) || /\bBrave\b/i.test(ua)) return 'brave';
+        if (/\bOpera\b/i.test(brands) || /\bOPR\/|\bOpera\b/i.test(ua)) return 'opera';
+        if (/\bMicrosoft Edge\b|\bEdge\b/i.test(brands) || /\bEdg(?:A|iOS)?\//i.test(ua)) return 'edge';
         if (/\bFirefox\/|\bFxiOS\//i.test(ua)) return 'firefox';
-        if (/\bBrave\b/i.test(ua)) return 'brave';
-        if (/\b(?:Chrome|CriOS)\//i.test(ua) && !/\b(?:Edg|OPR|SamsungBrowser|DuckDuckGo)\b/i.test(ua)) return 'chrome';
+        if (/\bGoogle Chrome\b/i.test(brands) || (/\b(?:Chrome|CriOS)\//i.test(ua) && !/\b(?:Edg|OPR|SamsungBrowser|DuckDuckGo)\b/i.test(ua))) return 'chrome';
         if (/\bSafari\//i.test(ua) && !/\b(?:Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android)\b/i.test(ua)) return 'safari';
         return 'other';
       }
@@ -1208,19 +1258,35 @@
         helpPanel.className = 'adblock-help-panel';
         helpPanel.hidden = true;
 
+        const detectedBrowserId = detectBrowserGuideKey((navigator && navigator.userAgent) || '', navigator);
+        const browserLabelEl = document.createElement('div');
+        browserLabelEl.className = 'adblock-picker-label';
+        browserLabelEl.textContent = detectedBrowserId !== 'other'
+          ? 'Browser shields (auto-detected)'
+          : 'Browser shields';
+
         const picker = document.createElement('div');
         picker.className = 'adblock-browser-picker';
         picker.setAttribute('role', 'group');
         picker.setAttribute('aria-label', 'Choose your browser for site-only allowlist steps');
 
+        const extLabelEl = document.createElement('div');
+        extLabelEl.className = 'adblock-picker-label';
+        extLabelEl.textContent = 'Popular ad-blocker extensions';
+
+        const extPicker = document.createElement('div');
+        extPicker.className = 'adblock-browser-picker';
+        extPicker.setAttribute('role', 'group');
+        extPicker.setAttribute('aria-label', 'Choose your ad-blocker extension for site-only allowlist steps');
+
         const guideList = document.createElement('ol');
         guideList.className = 'adblock-guide-list';
 
-        let activeBrowserId = detectBrowserGuideKey((navigator && navigator.userAgent) || '', navigator);
+        let activeBrowserId = detectedBrowserId;
         const browserButtons = [];
 
         function renderBrowserGuide(browserId) {
-          let guide = ADBLOCK_BROWSER_GUIDES[ADBLOCK_BROWSER_GUIDES.length - 1];
+          let guide = ADBLOCK_BROWSER_GUIDES[6];
           for (let i = 0; i < ADBLOCK_BROWSER_GUIDES.length; i += 1) {
             if (ADBLOCK_BROWSER_GUIDES[i].id === browserId) {
               guide = ADBLOCK_BROWSER_GUIDES[i];
@@ -1247,12 +1313,14 @@
           btn.className = 'adblock-browser-btn';
           btn.setAttribute('data-browser-guide', g.id);
           btn.setAttribute('aria-pressed', g.id === activeBrowserId ? 'true' : 'false');
-          btn.textContent = g.label;
+          const isDetected = g.category === 'browser' && g.id === detectedBrowserId && detectedBrowserId !== 'other';
+          btn.textContent = isDetected ? (g.label + ' (Detected)') : g.label;
           btn.addEventListener('click', function () {
             renderBrowserGuide(g.id);
           });
           browserButtons.push(btn);
-          picker.appendChild(btn);
+          if (g.category === 'extension') extPicker.appendChild(btn);
+          else picker.appendChild(btn);
         });
 
         const helpCloseBtn = document.createElement('button');
@@ -1267,7 +1335,10 @@
         });
 
         renderBrowserGuide(activeBrowserId);
+        helpPanel.appendChild(browserLabelEl);
         helpPanel.appendChild(picker);
+        helpPanel.appendChild(extLabelEl);
+        helpPanel.appendChild(extPicker);
         helpPanel.appendChild(guideList);
         helpPanel.appendChild(helpCloseBtn);
 
