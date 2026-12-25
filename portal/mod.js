@@ -996,6 +996,7 @@
       wrong_answer: 'Wrong Answer',
       takedown: 'Takedown',
       feedback: 'Feedback',
+      site_rating: 'Site Rating',
       other: 'Other'
     };
 
@@ -1006,7 +1007,9 @@
     } else if (item.itemType === 'request') {
       typePill.textContent = 'Request · ' + item.subjectCode;
     } else if (item.itemType === 'message') {
-      typePill.textContent = 'Ticket · ' + (DM_CATEGORIES[item.category] || 'General');
+      typePill.textContent = item.category === 'site_rating'
+        ? 'Rating Feedback'
+        : ('Ticket · ' + (DM_CATEGORIES[item.category] || 'General'));
     } else {
       typePill.textContent = 'Contribution · ' + item.subjectCode;
     }

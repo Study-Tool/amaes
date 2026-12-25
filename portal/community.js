@@ -852,8 +852,74 @@
     return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   }
 
+  const apiMemoryCache = new Map();
+  const apiInFlightGets = new Map();
+  const API_CACHE_PREFIX = 'amaes_api_cache:';
+
+  function getApiCacheTtl(path) {
+    if (path.indexOf('/v1/community/summary') === 0) return 120 * 1000;
+    if (path.indexOf('/v1/comments') === 0) return 60 * 1000;
+    if (path.indexOf('/v1/requests') === 0) return 60 * 1000;
+    if (path.indexOf('/v1/gifs/') === 0) return 300 * 1000;
+    return 0;
+  }
+
+  function readApiCache(path, ttlMs) {
+    if (!ttlMs) return null;
+    const now = Date.now();
+    const mem = apiMemoryCache.get(path);
+    if (mem && (now - mem.ts) <= ttlMs) return mem.data;
+    try {
+      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(API_CACHE_PREFIX + path) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && Number.isFinite(parsed.ts) && (now - parsed.ts) <= ttlMs) {
+        apiMemoryCache.set(path, parsed);
+        return parsed.data;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function writeApiCache(path, data) {
+    const entry = { ts: Date.now(), data: data };
+    apiMemoryCache.set(path, entry);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(API_CACHE_PREFIX + path, JSON.stringify(entry));
+      }
+    } catch (_) {}
+  }
+
+  function invalidateApiCache() {
+    apiMemoryCache.clear();
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+          const k = sessionStorage.key(i);
+          if (k && k.indexOf(API_CACHE_PREFIX) === 0) {
+            sessionStorage.removeItem(k);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   function apiFetch(path, options) {
     const opts = options || {};
+    const method = String(opts.method || 'GET').toUpperCase();
+    const ttlMs = (method === 'GET' && !opts.force) ? getApiCacheTtl(path) : 0;
+
+    if (ttlMs > 0) {
+      const cached = readApiCache(path, ttlMs);
+      if (cached !== null) {
+        return Promise.resolve({ ok: true, status: 200, data: cached, fromCache: true });
+      }
+      if (apiInFlightGets.has(path)) {
+        return apiInFlightGets.get(path);
+      }
+    }
+
     const headers = Object.assign({ Accept: 'application/json' }, opts.headers || {});
     const sess = loadGuestSession();
     if (sess && sess.sessionToken) {
@@ -862,9 +928,9 @@
     if (opts.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
-    return fetch(RELAY_BASE_URL + path, {
-      method: opts.method || 'GET',
-      cache: opts.cache || 'no-store',
+    const reqPromise = fetch(RELAY_BASE_URL + path, {
+      method: method,
+      cache: opts.cache || (method === 'GET' ? 'default' : 'no-store'),
       headers: headers,
       body: opts.body ? JSON.stringify(opts.body) : undefined
     }).then(function (res) {
@@ -872,9 +938,21 @@
         if (res.status === 401 && data && data.requiresVerification) {
           clearGuestSession();
         }
+        if (method !== 'GET' && res.ok) {
+          invalidateApiCache();
+        } else if (method === 'GET' && res.ok && getApiCacheTtl(path) > 0) {
+          writeApiCache(path, data);
+        }
         return { ok: res.ok, status: res.status, data: data };
       });
+    }).finally(function () {
+      if (method === 'GET') apiInFlightGets.delete(path);
     });
+
+    if (method === 'GET' && ttlMs > 0) {
+      apiInFlightGets.set(path, reqPromise);
+    }
+    return reqPromise;
   }
 
   // --- Smart @ Mentions, # Question Pinpoints & Internal Portal Link Beautifier ---

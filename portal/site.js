@@ -8,6 +8,55 @@
   const REL_ROOT = (rootMeta && rootMeta.getAttribute('content') || '.').replace(/\/+$/, '');
   let latestVersion = BUILD_VERSION;
 
+  function readSessionCache(key, ttlMs) {
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || !Number.isFinite(parsed.ts)) return null;
+      if (Date.now() - parsed.ts > ttlMs) return null;
+      return parsed.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeSessionCache(key, data) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), data: data }));
+    } catch (_) {}
+  }
+
+  let sharedRelayConfigPromise = null;
+  function getRelayConfig(forceRefresh) {
+    if (!forceRefresh) {
+      const cached = readSessionCache('amaes_cache_config_v1', 10 * 60 * 1000);
+      if (cached) return Promise.resolve(cached);
+      if (sharedRelayConfigPromise) return sharedRelayConfigPromise;
+    }
+    if (window.location.protocol === 'file:' || typeof fetch !== 'function') {
+      return Promise.resolve(null);
+    }
+    sharedRelayConfigPromise = fetch(`${RELAY_BASE_URL}/v1/config`, {
+      cache: 'default',
+      headers: { Accept: 'application/json' }
+    })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (cfg) {
+        if (cfg && typeof cfg === 'object') {
+          writeSessionCache('amaes_cache_config_v1', cfg);
+          return cfg;
+        }
+        sharedRelayConfigPromise = null;
+        return null;
+      })
+      .catch(function () {
+        sharedRelayConfigPromise = null;
+        return null;
+      });
+    return sharedRelayConfigPromise;
+  }
+
   function resolvePortalPath(subpath) {
     const clean = String(subpath || '').replace(/^\/+/, '');
     if (window.location.protocol === 'file:') {
@@ -472,20 +521,14 @@
     detectFromPageMarker();
   });
 
-  // 6. Live relay config (/v1/config with cache: 'no-cache', never downgrades to v0.1.0)
+  // 6. Live relay config (10-minute sessionStorage cache, shared across page views, never downgrades to v0.1.0)
   const needsRelayConfig = Boolean(
     releaseVersionEl || heroVersionBadge || heroAnnouncement || relayHealthBadge || downloadLink
   );
   if (needsRelayConfig && window.location.protocol !== 'file:') {
-    fetch(`${RELAY_BASE_URL}/v1/config`, {
-      cache: 'no-cache',
-      headers: { Accept: 'application/json' }
-    })
-      .then(function (res) {
-        if (!res.ok) throw new Error('Config unavailable');
-        return res.json();
-      })
+    getRelayConfig(false)
       .then(function (cfg) {
+        if (!cfg) throw new Error('Config unavailable');
         latestVersion = cfg.latestVersion || BUILD_VERSION;
         if (releaseVersionEl) releaseVersionEl.textContent = `v${latestVersion}`;
         if (heroVersionBadge) heroVersionBadge.textContent = `v${latestVersion}`;
@@ -905,6 +948,34 @@
 
     const refreshPageviews = function (bypassCache) {
       if ((pvEls.length === 0 && !heroLineHost) || window.location.protocol === 'file:') return;
+      const applyStats = function (data) {
+        if (!data || !data.months || typeof data.months !== 'object') return;
+        const merged = mergeHeroMonths(data.months);
+        let remoteTotal = 0;
+        Object.keys(merged).forEach(function (m) {
+          const v = Number(merged[m] && merged[m].pageviews);
+          if (Number.isFinite(v) && v > 0) remoteTotal += Math.floor(v);
+        });
+        pvEls.forEach(function (el) {
+          const currentRaw = Number(el.getAttribute('data-raw-pageviews') || 0);
+          const best = Math.max(Number.isFinite(currentRaw) ? currentRaw : 0, remoteTotal);
+          if (best > currentRaw) {
+            const exact = best.toLocaleString('en-US');
+            el.setAttribute('data-raw-pageviews', String(best));
+            el.setAttribute('title', `${exact} total portal pageviews`);
+            el.textContent = exact;
+          }
+        });
+        if (heroLineHost) renderHeroLineChart(merged);
+        try { document.dispatchEvent(new CustomEvent('amaes-portal-stats-updated', { detail: data })); } catch (_) {}
+      };
+      if (!bypassCache) {
+        const cachedStats = readSessionCache('amaes_cache_stats_v1', 5 * 60 * 1000);
+        if (cachedStats) {
+          applyStats(cachedStats);
+          return;
+        }
+      }
       fetch(`${RELAY_BASE_URL}/v1/portal-stats`, {
         cache: bypassCache ? 'no-store' : 'default',
         headers: { Accept: 'application/json' }
@@ -912,24 +983,8 @@
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (data) {
           if (!data || !data.months || typeof data.months !== 'object') return;
-          const merged = mergeHeroMonths(data.months);
-          let remoteTotal = 0;
-          Object.keys(merged).forEach(function (m) {
-            const v = Number(merged[m] && merged[m].pageviews);
-            if (Number.isFinite(v) && v > 0) remoteTotal += Math.floor(v);
-          });
-          pvEls.forEach(function (el) {
-            const currentRaw = Number(el.getAttribute('data-raw-pageviews') || 0);
-            const best = Math.max(Number.isFinite(currentRaw) ? currentRaw : 0, remoteTotal);
-            if (best > currentRaw) {
-              const exact = best.toLocaleString('en-US');
-              el.setAttribute('data-raw-pageviews', String(best));
-              el.setAttribute('title', `${exact} total portal pageviews`);
-              el.textContent = exact;
-            }
-          });
-          if (heroLineHost) renderHeroLineChart(merged);
-          try { document.dispatchEvent(new CustomEvent('amaes-portal-stats-updated', { detail: data })); } catch (_) {}
+          writeSessionCache('amaes_cache_stats_v1', data);
+          applyStats(data);
         })
         .catch(function () {});
     };
@@ -1045,8 +1100,18 @@
     const homeReqsEl = document.getElementById('homeTopRequests');
     if ((homeActiveEl || homeReqsEl) && window.location.protocol !== 'file:') {
       const loadHomeCommunity = function () {
+        const cachedSummary = readSessionCache('amaes_api_cache:/v1/community/summary', 120 * 1000);
+        const summaryPromise = cachedSummary
+          ? Promise.resolve(cachedSummary)
+          : fetch(`${RELAY_BASE_URL}/v1/community/summary`, { headers: { Accept: 'application/json' } })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (d) {
+                if (d) writeSessionCache('amaes_api_cache:/v1/community/summary', d);
+                return d;
+              })
+              .catch(function () { return null; });
         Promise.all([
-          fetch(`${RELAY_BASE_URL}/v1/community/summary`, { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+          summaryPromise,
           getManifest()
         ]).then(function (pair) {
           const summary = pair[0];
@@ -3103,8 +3168,7 @@
 
     function getTurnstileSiteKey() {
       if (sharedTurnstileSiteKeyPromise) return sharedTurnstileSiteKeyPromise;
-      sharedTurnstileSiteKeyPromise = fetch(`${RELAY_BASE_URL}/v1/config`, { headers: { Accept: 'application/json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
+      sharedTurnstileSiteKeyPromise = getRelayConfig(false)
         .then(function (cfg) {
           const key = cfg && typeof cfg.turnstileSiteKey === 'string' ? cfg.turnstileSiteKey.trim() : '';
           return key || DEFAULT_TURNSTILE_SITE_KEY;
@@ -3114,7 +3178,11 @@
     }
 
     function getRatingsSummary(forceRefresh) {
-      if (!forceRefresh && sharedRatingsSummaryPromise) return sharedRatingsSummaryPromise;
+      if (!forceRefresh) {
+        const cached = readSessionCache('amaes_cache_ratings_v1', 5 * 60 * 1000);
+        if (cached) return Promise.resolve(cached);
+        if (sharedRatingsSummaryPromise) return sharedRatingsSummaryPromise;
+      }
       if (window.location.protocol === 'file:' || typeof fetch !== 'function') {
         return Promise.resolve(null);
       }
@@ -3122,6 +3190,10 @@
         headers: { Accept: 'application/json' }
       })
         .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (d) writeSessionCache('amaes_cache_ratings_v1', d);
+          return d;
+        })
         .catch(function () {
           sharedRatingsSummaryPromise = null;
           return null;
@@ -3632,6 +3704,9 @@
       function setSelectedScore(val) {
         selectedScore = val;
         updateStarVisuals();
+        if (feedbackWrap) {
+          feedbackWrap.hidden = !(val >= 1 && val <= 3);
+        }
         if (val >= 1 && val <= 5 && !rateTsToken) {
           mountRateTurnstile();
         }
@@ -3698,6 +3773,22 @@
         }(s));
       }
 
+      const feedbackWrap = document.createElement('div');
+      feedbackWrap.className = 'share-rate-feedback-wrap';
+      feedbackWrap.hidden = true;
+      const feedbackLabel = document.createElement('label');
+      feedbackLabel.className = 'share-rate-feedback-label';
+      feedbackLabel.setAttribute('for', 'amaesSiteRatingFeedback');
+      feedbackLabel.textContent = 'What could we improve? (optional)';
+      const feedbackInput = document.createElement('textarea');
+      feedbackInput.id = 'amaesSiteRatingFeedback';
+      feedbackInput.className = 'share-rate-feedback';
+      feedbackInput.rows = 2;
+      feedbackInput.maxLength = 300;
+      feedbackInput.placeholder = 'Missing a course, wrong answer, layout issue, or suggestion...';
+      feedbackWrap.appendChild(feedbackLabel);
+      feedbackWrap.appendChild(feedbackInput);
+
       const statusEl = document.createElement('p');
       statusEl.className = 'share-rate-status';
       statusEl.setAttribute('role', 'status');
@@ -3721,6 +3812,7 @@
       formActions.appendChild(submitBtn);
       formActions.appendChild(cancelRateBtn);
       rateForm.appendChild(starsGroup);
+      rateForm.appendChild(feedbackWrap);
       rateForm.appendChild(tsWrap);
       rateForm.appendChild(statusEl);
       rateForm.appendChild(formActions);
@@ -3935,6 +4027,11 @@
         statusEl.classList.remove('is-err', 'is-ok');
 
         const payload = { score: selectedScore };
+        const fbVal = selectedScore <= 3 ? String(feedbackInput.value || '').trim() : '';
+        if (fbVal) {
+          payload.feedback = fbVal;
+          payload.pagePath = (window.location && window.location.pathname) || '/';
+        }
         if (rateTsToken) payload.turnstileToken = rateTsToken;
 
         fetch(`${RELAY_BASE_URL}/v1/portal/site-rating`, {
@@ -3954,8 +4051,11 @@
           .then(function (data) {
             if (!data || data.ok !== true) throw new Error('Unexpected response');
             markSiteRated(selectedScore);
+            try { sessionStorage.removeItem('amaes_cache_ratings_v1'); } catch (_) {}
+            sharedRatingsSummaryPromise = null;
             applySiteRatingUi({ count: data.count, average: data.average });
             starsGroup.hidden = true;
+            feedbackWrap.hidden = true;
             tsWrap.hidden = true;
             submitBtn.hidden = true;
             cancelRateBtn.textContent = 'Done';

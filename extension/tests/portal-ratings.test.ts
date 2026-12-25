@@ -300,7 +300,16 @@ describe('Phase 4 Ratings & Feedback (#12 & #13)', () => {
     const floatRateBtn = floatBar!.querySelectorAll('button').find((b) => b.textContent === 'Rate')!;
     floatRateBtn.click();
     expect(floatCtx.body.querySelector('#amaesSitePromptBar')).toBeNull();
-    expect(floatCtx.body.querySelector('#amaesShareRateModal')).not.toBeNull();
+    const rateCard = floatCtx.body.querySelector('#amaesShareRateModal')!;
+    expect(rateCard).not.toBeNull();
+
+    // Selecting 1-3 stars reveals the optional improvement feedback box; 4-5 stars hides it
+    const fbWrap = rateCard.querySelector('.share-rate-feedback-wrap')!;
+    expect(fbWrap.hidden).toBe(true);
+    rateCard.querySelector('[data-star-value="2"]')!.click();
+    expect(fbWrap.hidden).toBe(false);
+    rateCard.querySelector('[data-star-value="5"]')!.click();
+    expect(fbWrap.hidden).toBe(true);
   });
 
   it('#13: wires per-course usefulness widget with course code association, duplicate prevention, and failure retry', async () => {

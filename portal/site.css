@@ -7446,6 +7446,42 @@ textarea:focus-visible,
   min-height: 0;
 }
 
+.share-rate-feedback-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.share-rate-feedback-label {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.share-rate-feedback {
+  background: var(--bg-subtle);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: max(13.5px, .88rem);
+  line-height: 1.45;
+  padding: 8px 10px;
+  resize: vertical;
+  width: 100%;
+}
+
+.share-rate-feedback:focus {
+  border-color: var(--text);
+  outline: none;
+}
+
+@media (max-width: 768px) {
+  .share-rate-feedback {
+    font-size: max(16px, 1rem);
+  }
+}
+
 .share-rate-share-panel {
   display: flex;
   flex-direction: column;

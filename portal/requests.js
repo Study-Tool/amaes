@@ -48,6 +48,7 @@
   let loadedRequests = [];
   let activeFilter = 'open';
   let activeSort = 'top';
+  let requestsFetchedOnce = false;
   let inlineMounted = false;
   let contribInlineMounted = false;
   let contribParsedQa = [];
@@ -138,6 +139,10 @@
     if (contributePane) contributePane.hidden = mode !== 'contribute';
     if (mode === 'requests') {
       mountRequestTurnstileIfNeeded();
+      if (!requestsFetchedOnce) {
+        requestsFetchedOnce = true;
+        fetchRequests();
+      }
     } else if (mode === 'contribute') {
       mountContribTurnstileIfNeeded();
     }
@@ -1152,6 +1157,22 @@
     else if (!window.location.hash || window.location.hash === '#siteForumSection') setHubTab('discussions', false);
   });
 
+  // Switch tabs in-place when clicking Forum or Contribute in the top navbar while already on /community
+  const topNavForum = document.querySelector('#site-nav a[href="/community"]');
+  const topNavContrib = document.querySelector('#site-nav a[href="/community#contribute"]');
+  if (topNavForum) {
+    topNavForum.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      setHubTab('discussions', true);
+    });
+  }
+  if (topNavContrib) {
+    topNavContrib.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      setHubTab('contribute', true);
+    });
+  }
+
   window.addEventListener('amaes:guest-changed', function () {
     renderGuestBar();
     if (requestsPane && !requestsPane.hidden) mountRequestTurnstileIfNeeded(true);
@@ -1174,6 +1195,9 @@
     .catch(function () {})
     .finally(function () {
       fetchSummary();
-      fetchRequests();
+      if (initialTab === 'requests') {
+        requestsFetchedOnce = true;
+        fetchRequests();
+      }
     });
 }());
