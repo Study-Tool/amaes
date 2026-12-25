@@ -802,6 +802,7 @@
       const channelDefs = [
         { code: 'GENERAL', handle: 'General', title: 'General Forum', href: '/community?channel=GENERAL#siteForumSection', aliases: ['forum', 'general'] },
         { code: 'TOOLKIT', handle: 'Help', title: 'Help & Feedback Forum', href: '/community?channel=TOOLKIT#siteForumSection', aliases: ['toolkit', 'feedback', 'support', 'bug'] },
+        { code: 'REVIEWS', handle: 'Reviews', title: 'Reviews & Ratings Forum', href: '/community?channel=REVIEWS#siteForumSection', aliases: ['reviews', 'rating', 'ratings', 'review'] },
         { code: 'SHS', handle: 'SHS', title: 'Senior High (SHS) Forum', href: '/community?channel=SHS#siteForumSection', aliases: ['senior high', 'grade 11', 'grade 12'] }
       ];
       channelDefs.forEach(function (ch) {
@@ -1014,7 +1015,7 @@
     const text = String(rawText || '');
     const nonInteractive = Boolean(opts.nonInteractive);
     const ctxCode = String(opts.subjectCode || '').trim().toUpperCase();
-    const isForumCtx = Boolean(opts.isSiteForum || ctxCode === 'GENERAL' || ctxCode === 'TOOLKIT' || ctxCode === 'SHS');
+    const isForumCtx = Boolean(opts.isSiteForum || ctxCode === 'GENERAL' || ctxCode === 'TOOLKIT' || ctxCode === 'SHS' || ctxCode === 'REVIEWS');
     const threadsById = opts.threadsById || null;
     const onThreadJump = typeof opts.onThreadJump === 'function' ? opts.onThreadJump : null;
     const contextHostEl = opts.contextHostEl || null;
@@ -1224,6 +1225,12 @@
       label: 'Senior High (SHS)',
       placeholder: 'Discuss Grade 11 & 12 strands, subjects, or SHS study tips...',
       flairs: ['Grade 11', 'Grade 12', 'STEM', 'ABM', 'HUMSS', 'TVL']
+    },
+    {
+      code: 'REVIEWS',
+      label: 'Reviews & Ratings',
+      placeholder: 'Share your review of AMAES Toolkit or a specific course archive (e.g. @ITE6202)...',
+      flairs: ['Review', 'Course Review', 'Feature Idea', 'Discussion']
     }
   ];
 

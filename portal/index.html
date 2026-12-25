@@ -31,7 +31,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <meta name="theme-color" content="#0c0d10">
   <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.708ea4a6.css">
+  <link rel="stylesheet" href="assets/site.ecf440f0.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -239,6 +239,10 @@
             <strong data-live-pageviews data-raw-pageviews="26" title="26 total portal pageviews">26</strong>
             <span>Site Visits</span>
           </a>
+          <button type="button" class="demo-stat demo-stat-link demo-stat-btn" data-open-share-rate aria-label="View or submit site rating">
+            <strong data-live-site-rating>Rate Site</strong>
+            <span data-live-site-rating-sub>Site Rating</span>
+          </button>
         </div>
 
         <div class="hero-visits-card" aria-label="6-month site visits trend">
@@ -556,15 +560,27 @@
       </div>
     </section>
 
-    <section class="action-card qr-card" id="share-step" aria-label="Share AMAES Toolkit">
-      <div class="card-kicker">SHARE</div>
+    <section class="action-card qr-card" id="share-step" aria-label="Share and Rate AMAES Toolkit">
+      <div class="card-kicker">SHARE &amp; RATE</div>
       <div class="qr-compact-row">
         <div class="qr-compact-info">
-          <h2>Share AMAES Toolkit</h2>
+          <div class="share-head-row">
+            <h2>Did you like AMAES Toolkit? Share or Rate It</h2>
+            <span class="share-rating-pill" data-live-site-rating-pill hidden></span>
+          </div>
+          <p class="share-subnote">Share with one tap on iOS or Android, rate the site anonymously, or chat in the Reviews forum.</p>
           <div class="share-simple-actions">
+            <button type="button" class="button primary compact-btn" id="share-native-btn" hidden>Share (iOS / Android)</button>
             <button type="button" class="button primary compact-btn" id="share-copy-link-btn">Copy Link</button>
-            <button type="button" class="button outline compact-btn" id="share-native-btn" hidden>Share</button>
             <button type="button" class="button outline compact-btn" id="share-qr-open-btn">QR Code</button>
+            <button type="button" class="button outline compact-btn" data-open-share-rate="rate">Rate the Site</button>
+            <a class="button outline compact-btn" href="/community?channel=REVIEWS#siteForumSection" data-local-href="community.html?channel=REVIEWS#siteForumSection">Reviews Forum</a>
+          </div>
+          <div class="share-mobile-row" aria-label="Quick share apps for Android and iOS">
+            <span class="share-mobile-label">Quick share:</span>
+            <a class="share-app-chip" id="share-whatsapp-btn" href="https://wa.me/?text=AMAES%20Toolkit%20%E2%80%94%20Free%20AMAOEd%20%2F%20AMAES%20Moodle%20course%20answer%20archive%3A%20https%3A%2F%2Fstudy-tool-amaes.pages.dev%2F" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            <a class="share-app-chip" id="share-telegram-btn" href="https://t.me/share/url?url=https%3A%2F%2Fstudy-tool-amaes.pages.dev%2F&amp;text=AMAES%20Toolkit%20%E2%80%94%20Free%20AMAOEd%20%2F%20AMAES%20Moodle%20course%20answer%20archive" target="_blank" rel="noopener noreferrer">Telegram</a>
+            <a class="share-app-chip" id="share-sms-btn" href="sms:?&amp;body=AMAES%20Toolkit%20%E2%80%94%20Free%20AMAOEd%20%2F%20AMAES%20Moodle%20answer%20archive%3A%20https%3A%2F%2Fstudy-tool-amaes.pages.dev%2F">SMS / iMessage</a>
             <code>study-tool-amaes.pages.dev</code>
           </div>
         </div>
@@ -656,6 +672,6 @@
       </div>
     </div>
   </div>
-  <script src="assets/site.fbf60075.js" defer></script>
+  <script src="assets/site.ea6528a6.js" defer></script>
 </body>
 </html>

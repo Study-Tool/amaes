@@ -381,6 +381,8 @@
     if (!courseCode) return null;
     const yesBtn = widgetEl.querySelector('[data-useful-choice="yes"]');
     const noBtn = widgetEl.querySelector('[data-useful-choice="no"]');
+    const summaryEl = widgetEl.querySelector('#courseUsefulnessSummary') || widgetEl.querySelector('.course-usefulness-note');
+    const tsHost = widgetEl.querySelector('#courseUsefulnessTurnstile') || widgetEl.querySelector('.course-usefulness-turnstile');
     const statusEl = widgetEl.querySelector('#courseUsefulnessStatus') || widgetEl.querySelector('.course-usefulness-status');
     const doFetch = typeof fetchImpl === 'function' ? fetchImpl : (typeof fetch === 'function' ? fetch : null);
     if (!yesBtn || !noBtn) return null;
@@ -403,6 +405,15 @@
       } catch (_) {}
     }
 
+    function updateSummaryText(yesCount, noCount) {
+      if (!summaryEl) return;
+      const total = Number(yesCount || 0) + Number(noCount || 0);
+      if (total > 0) {
+        const pct = Math.round((Number(yesCount || 0) / total) * 100);
+        summaryEl.textContent = pct + '% found ' + courseCode + ' useful (' + total.toLocaleString('en-US') + (total === 1 ? ' vote' : ' votes') + ').';
+      }
+    }
+
     function applyRecordedState(choice) {
       yesBtn.disabled = true;
       noBtn.disabled = true;
@@ -410,6 +421,7 @@
       noBtn.setAttribute('aria-pressed', choice === 'no' ? 'true' : 'false');
       yesBtn.classList.toggle('active', choice === 'yes');
       noBtn.classList.toggle('active', choice === 'no');
+      if (tsHost) tsHost.hidden = true;
       if (statusEl) {
         statusEl.classList.remove('is-err');
         statusEl.classList.add('is-ok');
@@ -418,18 +430,29 @@
       }
     }
 
+    // Hydrate live aggregate per-course usefulness count when online
+    if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.getRatingsSummary === 'function') {
+      window.amaesPortal.getRatingsSummary(false).then(function (summary) {
+        const rec = summary && summary.courses && summary.courses[courseCode];
+        if (rec) updateSummaryText(rec.yes, rec.no);
+      }).catch(function () {});
+    }
+
     const existing = readMap()[courseCode];
     if (existing === 'yes' || existing === 'no') {
       applyRecordedState(existing);
     }
 
     let inFlight = false;
-    function submitChoice(choice) {
-      if (inFlight) return;
+    let pendingChoice = '';
+    let tsWidgetId = null;
+
+    function postChoice(choice, turnstileToken) {
+      if (inFlight) return Promise.resolve();
       const saved = readMap()[courseCode];
       if (saved === 'yes' || saved === 'no') {
         applyRecordedState(saved);
-        return;
+        return Promise.resolve();
       }
       if (!doFetch || (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')) {
         if (statusEl) {
@@ -438,7 +461,7 @@
           statusEl.textContent = 'Feedback requires the online portal connection. Please try again online.';
           statusEl.hidden = false;
         }
-        return;
+        return Promise.resolve();
       }
 
       inFlight = true;
@@ -450,35 +473,100 @@
         statusEl.hidden = false;
       }
 
+      const bodyObj = { subjectCode: courseCode, useful: choice === 'yes' };
+      if (turnstileToken) bodyObj.turnstileToken = turnstileToken;
+
       return Promise.resolve()
         .then(function () {
           return doFetch(RELAY_BASE_URL + '/v1/portal/course-usefulness', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify({ subjectCode: courseCode, useful: choice === 'yes' })
+            body: JSON.stringify(bodyObj)
           });
         })
         .then(function (res) {
-          if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'ERR'));
-          return res.json();
+          if (!res) throw new Error('Network error');
+          return res.json().catch(function () { return null; }).then(function (data) {
+            if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+            return data;
+          });
         })
         .then(function (data) {
           if (!data || data.ok !== true) throw new Error('Invalid response');
           writeChoice(choice);
+          if (typeof data.yes === 'number' && typeof data.no === 'number') {
+            updateSummaryText(data.yes, data.no);
+          }
           applyRecordedState(choice);
           inFlight = false;
         })
-        .catch(function () {
+        .catch(function (err) {
           inFlight = false;
           yesBtn.disabled = false;
           noBtn.disabled = false;
+          if (tsWidgetId !== null && typeof window !== 'undefined' && window.turnstile && typeof window.turnstile.reset === 'function') {
+            try { window.turnstile.reset(tsWidgetId); } catch (_) {}
+          }
           if (statusEl) {
             statusEl.classList.remove('is-ok');
             statusEl.classList.add('is-err');
-            statusEl.textContent = 'Could not save feedback right now. Please try again.';
+            statusEl.textContent = (err && err.message && err.message.indexOf('HTTP ') !== 0)
+              ? err.message
+              : 'Could not save feedback right now. Please try again.';
             statusEl.hidden = false;
           }
         });
+    }
+
+    function submitChoice(choice) {
+      if (inFlight) return Promise.resolve();
+      const saved = readMap()[courseCode];
+      if (saved === 'yes' || saved === 'no') {
+        applyRecordedState(saved);
+        return Promise.resolve();
+      }
+      const portalApi = typeof window !== 'undefined' ? window.amaesPortal : null;
+      if (tsHost && portalApi && typeof portalApi.loadTurnstile === 'function' && typeof portalApi.getTurnstileSiteKey === 'function' && typeof fetchImpl !== 'function') {
+        pendingChoice = choice;
+        yesBtn.classList.toggle('active', choice === 'yes');
+        noBtn.classList.toggle('active', choice === 'no');
+        tsHost.hidden = false;
+        if (statusEl) {
+          statusEl.classList.remove('is-err', 'is-ok');
+          statusEl.textContent = 'Complete the quick human check below to record your rating.';
+          statusEl.hidden = false;
+        }
+        if (tsWidgetId === null) {
+          Promise.all([portalApi.getTurnstileSiteKey(), portalApi.loadTurnstile()])
+            .then(function (pair) {
+              const siteKey = pair[0];
+              const ts = pair[1];
+              if (!siteKey || !ts || typeof ts.render !== 'function') {
+                postChoice(pendingChoice, '');
+                return;
+              }
+              const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+              tsWidgetId = ts.render(tsHost, {
+                sitekey: siteKey,
+                theme: theme,
+                callback: function (token) {
+                  if (pendingChoice) {
+                    const chosen = pendingChoice;
+                    pendingChoice = '';
+                    postChoice(chosen, String(token || ''));
+                  }
+                }
+              });
+            })
+            .catch(function () {
+              postChoice(choice, '');
+            });
+        } else if (typeof window !== 'undefined' && window.turnstile && typeof window.turnstile.reset === 'function') {
+          try { window.turnstile.reset(tsWidgetId); } catch (_) {}
+        }
+        return Promise.resolve();
+      }
+      return postChoice(choice, '');
     }
 
     yesBtn.addEventListener('click', function () { submitChoice('yes'); });

@@ -929,12 +929,14 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
     ? `\n    <section class="course-usefulness-card" id="courseUsefulnessWidget" data-course-code="${escapeHtml(course.code)}" aria-label="Rate usefulness of ${escapeHtml(course.code)} answers">
       <div class="course-usefulness-copy">
         <strong id="courseUsefulnessPrompt">Were these answers useful?</strong>
-        <span class="course-usefulness-note">Anonymous aggregate feedback for ${escapeHtml(course.code)} only.</span>
+        <span class="course-usefulness-note" id="courseUsefulnessSummary">Anonymous aggregate rating for ${escapeHtml(course.code)} · spam-protected.</span>
       </div>
       <div class="course-usefulness-actions" role="group" aria-labelledby="courseUsefulnessPrompt">
         <button type="button" class="button outline compact-btn" data-useful-choice="yes" aria-pressed="false">Yes</button>
         <button type="button" class="button outline compact-btn" data-useful-choice="no" aria-pressed="false">Not yet</button>
+        <a class="button outline compact-btn course-usefulness-forum-link" href="/community?channel=REVIEWS#siteForumSection" data-local-href="../../community.html?channel=REVIEWS#siteForumSection">Review in Forum</a>
       </div>
+      <div class="course-usefulness-turnstile" id="courseUsefulnessTurnstile" hidden></div>
       <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
     </section>`
     : '';
@@ -1348,12 +1350,14 @@ ${jsonLd}
     <section class="course-usefulness-card" id="courseUsefulnessWidget" data-course-code="UNCATEGORIZED" aria-label="Rate usefulness of uncategorized archive answers">
       <div class="course-usefulness-copy">
         <strong id="courseUsefulnessPrompt">Were these answers useful?</strong>
-        <span class="course-usefulness-note">Anonymous aggregate feedback for UNCATEGORIZED only.</span>
+        <span class="course-usefulness-note" id="courseUsefulnessSummary">Anonymous aggregate rating for UNCATEGORIZED · spam-protected.</span>
       </div>
       <div class="course-usefulness-actions" role="group" aria-labelledby="courseUsefulnessPrompt">
         <button type="button" class="button outline compact-btn" data-useful-choice="yes" aria-pressed="false">Yes</button>
         <button type="button" class="button outline compact-btn" data-useful-choice="no" aria-pressed="false">Not yet</button>
+        <a class="button outline compact-btn course-usefulness-forum-link" href="/community?channel=REVIEWS#siteForumSection" data-local-href="${rootRel}community.html?channel=REVIEWS#siteForumSection">Review in Forum</a>
       </div>
+      <div class="course-usefulness-turnstile" id="courseUsefulnessTurnstile" hidden></div>
       <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
     </section>` : ''}
   </main>

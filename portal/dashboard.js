@@ -1058,8 +1058,7 @@
       const rawH = pt.views > 0 ? Math.max(6, (pt.views / scaleMax) * plotH) : 3;
       const y = padT + plotH - rawH;
       const isCur = pt.ym === currentYm;
-      const showYear = idx === 0 || idx === series.length - 1 || pt.ym.endsWith('-01');
-      const label = formatMonthLabel(pt.ym, showYear);
+      const label = formatMonthLabel(pt.ym, false);
       const exactStr = pt.views.toLocaleString('en-US');
       const breakdown = Object.keys(pt.pages)
         .filter(function (k) { return pt.pages[k] > 0; })

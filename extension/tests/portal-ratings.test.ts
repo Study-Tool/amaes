@@ -49,6 +49,13 @@ class MiniEl {
     this.children.push(child);
     return child;
   }
+  insertBefore(child: MiniEl, ref: MiniEl | null) {
+    child.parent = this;
+    const idx = ref ? this.children.indexOf(ref) : -1;
+    if (idx === -1) this.children.push(child);
+    else this.children.splice(idx, 0, child);
+    return child;
+  }
   remove() {
     if (this.parent) {
       const idx = this.parent.children.indexOf(this);
