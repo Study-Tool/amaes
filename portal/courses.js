@@ -381,11 +381,18 @@
     if (!courseCode) return null;
     const yesBtn = widgetEl.querySelector('[data-useful-choice="yes"]');
     const noBtn = widgetEl.querySelector('[data-useful-choice="no"]');
+    const dismissBtn = widgetEl.querySelector('[data-useful-dismiss]');
     const summaryEl = widgetEl.querySelector('#courseUsefulnessSummary') || widgetEl.querySelector('.course-usefulness-note');
     const tsHost = widgetEl.querySelector('#courseUsefulnessTurnstile') || widgetEl.querySelector('.course-usefulness-turnstile');
     const statusEl = widgetEl.querySelector('#courseUsefulnessStatus') || widgetEl.querySelector('.course-usefulness-status');
     const doFetch = typeof fetchImpl === 'function' ? fetchImpl : (typeof fetch === 'function' ? fetch : null);
     if (!yesBtn || !noBtn) return null;
+
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', function () {
+        widgetEl.hidden = true;
+      });
+    }
 
     function readMap() {
       try {
@@ -410,7 +417,8 @@
       const total = Number(yesCount || 0) + Number(noCount || 0);
       if (total > 0) {
         const pct = Math.round((Number(yesCount || 0) / total) * 100);
-        summaryEl.textContent = pct + '% found ' + courseCode + ' useful (' + total.toLocaleString('en-US') + (total === 1 ? ' vote' : ' votes') + ').';
+        summaryEl.textContent = pct + '% found this useful (' + total.toLocaleString('en-US') + ')';
+        summaryEl.hidden = false;
       }
     }
 

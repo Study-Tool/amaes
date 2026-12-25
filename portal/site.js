@@ -3181,7 +3181,7 @@
 
       const lead = document.createElement('p');
       lead.className = 'share-rate-lead';
-      lead.textContent = 'Share with classmates on iOS or Android, rate the site anonymously (1 to 5), or chat in the Reviews forum.';
+      lead.textContent = 'Share it with classmates, leave a quick star rating, or post a review in the forum.';
 
       const promptActions = document.createElement('div');
       promptActions.className = 'share-rate-actions';
