@@ -183,17 +183,19 @@
     const o = opts || {};
     const cleanKey = String(appKey || '').trim();
     const q = String(query || '').trim().slice(0, 64);
-    const limit = Math.min(24, Math.max(6, Number(o.limit || 16) || 16));
+    const limit = Math.min(24, Math.max(6, Number(o.limit || 18) || 18));
+    const page = Math.max(1, Math.floor(Number(o.page || 1) || 1));
     const customerId = String(o.customerId || getOrCreateKlipyCustomerId()).trim();
     const viewportW = (typeof window !== 'undefined' && Number(window.innerWidth))
       ? Math.floor(window.innerWidth)
       : 400;
     const requestedMaxW = Number(o.maxWidth || 0) >= 50 ? Math.floor(Number(o.maxWidth)) : 400;
-    const adMaxWidth = Math.max(50, Math.min(requestedMaxW, Math.max(50, viewportW - 32), 600));
+    const adMaxWidth = Math.max(50, Math.min(requestedMaxW, Math.max(50, viewportW - 32), 970));
     const base = 'https://api.klipy.com/api/v1/' + encodeURIComponent(cleanKey) + '/gifs/' + (q ? 'search' : 'trending');
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     params.set('per_page', String(limit));
+    if (page > 1) params.set('page', String(page));
     params.set('content_filter', 'high');
     params.set('customer_id', customerId);
     params.set('ad-min-width', '50');
@@ -220,7 +222,7 @@
           type: 'ad',
           iframeUrl: iframeUrl,
           html: iframeUrl ? '' : content,
-          width: Math.max(50, Math.min(600, Number(entry.width || 0) || 300)),
+          width: Math.max(50, Math.min(970, Number(entry.width || 0) || 300)),
           height: Math.max(50, Math.min(320, Number(entry.height || 0) || 250))
         });
         continue;
@@ -2440,28 +2442,43 @@
       status.className = 'comment-time';
       status.textContent = 'Loading GIFs...';
 
+      const moreWrap = document.createElement('div');
+      moreWrap.className = 'gif-picker-more-wrap';
+      moreWrap.hidden = true;
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'button outline compact-btn';
+      moreBtn.textContent = 'Load more';
+      moreWrap.appendChild(moreBtn);
+
       panel.appendChild(searchRow);
       panel.appendChild(status);
       panel.appendChild(grid);
+      panel.appendChild(moreWrap);
 
       let gifLoadSeq = 0;
+      let activeQuery = '';
+      let currentPage = 1;
+      let seenGifKeys = new Set();
 
-      function renderGifResults(items, providerName) {
-        if (!Array.isArray(items) || items.length === 0) {
+      function renderGifResults(items, providerName, append) {
+        const isAppend = Boolean(append);
+        const list = Array.isArray(items) ? items : [];
+        if (!isAppend && list.length === 0) {
           status.textContent = 'No GIFs found.';
-          return;
+          return 0;
         }
-        const gifCount = items.filter(function (item) { return item && item.type !== 'ad'; }).length;
-        const providerLabel = providerName === 'giphy' ? 'GIPHY' : 'KLIPY';
-        status.textContent = gifCount === 0
-          ? ('No GIFs found \u00b7 Powered by ' + providerLabel)
-          : ('Powered by ' + providerLabel);
+        let addedGifs = 0;
         const frag = document.createDocumentFragment();
-        items.forEach(function (g) {
+        list.forEach(function (g) {
           if (g && g.type === 'ad') {
             frag.appendChild(createKlipyAdNode(g));
             return;
           }
+          const dedupeKey = String((g && (g.id || g.url)) || '');
+          if (dedupeKey && seenGifKeys.has(dedupeKey)) return;
+          if (dedupeKey) seenGifKeys.add(dedupeKey);
+          addedGifs += 1;
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'gif-picker-item';
@@ -2488,12 +2505,20 @@
           frag.appendChild(btn);
         });
         grid.appendChild(frag);
+        const providerLabel = providerName === 'giphy' ? 'GIPHY' : 'KLIPY';
+        if (!isAppend) {
+          status.textContent = addedGifs === 0
+            ? ('No GIFs found \u00b7 Powered by ' + providerLabel)
+            : ('Powered by ' + providerLabel);
+        }
+        return addedGifs;
       }
 
       function fetchViaRelayFallback(query, reqSeq) {
+        moreWrap.hidden = true;
         const ep = query
-          ? ('/v1/gifs/search?q=' + encodeURIComponent(query) + '&limit=16')
-          : '/v1/gifs/trending?limit=16';
+          ? ('/v1/gifs/search?q=' + encodeURIComponent(query) + '&limit=18')
+          : '/v1/gifs/trending?limit=18';
         return apiFetch(ep)
           .then(function (res) {
             if (reqSeq !== gifLoadSeq) return;
@@ -2506,7 +2531,7 @@
               return;
             }
             const items = Array.isArray(res.data.items) ? res.data.items : [];
-            renderGifResults(items, res.data.provider);
+            renderGifResults(items, res.data.provider, false);
           })
           .catch(function () {
             if (reqSeq === gifLoadSeq) {
@@ -2515,13 +2540,19 @@
           });
       }
 
-      function fetchDirectKlipy(appKey, query, reqSeq) {
+      function fetchDirectKlipy(appKey, query, reqSeq, pageNum, append) {
+        const isAppend = Boolean(append);
         const measuredW = Math.floor(grid.clientWidth || panel.clientWidth || 0);
         const innerMaxW = measuredW >= 66 ? (measuredW - 16) : 400;
         const directUrl = buildKlipyDirectUrl(appKey, query, {
-          limit: 16,
+          limit: 18,
+          page: pageNum || 1,
           maxWidth: innerMaxW
         });
+        if (isAppend) {
+          moreBtn.disabled = true;
+          moreBtn.textContent = 'Loading...';
+        }
         return fetch(directUrl, {
           headers: { Accept: 'application/json' },
           cache: 'no-store'
@@ -2536,10 +2567,19 @@
           .then(function (payload) {
             if (reqSeq !== gifLoadSeq) return;
             const items = parseKlipyDirectResponse(payload);
-            renderGifResults(items, 'klipy');
+            const addedGifs = renderGifResults(items, 'klipy', isAppend);
+            const hasNext = Boolean(payload && payload.data && payload.data.has_next);
+            moreWrap.hidden = !(hasNext && addedGifs > 0);
+            moreBtn.disabled = false;
+            moreBtn.textContent = 'Load more';
           })
           .catch(function () {
-            if (reqSeq === gifLoadSeq) {
+            if (reqSeq !== gifLoadSeq) return;
+            if (isAppend) {
+              moreBtn.disabled = false;
+              moreBtn.textContent = 'Load more';
+            } else {
+              moreWrap.hidden = true;
               status.textContent = 'Could not load GIFs right now.';
             }
           });
@@ -2548,12 +2588,16 @@
       function loadGifs(query) {
         gifLoadSeq += 1;
         const reqSeq = gifLoadSeq;
+        activeQuery = query;
+        currentPage = 1;
+        seenGifKeys = new Set();
+        moreWrap.hidden = true;
         status.textContent = query ? ('Searching "' + query + '"...') : 'Loading trending GIFs...';
         grid.textContent = '';
 
         const existingKey = getCachedKlipyAppKey();
         if (existingKey) {
-          fetchDirectKlipy(existingKey, query, reqSeq);
+          fetchDirectKlipy(existingKey, query, reqSeq, 1, false);
           return;
         }
 
@@ -2570,7 +2614,7 @@
             }
             const hydratedKey = getCachedKlipyAppKey();
             if (hydratedKey) {
-              fetchDirectKlipy(hydratedKey, query, reqSeq);
+              fetchDirectKlipy(hydratedKey, query, reqSeq, 1, false);
               return;
             }
             if (d && d.gifPickerEnabled === false) {
@@ -2585,6 +2629,17 @@
             }
           });
       }
+
+      moreBtn.addEventListener('click', function () {
+        if (moreBtn.disabled) return;
+        const key = getCachedKlipyAppKey();
+        if (!key) {
+          moreWrap.hidden = true;
+          return;
+        }
+        currentPage += 1;
+        fetchDirectKlipy(key, activeQuery, gifLoadSeq, currentPage, true);
+      });
 
       searchBtn.addEventListener('click', function () {
         loadGifs(qInput.value.trim());

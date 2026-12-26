@@ -127,7 +127,8 @@ describe('portal KLIPY direct monetization integration', () => {
     expect(trendingUrl.origin).toBe('https://api.klipy.com');
     expect(trendingUrl.pathname).toBe('/api/v1/amaes-web-prod-key/gifs/trending');
     expect(trendingUrl.searchParams.get('q')).toBeNull();
-    expect(trendingUrl.searchParams.get('per_page')).toBe('16');
+    expect(trendingUrl.searchParams.get('per_page')).toBe('18');
+    expect(trendingUrl.searchParams.get('page')).toBeNull();
     expect(trendingUrl.searchParams.get('content_filter')).toBe('high');
     expect(trendingUrl.searchParams.get('ad-min-width')).toBe('50');
     expect(trendingUrl.searchParams.get('ad-max-width')).toBe('420');
@@ -137,12 +138,13 @@ describe('portal KLIPY direct monetization integration', () => {
     const cid = trendingUrl.searchParams.get('customer_id') || '';
     expect(cid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 
-    const searchRaw = api.buildKlipyDirectUrl('amaes-web-prod-key', '  study mood  ', { maxWidth: 9999 });
+    const searchRaw = api.buildKlipyDirectUrl('amaes-web-prod-key', '  study mood  ', { maxWidth: 9999, page: 2 });
     const searchUrl = new URL(searchRaw);
     expect(searchUrl.pathname).toBe('/api/v1/amaes-web-prod-key/gifs/search');
     expect(searchUrl.searchParams.get('q')).toBe('study mood');
+    expect(searchUrl.searchParams.get('page')).toBe('2');
     expect(searchUrl.searchParams.get('customer_id')).toBe(cid);
-    expect(Number(searchUrl.searchParams.get('ad-max-width'))).toBeLessThanOrEqual(600);
+    expect(Number(searchUrl.searchParams.get('ad-max-width'))).toBe(970);
   });
 
   it('isolates customer_id from guest token and respects Storage Preferences and guest reset', () => {
@@ -196,6 +198,12 @@ describe('portal KLIPY direct monetization integration', () => {
           },
           {
             type: 'ad',
+            content: 'https://klipy.com/advertisement/api-asia-south1/leaderboard',
+            width: 728,
+            height: 90
+          },
+          {
+            type: 'ad',
             content: '<div class="ad-creative">Raw HTML ad</div>',
             width: 250,
             height: 300
@@ -211,7 +219,7 @@ describe('portal KLIPY direct monetization integration', () => {
       }
     });
 
-    expect(parsed).toHaveLength(4);
+    expect(parsed).toHaveLength(5);
     expect(parsed[0]).toMatchObject({
       type: 'gif',
       id: 'g1',
@@ -234,6 +242,13 @@ describe('portal KLIPY direct monetization integration', () => {
     });
     expect(parsed[3]).toMatchObject({
       type: 'ad',
+      iframeUrl: 'https://klipy.com/advertisement/api-asia-south1/leaderboard',
+      html: '',
+      width: 728,
+      height: 90
+    });
+    expect(parsed[4]).toMatchObject({
+      type: 'ad',
       iframeUrl: '',
       html: '<div class="ad-creative">Raw HTML ad</div>',
       width: 250,
@@ -249,7 +264,7 @@ describe('portal KLIPY direct monetization integration', () => {
     expect(iframeEl.srcdoc).toBe('');
     expect(iframeEl.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
 
-    const rawHtmlAdNode = api.createKlipyAdNode(parsed[3]);
+    const rawHtmlAdNode = api.createKlipyAdNode(parsed[4]);
     const rawIframeEl = rawHtmlAdNode.children[1];
     expect(rawIframeEl.src).toBe('');
     expect(rawIframeEl.srcdoc).toBe('<div class="ad-creative">Raw HTML ad</div>');

@@ -4697,6 +4697,12 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   overflow: hidden;
 }
 
+.gif-picker-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+}
+
 .gif-picker-item {
   background: var(--panel);
   border: 1px solid var(--line);
