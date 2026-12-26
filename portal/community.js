@@ -267,6 +267,7 @@
     iframe.className = 'gif-picker-ad-frame';
     iframe.title = 'Sponsored advertisement';
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.setAttribute('allow', 'autoplay');
     iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
     iframe.setAttribute('scrolling', 'no');
     iframe.width = String(adItem.width);

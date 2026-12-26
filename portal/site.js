@@ -4072,6 +4072,7 @@
             clearPortalCache('amaes_cache_ratings_v1');
             sharedRatingsSummaryPromise = null;
             applySiteRatingUi({ count: data.count, average: data.average });
+            lead.hidden = true;
             starsGroup.hidden = true;
             feedbackWrap.hidden = true;
             tsWrap.hidden = true;
@@ -4079,14 +4080,14 @@
             cancelRateBtn.textContent = 'Done';
             statusEl.classList.add('is-ok');
             const avgText = typeof data.average === 'number' && typeof data.count === 'number'
-              ? ' Community average: ' + data.average + '/5 (' + data.count.toLocaleString('en-US') + ' ratings).'
+              ? ' Community average: ' + data.average + '/5 (' + data.count.toLocaleString('en-US') + (data.count === 1 ? ' rating).' : ' ratings).')
               : '';
             statusEl.textContent = 'Thanks for rating AMAES Toolkit (' + selectedScore + '/5).' + avgText;
             statusEl.hidden = false;
             const postReviewLink = document.createElement('a');
             postReviewLink.className = 'button primary';
             postReviewLink.href = resolvePortalPath('community') + '?channel=REVIEWS#siteForumSection';
-            postReviewLink.textContent = 'Chat or Write a Review in Forum';
+            postReviewLink.textContent = 'Write a Review';
             formActions.insertBefore(postReviewLink, cancelRateBtn);
           })
           .catch(function (err) {

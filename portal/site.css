@@ -4659,6 +4659,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
 .gif-picker-grid {
   display: grid;
   gap: 8px;
+  grid-auto-flow: dense;
   grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   max-height: 340px;
   overflow-y: auto;
@@ -7261,6 +7262,8 @@ textarea:focus-visible,
 
 .share-rate-actions .button {
   flex: 1 1 110px;
+  justify-content: center;
+  text-align: center;
 }
 
 .share-rate-form {
