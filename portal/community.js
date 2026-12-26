@@ -158,24 +158,23 @@
     if (typeof rawContent !== 'string') return '';
     const trimmed = rawContent.trim();
     if (!trimmed) return '';
-    if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
-      try {
-        const parsed = new URL(trimmed);
-        if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
-          return parsed.toString();
-        }
-      } catch (_) {}
-      return '';
-    }
-    const iframeSrcMatch = trimmed.match(/<iframe\b[^>]*\bsrc\s*=\s*(?:"(https:\/\/[^"]+)"|'(https:\/\/[^']+)')/i);
-    const candidate = iframeSrcMatch ? (iframeSrcMatch[1] || iframeSrcMatch[2] || '').trim() : '';
-    if (candidate) {
+    const normalizeHttps = function (rawUrl) {
+      let candidate = String(rawUrl || '').trim().replace(/&amp;/gi, '&');
+      if (candidate.indexOf('//') === 0) candidate = 'https:' + candidate;
+      if (!/^https:\/\/[^\s"'<>]+$/i.test(candidate)) return '';
       try {
         const parsed = new URL(candidate);
         if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
           return parsed.toString();
         }
       } catch (_) {}
+      return '';
+    };
+    const direct = normalizeHttps(trimmed);
+    if (direct) return direct;
+    const iframeSrcMatch = trimmed.match(/<iframe\b[^>]*\bsrc\s*=\s*(?:"((?:https:)?\/\/[^"]+)"|'((?:https:)?\/\/[^']+)')/i);
+    if (iframeSrcMatch) {
+      return normalizeHttps(iframeSrcMatch[1] || iframeSrcMatch[2] || '');
     }
     return '';
   }
@@ -2451,7 +2450,11 @@
           status.textContent = 'No GIFs found.';
           return;
         }
-        status.textContent = 'Powered by ' + (providerName === 'giphy' ? 'GIPHY' : 'KLIPY');
+        const gifCount = items.filter(function (item) { return item && item.type !== 'ad'; }).length;
+        const providerLabel = providerName === 'giphy' ? 'GIPHY' : 'KLIPY';
+        status.textContent = gifCount === 0
+          ? ('No GIFs found \u00b7 Powered by ' + providerLabel)
+          : ('Powered by ' + providerLabel);
         const frag = document.createDocumentFragment();
         items.forEach(function (g) {
           if (g && g.type === 'ad') {
@@ -2513,15 +2516,19 @@
 
       function fetchDirectKlipy(appKey, query, reqSeq) {
         const measuredW = Math.floor(grid.clientWidth || panel.clientWidth || 0);
+        const innerMaxW = measuredW >= 66 ? (measuredW - 16) : 400;
         const directUrl = buildKlipyDirectUrl(appKey, query, {
           limit: 16,
-          maxWidth: measuredW >= 50 ? measuredW : 400
+          maxWidth: innerMaxW
         });
         return fetch(directUrl, {
           headers: { Accept: 'application/json' },
           cache: 'no-store'
         })
           .then(function (res) {
+            if (res.status === 401 || res.status === 403) {
+              setKlipyAppKey('');
+            }
             if (!res.ok) throw new Error('KLIPY request failed');
             return res.json();
           })

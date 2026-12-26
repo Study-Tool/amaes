@@ -190,6 +190,12 @@ describe('portal KLIPY direct monetization integration', () => {
           },
           {
             type: 'ad',
+            content: '<iframe src="//ads.klipy.com/serve/frame?id=456&amp;slot=top"></iframe>',
+            width: 320,
+            height: 100
+          },
+          {
+            type: 'ad',
             content: '<div class="ad-creative">Raw HTML ad</div>',
             width: 250,
             height: 300
@@ -205,7 +211,7 @@ describe('portal KLIPY direct monetization integration', () => {
       }
     });
 
-    expect(parsed).toHaveLength(3);
+    expect(parsed).toHaveLength(4);
     expect(parsed[0]).toMatchObject({
       type: 'gif',
       id: 'g1',
@@ -220,6 +226,13 @@ describe('portal KLIPY direct monetization integration', () => {
       height: 250
     });
     expect(parsed[2]).toMatchObject({
+      type: 'ad',
+      iframeUrl: 'https://ads.klipy.com/serve/frame?id=456&slot=top',
+      html: '',
+      width: 320,
+      height: 100
+    });
+    expect(parsed[3]).toMatchObject({
       type: 'ad',
       iframeUrl: '',
       html: '<div class="ad-creative">Raw HTML ad</div>',
@@ -236,21 +249,23 @@ describe('portal KLIPY direct monetization integration', () => {
     expect(iframeEl.srcdoc).toBe('');
     expect(iframeEl.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
 
-    const rawHtmlAdNode = api.createKlipyAdNode(parsed[2]);
+    const rawHtmlAdNode = api.createKlipyAdNode(parsed[3]);
     const rawIframeEl = rawHtmlAdNode.children[1];
     expect(rawIframeEl.src).toBe('');
     expect(rawIframeEl.srcdoc).toBe('<div class="ad-creative">Raw HTML ad</div>');
     expect(rawIframeEl.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
   });
 
-  it('allows api.klipy.com and https: frames in public CSP while keeping /mod strict', () => {
+  it('allows api.klipy.com, acceptable.a-ads.com, and https: frames in public CSP while keeping /mod strict', () => {
     const headers = fs.readFileSync(HEADERS_PATH, 'utf8');
     const publicSection = headers.split('/favicon.ico')[0];
     expect(publicSection).toContain('https://api.klipy.com');
+    expect(publicSection).toContain('https://acceptable.a-ads.com');
     expect(publicSection).toContain("frame-src 'self' https:;");
 
     const modSection = headers.split('# 3. Private moderation deck')[1] || '';
     expect(modSection).toContain("frame-src 'self';");
     expect(modSection).not.toContain('api.klipy.com');
+    expect(modSection).not.toContain('acceptable.a-ads.com');
   });
 });
