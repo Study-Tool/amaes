@@ -10,6 +10,12 @@
   const STORAGE_GUEST_LOCKED = 'amaes_portal_guest_locked';
   const STORAGE_REMEMBER = 'amaes_portal_guest_remember';
   const STORAGE_CONSENT_KEY = 'amaes_storage_consent_v1';
+  const STORAGE_KLIPY_CUSTOMER_ID = 'amaes_klipy_customer_id';
+  const STORAGE_KLIPY_KEY_CACHE = 'amaes_klipy_app_key_cache';
+  const KLIPY_ALLOWED_GIF_HOSTS = new Set([
+    'static.klipy.com',
+    'media.klipy.com'
+  ]);
 
   const ADJECTIVES = [
     'Abala', 'Alerto', 'Aligaga', 'Antok', 'Astig', 'Bagets', 'Bibo', 'Bida',
@@ -62,6 +68,224 @@
   };
   let activeSiteKey = DEFAULT_TURNSTILE_SITE_KEY;
   let turnstileLoadPromise = null;
+  let klipyCustomerIdMemory = '';
+  let klipyAppKeyMemory = '';
+
+  function generateUuidV4() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+      return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      const r = Math.floor(Math.random() * 16);
+      const v = c === 'x' ? r : ((r & 0x3) | 0x8);
+      return v.toString(16);
+    });
+  }
+
+  function getOrCreateKlipyCustomerId() {
+    const useLocal = shouldPersistGuestLocal();
+    const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    const ls = typeof localStorage !== 'undefined' ? localStorage : null;
+    let cid = klipyCustomerIdMemory ||
+      (useLocal ? readStorage(ls, STORAGE_KLIPY_CUSTOMER_ID) : '') ||
+      readStorage(ss, STORAGE_KLIPY_CUSTOMER_ID) || '';
+    if (!cid) {
+      cid = generateUuidV4();
+    }
+    klipyCustomerIdMemory = cid;
+    writeStorage(ss, STORAGE_KLIPY_CUSTOMER_ID, cid);
+    if (useLocal) {
+      writeStorage(ls, STORAGE_KLIPY_CUSTOMER_ID, cid);
+    } else {
+      removeStorage(ls, STORAGE_KLIPY_CUSTOMER_ID);
+    }
+    return cid;
+  }
+
+  function setKlipyAppKey(rawKey) {
+    const cleaned = String(rawKey || '').trim();
+    const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    klipyAppKeyMemory = cleaned;
+    if (cleaned) {
+      writeStorage(ss, STORAGE_KLIPY_KEY_CACHE, cleaned);
+    } else {
+      removeStorage(ss, STORAGE_KLIPY_KEY_CACHE);
+    }
+  }
+
+  function getCachedKlipyAppKey() {
+    if (klipyAppKeyMemory) return klipyAppKeyMemory;
+    const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    const cached = String(readStorage(ss, STORAGE_KLIPY_KEY_CACHE) || '').trim();
+    if (cached) klipyAppKeyMemory = cached;
+    return klipyAppKeyMemory;
+  }
+
+  function syncKlipyAppKeyFromPayload(data) {
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.klipyAppKey === 'string' && data.klipyAppKey.trim()) {
+      setKlipyAppKey(data.klipyAppKey);
+    } else if (data.gifPickerEnabled === false) {
+      setKlipyAppKey('');
+    }
+  }
+
+  function isSafeKlipyGifUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return false;
+    const trimmed = rawUrl.trim();
+    if (!trimmed || trimmed.length > 500) return false;
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch (_) {
+      return false;
+    }
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== '443') return false;
+    return KLIPY_ALLOWED_GIF_HOSTS.has(parsed.hostname.toLowerCase());
+  }
+
+  function extractSafeKlipyAdIframeUrl(rawContent) {
+    if (typeof rawContent !== 'string') return '';
+    const trimmed = rawContent.trim();
+    if (!trimmed) return '';
+    if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+          return parsed.toString();
+        }
+      } catch (_) {}
+      return '';
+    }
+    const iframeSrcMatch = trimmed.match(/<iframe\b[^>]*\bsrc\s*=\s*(?:"(https:\/\/[^"]+)"|'(https:\/\/[^']+)')/i);
+    const candidate = iframeSrcMatch ? (iframeSrcMatch[1] || iframeSrcMatch[2] || '').trim() : '';
+    if (candidate) {
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+          return parsed.toString();
+        }
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  function buildKlipyDirectUrl(appKey, query, opts) {
+    const o = opts || {};
+    const cleanKey = String(appKey || '').trim();
+    const q = String(query || '').trim().slice(0, 64);
+    const limit = Math.min(24, Math.max(6, Number(o.limit || 16) || 16));
+    const customerId = String(o.customerId || getOrCreateKlipyCustomerId()).trim();
+    const viewportW = (typeof window !== 'undefined' && Number(window.innerWidth))
+      ? Math.floor(window.innerWidth)
+      : 400;
+    const requestedMaxW = Number(o.maxWidth || 0) >= 50 ? Math.floor(Number(o.maxWidth)) : 400;
+    const adMaxWidth = Math.max(50, Math.min(requestedMaxW, Math.max(50, viewportW - 32), 600));
+    const base = 'https://api.klipy.com/api/v1/' + encodeURIComponent(cleanKey) + '/gifs/' + (q ? 'search' : 'trending');
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    params.set('per_page', String(limit));
+    params.set('content_filter', 'high');
+    params.set('customer_id', customerId);
+    params.set('ad-min-width', '50');
+    params.set('ad-max-width', String(adMaxWidth));
+    params.set('ad-min-height', '50');
+    params.set('ad-max-height', '250');
+    params.set('ad-iframe', '1');
+    return base + '?' + params.toString();
+  }
+
+  function parseKlipyDirectResponse(data) {
+    const rawList = Array.isArray(data && data.data && data.data.data)
+      ? data.data.data
+      : (Array.isArray(data && data.data) ? data.data : []);
+    const out = [];
+    for (let i = 0; i < rawList.length; i += 1) {
+      const entry = rawList[i];
+      if (!entry || typeof entry !== 'object') continue;
+      if (entry.type === 'ad') {
+        const content = typeof entry.content === 'string' ? entry.content.trim() : '';
+        if (!content) continue;
+        const iframeUrl = extractSafeKlipyAdIframeUrl(content);
+        out.push({
+          type: 'ad',
+          iframeUrl: iframeUrl,
+          html: iframeUrl ? '' : content,
+          width: Math.max(50, Math.min(600, Number(entry.width || 0) || 300)),
+          height: Math.max(50, Math.min(320, Number(entry.height || 0) || 250))
+        });
+        continue;
+      }
+      const mf = entry.file || entry.media_formats || {};
+      const fullUrl =
+        (mf.sm && mf.sm.gif && mf.sm.gif.url) ||
+        (mf.md && mf.md.gif && mf.md.gif.url) ||
+        (mf.gif && mf.gif.url) ||
+        (mf.tinygif && mf.tinygif.url) || '';
+      const previewUrl =
+        (mf.xs && mf.xs.gif && mf.xs.gif.url) ||
+        (mf.sm && mf.sm.gif && mf.sm.gif.url) ||
+        (mf.tinygif && mf.tinygif.url) || fullUrl;
+      const dims =
+        (mf.sm && mf.sm.gif && mf.sm.gif.dims) ||
+        (mf.gif && mf.gif.dims) ||
+        (mf.tinygif && mf.tinygif.dims) || [0, 0];
+      if (!isSafeKlipyGifUrl(fullUrl) || !isSafeKlipyGifUrl(previewUrl)) continue;
+      out.push({
+        type: 'gif',
+        id: String(entry.id || entry.slug || out.length),
+        title: String(entry.title || entry.content_description || 'GIF').slice(0, 100),
+        url: fullUrl,
+        previewUrl: previewUrl,
+        width: Number((dims && dims[0]) || (mf.sm && mf.sm.gif && mf.sm.gif.width) || 0),
+        height: Number((dims && dims[1]) || (mf.sm && mf.sm.gif && mf.sm.gif.height) || 0)
+      });
+    }
+    return out;
+  }
+
+  function createKlipyAdNode(adItem) {
+    const wrap = document.createElement('div');
+    wrap.className = 'gif-picker-ad';
+    wrap.setAttribute('role', 'complementary');
+    wrap.setAttribute('aria-label', 'Sponsored');
+
+    const label = document.createElement('span');
+    label.className = 'gif-picker-ad-label';
+    label.textContent = 'Sponsored';
+
+    const iframe = document.createElement('iframe');
+    iframe.className = 'gif-picker-ad-frame';
+    iframe.title = 'Sponsored advertisement';
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    iframe.setAttribute('scrolling', 'no');
+    iframe.width = String(adItem.width);
+    iframe.height = String(adItem.height);
+    iframe.style.width = adItem.width + 'px';
+    iframe.style.maxWidth = '100%';
+    iframe.style.height = adItem.height + 'px';
+
+    if (adItem.iframeUrl) {
+      iframe.src = adItem.iframeUrl;
+    } else if (adItem.html) {
+      iframe.srcdoc = adItem.html;
+    }
+
+    wrap.appendChild(label);
+    wrap.appendChild(iframe);
+    return wrap;
+  }
 
   function randomInt(max) {
     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
@@ -262,6 +486,7 @@
       return;
     }
     memoryState = { guestToken: '', sessionToken: '', nickname: '', expiresAt: 0, locked: false };
+    klipyCustomerIdMemory = '';
     stores.forEach(function (st) {
       removeStorage(st, STORAGE_GUEST_TOKEN);
       removeStorage(st, STORAGE_GUEST_SESSION);
@@ -269,11 +494,13 @@
       removeStorage(st, STORAGE_GUEST_EXP);
       removeStorage(st, STORAGE_GUEST_LOCKED);
       removeStorage(st, STORAGE_REMEMBER);
+      removeStorage(st, STORAGE_KLIPY_CUSTOMER_ID);
     });
   }
 
   function applyStorageConsentMode(mode) {
     const ls = typeof localStorage !== 'undefined' ? localStorage : null;
+    const ss = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
     if (mode === 'session') {
       removeStorage(ls, STORAGE_REMEMBER);
       removeStorage(ls, STORAGE_GUEST_TOKEN);
@@ -281,7 +508,12 @@
       removeStorage(ls, STORAGE_GUEST_NICK);
       removeStorage(ls, STORAGE_GUEST_EXP);
       removeStorage(ls, STORAGE_GUEST_LOCKED);
+      removeStorage(ls, STORAGE_KLIPY_CUSTOMER_ID);
       return;
+    }
+    const existingKlipyCid = klipyCustomerIdMemory || readStorage(ss, STORAGE_KLIPY_CUSTOMER_ID);
+    if (existingKlipyCid) {
+      writeStorage(ls, STORAGE_KLIPY_CUSTOMER_ID, existingKlipyCid);
     }
     const active = loadGuestSession();
     if (active) {
@@ -1484,7 +1716,13 @@
       apiFetch: apiFetch,
       loadMentionCatalog: loadMentionCatalog,
       loadCourseQuestions: loadCourseQuestions,
-      renderMentionBody: renderMentionBody
+      renderMentionBody: renderMentionBody,
+      getOrCreateKlipyCustomerId: getOrCreateKlipyCustomerId,
+      buildKlipyDirectUrl: buildKlipyDirectUrl,
+      parseKlipyDirectResponse: parseKlipyDirectResponse,
+      createKlipyAdNode: createKlipyAdNode,
+      setKlipyAppKey: setKlipyAppKey,
+      getCachedKlipyAppKey: getCachedKlipyAppKey
     };
   }
 
@@ -2206,14 +2444,55 @@
       panel.appendChild(status);
       panel.appendChild(grid);
 
-      function loadGifs(query) {
-        status.textContent = query ? ('Searching "' + query + '"...') : 'Loading trending GIFs...';
-        grid.textContent = '';
+      let gifLoadSeq = 0;
+
+      function renderGifResults(items, providerName) {
+        if (!Array.isArray(items) || items.length === 0) {
+          status.textContent = 'No GIFs found.';
+          return;
+        }
+        status.textContent = 'Powered by ' + (providerName === 'giphy' ? 'GIPHY' : 'KLIPY');
+        const frag = document.createDocumentFragment();
+        items.forEach(function (g) {
+          if (g && g.type === 'ad') {
+            frag.appendChild(createKlipyAdNode(g));
+            return;
+          }
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'gif-picker-item';
+          btn.title = g.title || 'Select GIF';
+          const img = document.createElement('img');
+          img.src = g.previewUrl || g.url;
+          img.alt = g.title || 'GIF';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.referrerPolicy = 'no-referrer';
+          btn.appendChild(img);
+          btn.addEventListener('click', function () {
+            selectedMedia = {
+              type: 'gif',
+              url: g.url,
+              previewUrl: g.previewUrl || g.url,
+              alt: g.title || 'GIF',
+              width: Number(g.width || 0),
+              height: Number(g.height || 0)
+            };
+            closePanel();
+            renderPreview();
+          });
+          frag.appendChild(btn);
+        });
+        grid.appendChild(frag);
+      }
+
+      function fetchViaRelayFallback(query, reqSeq) {
         const ep = query
           ? ('/v1/gifs/search?q=' + encodeURIComponent(query) + '&limit=16')
           : '/v1/gifs/trending?limit=16';
-        apiFetch(ep)
+        return apiFetch(ep)
           .then(function (res) {
+            if (reqSeq !== gifLoadSeq) return;
             if (!res.ok || !res.data) {
               status.textContent = 'Could not load GIFs right now.';
               return;
@@ -2223,42 +2502,79 @@
               return;
             }
             const items = Array.isArray(res.data.items) ? res.data.items : [];
-            if (items.length === 0) {
-              status.textContent = 'No GIFs found.';
-              return;
-            }
-            status.textContent = 'Powered by ' + (res.data.provider === 'giphy' ? 'GIPHY' : 'KLIPY');
-            const frag = document.createDocumentFragment();
-            items.forEach(function (g) {
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.className = 'gif-picker-item';
-              btn.title = g.title || 'Select GIF';
-              const img = document.createElement('img');
-              img.src = g.previewUrl || g.url;
-              img.alt = g.title || 'GIF';
-              img.loading = 'lazy';
-              img.decoding = 'async';
-              img.referrerPolicy = 'no-referrer';
-              btn.appendChild(img);
-              btn.addEventListener('click', function () {
-                selectedMedia = {
-                  type: 'gif',
-                  url: g.url,
-                  previewUrl: g.previewUrl || g.url,
-                  alt: g.title || 'GIF',
-                  width: Number(g.width || 0),
-                  height: Number(g.height || 0)
-                };
-                closePanel();
-                renderPreview();
-              });
-              frag.appendChild(btn);
-            });
-            grid.appendChild(frag);
+            renderGifResults(items, res.data.provider);
           })
           .catch(function () {
-            status.textContent = 'Could not load GIFs right now.';
+            if (reqSeq === gifLoadSeq) {
+              status.textContent = 'Could not load GIFs right now.';
+            }
+          });
+      }
+
+      function fetchDirectKlipy(appKey, query, reqSeq) {
+        const measuredW = Math.floor(grid.clientWidth || panel.clientWidth || 0);
+        const directUrl = buildKlipyDirectUrl(appKey, query, {
+          limit: 16,
+          maxWidth: measuredW >= 50 ? measuredW : 400
+        });
+        return fetch(directUrl, {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store'
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('KLIPY request failed');
+            return res.json();
+          })
+          .then(function (payload) {
+            if (reqSeq !== gifLoadSeq) return;
+            const items = parseKlipyDirectResponse(payload);
+            renderGifResults(items, 'klipy');
+          })
+          .catch(function () {
+            if (reqSeq === gifLoadSeq) {
+              status.textContent = 'Could not load GIFs right now.';
+            }
+          });
+      }
+
+      function loadGifs(query) {
+        gifLoadSeq += 1;
+        const reqSeq = gifLoadSeq;
+        status.textContent = query ? ('Searching "' + query + '"...') : 'Loading trending GIFs...';
+        grid.textContent = '';
+
+        const existingKey = getCachedKlipyAppKey();
+        if (existingKey) {
+          fetchDirectKlipy(existingKey, query, reqSeq);
+          return;
+        }
+
+        // Hydrate KLIPY key from cached community summary (avoids extra Worker invocations)
+        apiFetch('/v1/community/summary')
+          .then(function (res) {
+            if (reqSeq !== gifLoadSeq) return;
+            const d = res && res.ok ? res.data : null;
+            if (d) {
+              syncKlipyAppKeyFromPayload(d);
+              if (typeof d.gifPickerEnabled === 'boolean') {
+                gifPickerEnabled = d.gifPickerEnabled;
+              }
+            }
+            const hydratedKey = getCachedKlipyAppKey();
+            if (hydratedKey) {
+              fetchDirectKlipy(hydratedKey, query, reqSeq);
+              return;
+            }
+            if (d && d.gifPickerEnabled === false) {
+              status.textContent = 'GIF search is unavailable right now.';
+              return;
+            }
+            fetchViaRelayFallback(query, reqSeq);
+          })
+          .catch(function () {
+            if (reqSeq === gifLoadSeq) {
+              fetchViaRelayFallback(query, reqSeq);
+            }
           });
       }
 
@@ -3445,6 +3761,7 @@
 
   function applyCommentsPayload(data) {
     if (data.turnstileSiteKey) setSiteKey(data.turnstileSiteKey);
+    syncKlipyAppKeyFromPayload(data);
     gifPickerEnabled = Boolean(data.gifPickerEnabled);
     requireImagePreApproval = Boolean(data.requireImagePreApproval);
     isCommunityPaused = Boolean(data.communityReadOnly);
@@ -3475,6 +3792,7 @@
           applyCommentsPayload({
             comments: [],
             turnstileSiteKey: d.turnstileSiteKey,
+            klipyAppKey: d.klipyAppKey,
             gifPickerEnabled: d.gifPickerEnabled,
             requireImagePreApproval: d.requireImagePreApproval,
             communityReadOnly: d.communityReadOnly,
@@ -3482,6 +3800,7 @@
           });
           return;
         }
+        if (d) syncKlipyAppKeyFromPayload(d);
         fetchCommentsFromRelay();
       })
       .catch(function () { fetchCommentsFromRelay(); });
@@ -3503,6 +3822,7 @@
       .then(function (res) {
         if (!res.ok || !res.data) throw new Error('Failed');
         if (res.data.turnstileSiteKey) setSiteKey(res.data.turnstileSiteKey);
+        syncKlipyAppKeyFromPayload(res.data);
         gifPickerEnabled = Boolean(res.data.gifPickerEnabled);
         requireImagePreApproval = Boolean(res.data.requireImagePreApproval);
         isCommunityPaused = Boolean(res.data.communityReadOnly);

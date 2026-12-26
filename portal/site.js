@@ -4228,7 +4228,8 @@
       'amaes_portal_guest_nick',
       'amaes_portal_guest_exp',
       'amaes_portal_guest_locked',
-      'amaes_portal_guest_remember'
+      'amaes_portal_guest_remember',
+      'amaes_klipy_customer_id'
     ];
 
     function getStorageConsent() {

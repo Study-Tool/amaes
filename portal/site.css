@@ -4660,8 +4660,40 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  max-height: 240px;
+  max-height: 340px;
   overflow-y: auto;
+}
+
+.gif-picker-ad {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  grid-column: 1 / -1;
+  justify-content: center;
+  overflow: hidden;
+  padding: 6px;
+}
+
+.gif-picker-ad-label {
+  align-self: flex-start;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.gif-picker-ad-frame {
+  background: transparent;
+  border: 0;
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .gif-picker-item {
