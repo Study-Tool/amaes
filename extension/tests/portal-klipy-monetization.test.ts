@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const COMMUNITY_JS_PATH = path.join(ROOT_DIR, 'portal/community.js');
 const HEADERS_PATH = path.join(ROOT_DIR, 'portal/_headers');
+const SITE_CSS_PATH = path.join(ROOT_DIR, 'portal/site.css');
 
 function createStorageMock() {
   const store = new Map<string, string>();
@@ -263,6 +264,7 @@ describe('portal KLIPY direct monetization integration', () => {
     expect(iframeEl.src).toBe('https://ads.klipy.com/serve/frame?id=123');
     expect(iframeEl.srcdoc).toBe('');
     expect(iframeEl.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    expect(iframeEl.style.minHeight).toBe('250px');
 
     const rawHtmlAdNode = api.createKlipyAdNode(parsed[4]);
     const rawIframeEl = rawHtmlAdNode.children[1];
@@ -282,5 +284,58 @@ describe('portal KLIPY direct monetization integration', () => {
     expect(modSection).toContain("frame-src 'self';");
     expect(modSection).not.toContain('api.klipy.com');
     expect(modSection).not.toContain('acceptable.a-ads.com');
+  });
+
+  it('isolates GIF picker scrolling from the CSS grid so iOS WebKit does not compress rows or ad iframes', () => {
+    const css = fs.readFileSync(SITE_CSS_PATH, 'utf8');
+    const scrollBlock = css.match(/\.gif-picker-scroll\s*\{[^}]*\}/)?.[0] || '';
+    const gridBlock = css.match(/\.gif-picker-grid\s*\{[^}]*\}/)?.[0] || '';
+    const itemBlock = css.match(/\.gif-picker-item\s*\{[^}]*\}/)?.[0] || '';
+    const adFrameBlock = css.match(/\.gif-picker-ad-frame\s*\{[^}]*\}/)?.[0] || '';
+
+    expect(scrollBlock).toContain('max-height: 340px');
+    expect(scrollBlock).toContain('overflow-y: auto');
+    expect(gridBlock).not.toContain('max-height');
+    expect(gridBlock).not.toContain('overflow-y');
+    expect(gridBlock).toContain('grid-auto-rows: max-content');
+    expect(itemBlock).toContain('height: 92px');
+    expect(itemBlock).toContain('min-height: 92px');
+    expect(adFrameBlock).toContain('flex: 0 0 auto');
+  });
+
+  it('spaces KLIPY ads onto full row boundaries so consecutive ads never stack back-to-back on desktop or mobile', () => {
+    const { api } = loadCommunityClient();
+    const makeGif = (n: number) => ({ type: 'gif', id: 'g' + n, url: 'https://static.klipy.com/ii/' + n + '.gif' });
+    const makeAd = (n: number) => ({ type: 'ad', iframeUrl: 'https://ads.klipy.com/serve/' + n, width: 320, height: 50 });
+
+    // Desktop 9-column grid: 16 GIFs with 2 closely-spaced ads at positions 5 and 9
+    const desktopInput = [
+      makeGif(1), makeGif(2), makeGif(3), makeGif(4), makeGif(5),
+      makeAd(1),
+      makeGif(6), makeGif(7), makeGif(8),
+      makeAd(2),
+      makeGif(9), makeGif(10), makeGif(11), makeGif(12), makeGif(13), makeGif(14), makeGif(15), makeGif(16)
+    ];
+    const desktopOut = api.arrangeKlipyGridItems(desktopInput, 9);
+    const desktopTypes = desktopOut.map((item: any) => item.type);
+    expect(desktopOut).toHaveLength(18);
+    expect(desktopTypes.indexOf('ad')).toBe(9);
+    expect(desktopTypes.lastIndexOf('ad')).toBe(17);
+    for (let i = 1; i < desktopTypes.length; i += 1) {
+      expect(desktopTypes[i] === 'ad' && desktopTypes[i - 1] === 'ad').toBe(false);
+    }
+
+    // Mobile 2-column grid: preserves natural ad spacing on even row boundaries and avoids leading ad
+    const mobileInput = [
+      makeAd(1),
+      makeGif(1), makeGif(2), makeGif(3), makeGif(4), makeGif(5), makeGif(6),
+      makeAd(2),
+      makeGif(7), makeGif(8)
+    ];
+    const mobileOut = api.arrangeKlipyGridItems(mobileInput, 2);
+    const mobileTypes = mobileOut.map((item: any) => item.type);
+    expect(mobileTypes[0]).toBe('gif');
+    expect(mobileTypes[2]).toBe('ad');
+    expect(mobileTypes[7]).toBe('ad');
   });
 });

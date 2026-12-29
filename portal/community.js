@@ -277,6 +277,7 @@
     iframe.style.width = adItem.width + 'px';
     iframe.style.maxWidth = '100%';
     iframe.style.height = adItem.height + 'px';
+    iframe.style.minHeight = adItem.height + 'px';
 
     if (adItem.iframeUrl) {
       iframe.src = adItem.iframeUrl;
@@ -287,6 +288,41 @@
     wrap.appendChild(label);
     wrap.appendChild(iframe);
     return wrap;
+  }
+
+  function arrangeKlipyGridItems(items, columns) {
+    const list = Array.isArray(items) ? items : [];
+    const cols = Math.max(2, Math.floor(Number(columns) || 2));
+    const out = [];
+    const pendingAds = [];
+    let gifsPlaced = 0;
+    let gifsSinceLastAd = 0;
+
+    for (let i = 0; i < list.length; i += 1) {
+      const item = list[i];
+      if (!item || typeof item !== 'object') continue;
+      if (item.type === 'ad') {
+        if (gifsSinceLastAd >= cols && (gifsPlaced % cols === 0)) {
+          out.push(item);
+          gifsSinceLastAd = 0;
+        } else {
+          pendingAds.push(item);
+        }
+        continue;
+      }
+      out.push(item);
+      gifsPlaced += 1;
+      gifsSinceLastAd += 1;
+      if (pendingAds.length > 0 && gifsSinceLastAd >= cols && (gifsPlaced % cols === 0)) {
+        out.push(pendingAds.shift());
+        gifsSinceLastAd = 0;
+      }
+    }
+
+    if (pendingAds.length > 0 && gifsSinceLastAd > 0) {
+      out.push(pendingAds.shift());
+    }
+    return out;
   }
 
   function randomInt(max) {
@@ -1723,6 +1759,7 @@
       buildKlipyDirectUrl: buildKlipyDirectUrl,
       parseKlipyDirectResponse: parseKlipyDirectResponse,
       createKlipyAdNode: createKlipyAdNode,
+      arrangeKlipyGridItems: arrangeKlipyGridItems,
       setKlipyAppKey: setKlipyAppKey,
       getCachedKlipyAppKey: getCachedKlipyAppKey
     };
@@ -2436,8 +2473,11 @@
       searchRow.appendChild(qInput);
       searchRow.appendChild(searchBtn);
 
+      const scrollWrap = document.createElement('div');
+      scrollWrap.className = 'gif-picker-scroll';
       const grid = document.createElement('div');
       grid.className = 'gif-picker-grid';
+      scrollWrap.appendChild(grid);
       const status = document.createElement('div');
       status.className = 'comment-time';
       status.textContent = 'Loading GIFs...';
@@ -2453,7 +2493,7 @@
 
       panel.appendChild(searchRow);
       panel.appendChild(status);
-      panel.appendChild(grid);
+      panel.appendChild(scrollWrap);
       panel.appendChild(moreWrap);
 
       let gifLoadSeq = 0;
@@ -2463,21 +2503,34 @@
 
       function renderGifResults(items, providerName, append) {
         const isAppend = Boolean(append);
-        const list = Array.isArray(items) ? items : [];
-        if (!isAppend && list.length === 0) {
+        const rawList = Array.isArray(items) ? items : [];
+        if (!isAppend && rawList.length === 0) {
           status.textContent = 'No GIFs found.';
           return 0;
         }
+        const dedupedList = [];
+        for (let i = 0; i < rawList.length; i += 1) {
+          const g = rawList[i];
+          if (!g || typeof g !== 'object') continue;
+          if (g.type === 'ad') {
+            dedupedList.push(g);
+            continue;
+          }
+          const dedupeKey = String((g.id || g.url) || '');
+          if (dedupeKey && seenGifKeys.has(dedupeKey)) continue;
+          if (dedupeKey) seenGifKeys.add(dedupeKey);
+          dedupedList.push(g);
+        }
+        const gridW = Math.floor(grid.clientWidth || scrollWrap.clientWidth || panel.clientWidth || 0);
+        const approxCols = gridW >= 228 ? Math.max(2, Math.floor((gridW + 8) / 118)) : 2;
+        const arranged = arrangeKlipyGridItems(dedupedList, approxCols);
         let addedGifs = 0;
         const frag = document.createDocumentFragment();
-        list.forEach(function (g) {
+        arranged.forEach(function (g) {
           if (g && g.type === 'ad') {
             frag.appendChild(createKlipyAdNode(g));
             return;
           }
-          const dedupeKey = String((g && (g.id || g.url)) || '');
-          if (dedupeKey && seenGifKeys.has(dedupeKey)) return;
-          if (dedupeKey) seenGifKeys.add(dedupeKey);
           addedGifs += 1;
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -2542,7 +2595,7 @@
 
       function fetchDirectKlipy(appKey, query, reqSeq, pageNum, append) {
         const isAppend = Boolean(append);
-        const measuredW = Math.floor(grid.clientWidth || panel.clientWidth || 0);
+        const measuredW = Math.floor(grid.clientWidth || scrollWrap.clientWidth || panel.clientWidth || 0);
         const innerMaxW = measuredW >= 66 ? (measuredW - 16) : 400;
         const directUrl = buildKlipyDirectUrl(appKey, query, {
           limit: 18,
@@ -2594,6 +2647,7 @@
         moreWrap.hidden = true;
         status.textContent = query ? ('Searching "' + query + '"...') : 'Loading trending GIFs...';
         grid.textContent = '';
+        scrollWrap.scrollTop = 0;
 
         const existingKey = getCachedKlipyAppKey();
         if (existingKey) {

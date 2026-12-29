@@ -4656,13 +4656,19 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   padding: 6px 10px;
 }
 
+.gif-picker-scroll {
+  max-height: 340px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .gif-picker-grid {
+  align-content: start;
   display: grid;
   gap: 8px;
   grid-auto-flow: dense;
+  grid-auto-rows: max-content;
   grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  max-height: 340px;
-  overflow-y: auto;
 }
 
 .gif-picker-ad {
@@ -4682,6 +4688,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
 .gif-picker-ad-label {
   align-self: flex-start;
   color: var(--muted);
+  flex: 0 0 auto;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: .06em;
@@ -4692,6 +4699,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   background: transparent;
   border: 0;
   display: block;
+  flex: 0 0 auto;
   margin: 0 auto;
   max-width: 100%;
   overflow: hidden;
@@ -4708,9 +4716,13 @@ footer a:hover { color: var(--text); text-decoration: underline; }
   border: 1px solid var(--line);
   border-radius: 8px;
   cursor: pointer;
+  display: block;
+  height: 92px;
+  min-height: 92px;
   overflow: hidden;
   padding: 0;
   transition: border-color .14s ease, transform .14s ease;
+  width: 100%;
 }
 
 .gif-picker-item:hover {
@@ -4720,7 +4732,7 @@ footer a:hover { color: var(--text); text-decoration: underline; }
 
 .gif-picker-item img {
   display: block;
-  height: 92px;
+  height: 100%;
   object-fit: cover;
   width: 100%;
 }
