@@ -61,7 +61,7 @@ jobs:
           node extension/scripts/check-source-neutrality.mjs
 
       - name: Upload 30-day static disaster-recovery snapshot artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: portal-static-mirror-${{ github.run_id }}
           path: portal/
