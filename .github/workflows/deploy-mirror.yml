@@ -80,4 +80,4 @@ jobs:
       - name: Deploy secondary read-only mirror to GitHub Pages
         if: vars.ENABLE_GH_PAGES_MIRROR == 'true'
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
