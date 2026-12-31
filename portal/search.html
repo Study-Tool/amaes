@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Search All AMAOEd &amp; AMAES Questions | AMAES Toolkit</title>
-  <meta name="description" content="Search across 35,500+ AMAOEd and AMAES Moodle questions instantly: verified Moodle answers, community study guides, and the cross-referenced uncategorized study archive. Free, client-side, zero login.">
+  <meta name="description" content="Instant client-side search across 35,870+ AMAOEd and AMAES Moodle questions, verified answers, study guides, and the uncategorized study archive.">
   <meta name="keywords" content="Search AMAES answers, AMAOEd all answers search, semestral.amaes.com search, uncategorized study archive, community study guides, AMAES Toolkit global search">
-  <meta name="robots" content="index, follow">
+  <meta name="robots" content="noindex, follow">
   <meta name="amaes-version" content="0.1.12">
   <meta name="amaes-root" content=".">
   <link rel="canonical" href="https://study-tool-amaes.pages.dev/search">
@@ -24,13 +24,14 @@
   <meta name="twitter:title" content="Search All AMAOEd &amp; AMAES Questions | AMAES Toolkit">
   <meta name="twitter:description" content="Instant search across 35,870+ AMAOEd and AMAES Moodle questions with relevance-ranked search and Verified confidence boost.">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=search">
+  <meta name="twitter:image:alt" content="AMAES Toolkit — Search All Questions">
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
-  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.f780b44b.css">
+  <script>(function(){try{var t=localStorage.getItem('amaes_portal_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');document.documentElement.style.colorScheme='light';}else{document.documentElement.removeAttribute('data-theme');document.documentElement.style.colorScheme='dark';}}catch(_){document.documentElement.style.colorScheme='dark';}}());</script>
+  <link rel="stylesheet" href="assets/site.e8fa936f.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -66,6 +67,7 @@
   </script>
 </head>
 <body data-page="global-search">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/" data-local-href="index.html" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo-64.webp" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
@@ -88,7 +90,7 @@
     </div>
   </header>
 
-  <main class="search-main">
+  <main id="main-content" class="search-main" tabindex="-1">
     <section class="courses-hero">
       <div class="eyebrow courses-kicker">Global Search · <span data-live-courses>134</span> Courses · <span data-live-global-total>35,522</span> Entries · <span data-live-verified>11,430</span> Verified · <span data-live-unverified>16,859</span> Study Guide · <span data-live-uncategorized>7,233</span> Uncategorized · <span data-live-unanswered>348</span> Unanswered</div>
       <h1>Search All AMAOEd &amp; AMAES Questions</h1>
@@ -102,7 +104,7 @@
           <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
           <span>If you use an ad blocker, please consider pausing it for this site.</span>
         </div>
-        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->
@@ -110,6 +112,7 @@
     <div class="sticky-qa-search search-sticky-bar">
       <div class="sticky-qa-inner">
         <div class="big-search-wrap">
+          <label class="sr-only" for="globalSearchInput">Search all AMAOEd and AMAES questions</label>
           <input id="globalSearchInput" type="search" placeholder="Search any keyword, acronym (IP, OS, AI), symbol (C++, C#), decimal (0.1225), or course code (IT6205A)..." autocomplete="off" aria-label="Search all AMAOEd and AMAES questions">
           <button id="globalClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
@@ -118,11 +121,11 @@
 
       <div class="search-controls-row">
         <div class="dept-tabs" id="searchScopeTabs" role="tablist" aria-label="Filter results by verification tier">
-          <button type="button" class="dept-tab active" data-scope="all" role="tab" aria-selected="true">All <span class="scope-count" id="scopeCountAll"></span></button>
-          <button type="button" class="dept-tab" data-scope="verified" role="tab" aria-selected="false">Verified <span class="scope-count" id="scopeCountVerified"></span></button>
-          <button type="button" class="dept-tab" data-scope="study_guide" role="tab" aria-selected="false">Study Guide <span class="scope-count" id="scopeCountStudyGuide"></span></button>
-          <button type="button" class="dept-tab" data-scope="uncategorized" role="tab" aria-selected="false">Uncategorized <span class="scope-count" id="scopeCountUncategorized"></span></button>
-          <button type="button" class="dept-tab" data-scope="unanswered" role="tab" aria-selected="false">Unanswered (Known Wrong) <span class="scope-count" id="scopeCountUnanswered"></span></button>
+          <button type="button" class="dept-tab active" data-scope="all" role="tab" aria-selected="true" aria-controls="globalSearchResults">All <span class="scope-count" id="scopeCountAll"></span></button>
+          <button type="button" class="dept-tab" data-scope="verified" role="tab" aria-selected="false" aria-controls="globalSearchResults">Verified <span class="scope-count" id="scopeCountVerified"></span></button>
+          <button type="button" class="dept-tab" data-scope="study_guide" role="tab" aria-selected="false" aria-controls="globalSearchResults">Study Guide <span class="scope-count" id="scopeCountStudyGuide"></span></button>
+          <button type="button" class="dept-tab" data-scope="uncategorized" role="tab" aria-selected="false" aria-controls="globalSearchResults">Uncategorized <span class="scope-count" id="scopeCountUncategorized"></span></button>
+          <button type="button" class="dept-tab" data-scope="unanswered" role="tab" aria-selected="false" aria-controls="globalSearchResults">Unanswered (Known Wrong) <span class="scope-count" id="scopeCountUnanswered"></span></button>
         </div>
       </div>
 
@@ -150,11 +153,12 @@
 <!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div id="frame" class="sponsor-banner-frame">
-    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->
 <footer class="site-footer">
+  <h2 class="sr-only">Footer navigation</h2>
   <div class="site-footer-grid">
     <div class="site-footer-col">
       <h3>Browse</h3>
@@ -173,9 +177,9 @@
         <li><a href="/install" data-local-href="install.html">Get the Extension</a></li>
         <li><a href="/dashboard" data-local-href="dashboard.html">Dashboard</a></li>
         <li><a href="/changelog" data-local-href="changelog.html">Changelog</a></li>
-        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a></li>
-        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
-        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noopener noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noopener noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
       </ul>
     </div>
     <div class="site-footer-col">
@@ -186,8 +190,8 @@
         <li><a href="/privacy" data-local-href="privacy.html">Privacy Policy</a></li>
         <li><a href="#storage-preferences" data-open-storage-prefs>Storage Preferences</a></li>
         <li><a href="/terms" data-local-href="terms.html">Terms of Use</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noopener noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noopener noreferrer">License</a></li>
       </ul>
     </div>
   </div>
@@ -197,7 +201,7 @@
 </footer>
 <!-- PORTAL:FOOTER:END -->
 
-  <script src="assets/site.e6168fa5.js" defer></script>
-  <script src="assets/search.6d091b5e.js" defer></script>
+  <script src="assets/site.19bdc954.js" defer></script>
+  <script src="assets/search.9b497040.js" defer></script>
 </body>
 </html>

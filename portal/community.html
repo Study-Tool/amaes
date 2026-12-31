@@ -11,6 +11,7 @@
   <link rel="canonical" href="https://study-tool-amaes.pages.dev/community">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AMAES Toolkit">
+  <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://study-tool-amaes.pages.dev/community">
   <meta property="og:title" content="Forum, Course Requests &amp; Contributions — AMAES Toolkit">
   <meta property="og:description" content="Join the AMAES Toolkit Forum, request missing subjects, or contribute quiz answers.">
@@ -22,15 +23,50 @@
   <meta name="twitter:title" content="Forum, Course Requests &amp; Contributions — AMAES Toolkit">
   <meta name="twitter:description" content="AMAES Toolkit Forum, course requests, and manual answer contributions.">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=forum">
+  <meta name="twitter:image:alt" content="AMAES Toolkit — Forum, Course Requests and Contributions">
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
-  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.f780b44b.css">
+  <script>(function(){try{var t=localStorage.getItem('amaes_portal_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');document.documentElement.style.colorScheme='light';}else{document.documentElement.removeAttribute('data-theme');document.documentElement.style.colorScheme='dark';}}catch(_){document.documentElement.style.colorScheme='dark';}}());</script>
+  <link rel="stylesheet" href="assets/site.e8fa936f.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "AMAES Toolkit",
+            "item": "https://study-tool-amaes.pages.dev/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Forum",
+            "item": "https://study-tool-amaes.pages.dev/community"
+          }
+        ]
+      },
+      {
+        "@type": "WebPage",
+        "url": "https://study-tool-amaes.pages.dev/community",
+        "name": "Forum, Course Requests & Contributions — AMAES Toolkit",
+        "description": "Join the AMAES Toolkit Forum, ask questions about the site or extension, request missing subjects, or contribute quiz answers.",
+        "isPartOf": {
+          "@id": "https://study-tool-amaes.pages.dev/#website"
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body data-page="community">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/" data-local-href="index.html" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo-64.webp" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
@@ -53,14 +89,14 @@
     </div>
   </header>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section class="courses-hero requests-hero">
       <div class="eyebrow courses-kicker">Forum · <span data-live-courses>134</span> Courses · Discussions, Requests &amp; Contributions</div>
       <h1>Forum</h1>
       <div class="course-view-tabs" id="communityHubTabs" role="tablist" aria-label="Forum sections">
-        <button type="button" class="course-view-tab active" data-hub-tab="discussions" role="tab" aria-selected="true">Forum <span id="hubDiscussionsCount"></span></button>
-        <button type="button" class="course-view-tab" data-hub-tab="requests" role="tab" aria-selected="false">Requests <span id="hubRequestsCount"></span></button>
-        <button type="button" class="course-view-tab" data-hub-tab="contribute" role="tab" aria-selected="false">Contribute</button>
+        <button type="button" id="hubTabDiscussions" class="course-view-tab active" data-hub-tab="discussions" role="tab" aria-selected="true" aria-controls="hubDiscussionsPane">Forum <span id="hubDiscussionsCount"></span></button>
+        <button type="button" id="hubTabRequests" class="course-view-tab" data-hub-tab="requests" role="tab" aria-selected="false" aria-controls="hubRequestsPane">Requests <span id="hubRequestsCount"></span></button>
+        <button type="button" id="hubTabContribute" class="course-view-tab" data-hub-tab="contribute" role="tab" aria-selected="false" aria-controls="hubContributePane">Contribute</button>
       </div>
     </section>
 
@@ -72,12 +108,12 @@
           <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
           <span>If you use an ad blocker, please consider pausing it for this site.</span>
         </div>
-        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->
 
-    <section id="hubDiscussionsPane" class="community-hub-pane" aria-label="Forum and active course discussions">
+    <section id="hubDiscussionsPane" class="community-hub-pane" role="tabpanel" aria-labelledby="hubTabDiscussions" aria-label="Forum and active course discussions">
       <section class="course-discussion is-primary-view site-forum-section" id="siteForumSection" aria-label="Forum">
         <div class="discussion-head">
           <h2>Forum</h2>
@@ -104,7 +140,7 @@
       </div>
     </section>
 
-    <section id="hubRequestsPane" class="community-hub-pane" aria-label="Course and answer requests" hidden>
+    <section id="hubRequestsPane" class="community-hub-pane" role="tabpanel" aria-labelledby="hubTabRequests" aria-label="Course and answer requests" hidden>
       <div class="request-form-card">
         <div class="request-form-head">
           <h2>Request a Missing Subject</h2>
@@ -129,7 +165,7 @@
             <label for="reqNoteInput">Optional Note (Term / Quiz / Module)</label>
             <textarea id="reqNoteInput" rows="2" maxlength="400" placeholder="e.g. Need midterm and final quiz items"></textarea>
           </div>
-          <input type="text" name="website" id="reqHoneypot" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <input type="text" name="website" id="reqHoneypot" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true" inert>
           <div id="reqInlineCheckinSlot"></div>
           <div class="comment-composer-foot">
             <span class="comment-form-msg" id="reqFormMsg" role="status" aria-live="polite"></span>
@@ -157,7 +193,7 @@
       </div>
     </section>
 
-    <section id="hubContributePane" class="community-hub-pane" aria-label="Contribute quiz answers and study files" hidden>
+    <section id="hubContributePane" class="community-hub-pane" role="tabpanel" aria-labelledby="hubTabContribute" aria-label="Contribute quiz answers and study files" hidden>
       <div class="request-form-card">
         <div class="request-form-head">
           <div>
@@ -212,7 +248,7 @@
             <input id="contribNotesInput" type="text" maxlength="400" placeholder="e.g. Prelim Quiz 1-3, 100% score review">
           </div>
 
-          <input type="text" name="website" id="contribHoneypot" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <input type="text" name="website" id="contribHoneypot" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true" inert>
           <div id="contribInlineCheckinSlot"></div>
 
           <div class="comment-composer-foot">
@@ -228,11 +264,12 @@
 <!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div id="frame" class="sponsor-banner-frame">
-    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->
 <footer class="site-footer">
+  <h2 class="sr-only">Footer navigation</h2>
   <div class="site-footer-grid">
     <div class="site-footer-col">
       <h3>Browse</h3>
@@ -251,9 +288,9 @@
         <li><a href="/install" data-local-href="install.html">Get the Extension</a></li>
         <li><a href="/dashboard" data-local-href="dashboard.html">Dashboard</a></li>
         <li><a href="/changelog" data-local-href="changelog.html">Changelog</a></li>
-        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a></li>
-        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
-        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noopener noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noopener noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
       </ul>
     </div>
     <div class="site-footer-col">
@@ -264,8 +301,8 @@
         <li><a href="/privacy" data-local-href="privacy.html">Privacy Policy</a></li>
         <li><a href="#storage-preferences" data-open-storage-prefs>Storage Preferences</a></li>
         <li><a href="/terms" data-local-href="terms.html">Terms of Use</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noopener noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noopener noreferrer">License</a></li>
       </ul>
     </div>
   </div>
@@ -275,8 +312,8 @@
 </footer>
 <!-- PORTAL:FOOTER:END -->
 
-  <script src="assets/site.e6168fa5.js" defer></script>
-  <script src="assets/community.4e647a0c.js" defer></script>
-  <script src="assets/requests.1ed43474.js" defer></script>
+  <script src="assets/site.19bdc954.js" defer></script>
+  <script src="assets/community.f095c61a.js" defer></script>
+  <script src="assets/requests.9c78780a.js" defer></script>
 </body>
 </html>

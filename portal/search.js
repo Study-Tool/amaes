@@ -2236,6 +2236,16 @@
   }
 
   if (scopeTabs) {
+    if (typeof scopeTabs.querySelectorAll === 'function') {
+      scopeTabs.querySelectorAll('[data-scope]').forEach(function (btn) {
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-controls', 'globalSearchResults');
+        }
+      });
+    }
+    if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.bindTablistKeyboard === 'function') {
+      window.amaesPortal.bindTablistKeyboard(scopeTabs, '[data-scope]');
+    }
     scopeTabs.addEventListener('click', function (e) {
       const btn = e && e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-scope]') : null;
       if (!btn) return;

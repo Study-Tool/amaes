@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>AMAES Toolkit — Dashboard, Live Metrics &amp; Service Status</title>
-  <meta name="description" content="Check live AMAES Toolkit service status, extension version health, and search verified AMAOEd &amp; AMAES Moodle course answers directly in your browser." />
+  <meta name="description" content="Check live AMAES Toolkit service status, extension health, and browse verified AMAOEd and AMAES Moodle course answers directly in your browser." />
   <meta name="keywords" content="AMAES Toolkit answer lookup, AMAES Moodle answer database, AMAOEd courses, IT6205A, CS6204, ITE6200, semestral.amaes.com answers, Study-Tool database" />
   <meta name="robots" content="index, follow" />
-  <meta name="amaes-version" content="0.1.11" />
+  <meta name="amaes-version" content="0.1.12">
   <meta name="amaes-root" content="." />
   <link rel="canonical" href="https://study-tool-amaes.pages.dev/dashboard" />
   <meta property="og:type" content="website" />
@@ -24,13 +24,14 @@
   <meta name="twitter:title" content="AMAES Toolkit — Dashboard, Live Metrics &amp; Service Status" />
   <meta name="twitter:description" content="Check AMAES Toolkit service status and search verified answers online without installing anything." />
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=dashboard" />
+  <meta name="twitter:image:alt" content="AMAES Toolkit — Dashboard, Live Metrics and Service Status" />
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png" />
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
-  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.f780b44b.css" />
+  <script>(function(){try{var t=localStorage.getItem('amaes_portal_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');document.documentElement.style.colorScheme='light';}else{document.documentElement.removeAttribute('data-theme');document.documentElement.style.colorScheme='dark';}}catch(_){document.documentElement.style.colorScheme='dark';}}());</script>
+  <link rel="stylesheet" href="assets/site.e8fa936f.css" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -92,6 +93,7 @@
   </script>
 </head>
 <body data-page="dashboard">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/" data-local-href="index.html" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo-64.webp" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
@@ -114,7 +116,7 @@
     </div>
   </header>
 
-  <main class="library-main">
+  <main id="main-content" class="library-main" tabindex="-1">
     <section class="library-header">
       <div class="library-header-top">
         <div>
@@ -146,7 +148,7 @@
           <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
           <span>If you use an ad blocker, please consider pausing it for this site.</span>
         </div>
-        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->
@@ -173,7 +175,7 @@
         </div>
       </div>
 
-      <div class="monthly-chart-wrap" id="monthlyVisitsChart" role="img" aria-label="Bar chart of monthly site visits">
+      <div class="monthly-chart-wrap" id="monthlyVisitsChart" tabindex="0" role="region" aria-label="Monthly site visits chart">
         <div class="empty-state">Loading monthly visit metrics...</div>
       </div>
 
@@ -198,17 +200,18 @@
 
         <div class="sidebar-body" id="sidebarBody">
           <div class="course-search-row">
+            <label class="sr-only" for="subjectInput">Filter courses by code or title</label>
             <input id="subjectInput" type="search" placeholder="Search code or course..." autocomplete="off" aria-label="Filter courses by code or title" />
             <button id="lookupBtn" type="button" class="button primary compact-btn">Open</button>
           </div>
 
           <div class="dept-tabs" id="deptTabs" role="tablist" aria-label="Filter by department">
-            <button type="button" class="dept-tab active" data-dept="ALL">All</button>
-            <button type="button" class="dept-tab" data-dept="IT">IT / ITE</button>
-            <button type="button" class="dept-tab" data-dept="CS">CS / COMP</button>
-            <button type="button" class="dept-tab" data-dept="GE">General Ed</button>
-            <button type="button" class="dept-tab" data-dept="MATH">Math &amp; Science</button>
-            <button type="button" class="dept-tab" data-dept="OTHER">Business, Humanities &amp; Other</button>
+            <button type="button" class="dept-tab active" data-dept="ALL" role="tab" aria-selected="true">All</button>
+            <button type="button" class="dept-tab" data-dept="IT" role="tab" aria-selected="false">IT / ITE</button>
+            <button type="button" class="dept-tab" data-dept="CS" role="tab" aria-selected="false">CS / COMP</button>
+            <button type="button" class="dept-tab" data-dept="GE" role="tab" aria-selected="false">General Ed</button>
+            <button type="button" class="dept-tab" data-dept="MATH" role="tab" aria-selected="false">Math &amp; Science</button>
+            <button type="button" class="dept-tab" data-dept="OTHER" role="tab" aria-selected="false">Business, Humanities &amp; Other</button>
           </div>
 
           <div id="courseList" class="course-list" role="list">
@@ -243,11 +246,12 @@
             <div class="course-banner-actions">
               <a id="readerPageLink" href="/courses/" class="button primary compact-btn" hidden>Open Reader Page</a>
               <button id="copyCourseLinkBtn" type="button" class="button outline compact-btn">Copy Link</button>
-              <a id="rawJsonLink" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer" class="button secondary compact-btn">Raw JSON</a>
+              <a id="rawJsonLink" href="https://github.com/Study-Tool/database" target="_blank" rel="noopener noreferrer" class="button secondary compact-btn">Raw JSON</a>
             </div>
           </div>
 
           <div class="question-filter-bar">
+            <label class="sr-only" for="questionSearchInput">Search questions inside this course</label>
             <input id="questionSearchInput" type="search" placeholder="Search questions or answers..." autocomplete="off" aria-label="Search questions inside this course" />
             <label class="verified-toggle">
               <input id="verifiedOnlyChk" type="checkbox" />
@@ -275,11 +279,12 @@
 <!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div id="frame" class="sponsor-banner-frame">
-    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->
 <footer class="site-footer">
+  <h2 class="sr-only">Footer navigation</h2>
   <div class="site-footer-grid">
     <div class="site-footer-col">
       <h3>Browse</h3>
@@ -298,9 +303,9 @@
         <li><a href="/install" data-local-href="install.html">Get the Extension</a></li>
         <li><a href="/dashboard" data-local-href="dashboard.html">Dashboard</a></li>
         <li><a href="/changelog" data-local-href="changelog.html">Changelog</a></li>
-        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a></li>
-        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
-        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noopener noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noopener noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
       </ul>
     </div>
     <div class="site-footer-col">
@@ -311,8 +316,8 @@
         <li><a href="/privacy" data-local-href="privacy.html">Privacy Policy</a></li>
         <li><a href="#storage-preferences" data-open-storage-prefs>Storage Preferences</a></li>
         <li><a href="/terms" data-local-href="terms.html">Terms of Use</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noopener noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noopener noreferrer">License</a></li>
       </ul>
     </div>
   </div>
@@ -322,7 +327,7 @@
 </footer>
 <!-- PORTAL:FOOTER:END -->
 
-  <script src="assets/site.e6168fa5.js" defer></script>
-  <script src="assets/dashboard.700602b5.js" defer></script>
+  <script src="assets/site.19bdc954.js" defer></script>
+  <script src="assets/dashboard.8dedbc51.js" defer></script>
 </body>
 </html>

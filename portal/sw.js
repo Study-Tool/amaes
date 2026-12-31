@@ -10,7 +10,7 @@ const PAGE_CACHE = 'amaes-pages-v1';
 const VALID_CACHES = [ASSET_CACHE, PAGE_CACHE];
 const MAX_CACHED_PAGES = 160;
 
-const IMMUTABLE_ASSET_RE = /^\/assets\/(?:(?:site|courses|dashboard|search|community|requests|mod)\.[a-f0-9]{8}\.(?:css|js)|search-[a-z]+\.[a-f0-9]{8}\.json|[^/]+\.(?:webp|png|svg))$/i;
+const IMMUTABLE_ASSET_RE = /^\/assets\/(?:(?:site|courses|dashboard|search|community|requests|mod|changelog)\.[a-f0-9]{8}\.(?:css|js)|search-[a-z]+\.[a-f0-9]{8}\.json|[^/]+\.(?:webp|png|svg))$/i;
 const COURSE_DATA_RE = /^\/data\/(?:courses\/[A-Z0-9_-]+\.json|manifest\.json|shs-catalog\.json)$/i;
 
 self.addEventListener('install', function () {
@@ -57,7 +57,16 @@ self.addEventListener('fetch', function (event) {
 
   if (url.origin !== self.location.origin) return;
   const pathname = url.pathname || '/';
-  if (pathname === '/sw.js' || pathname === '/mod' || pathname === '/mod.html' || pathname.indexOf('/downloads/') === 0) {
+  if (
+    pathname === '/sw.js' ||
+    pathname === '/mod' ||
+    pathname === '/mod.html' ||
+    pathname === '/404' ||
+    pathname === '/404.html' ||
+    pathname === '/:403' ||
+    pathname === '/:500' ||
+    pathname.indexOf('/downloads/') === 0
+  ) {
     return;
   }
 
@@ -68,7 +77,7 @@ self.addEventListener('fetch', function (event) {
         return cache.match(req).then(function (hit) {
           if (hit) return hit;
           return fetch(req).then(function (res) {
-            if (res && res.ok && res.type === 'basic') {
+            if (res && res.status === 200 && res.type === 'basic') {
               cache.put(req, res.clone()).catch(function () {});
             }
             return res;
@@ -84,7 +93,7 @@ self.addEventListener('fetch', function (event) {
     event.respondWith(
       fetch(req)
         .then(function (res) {
-          if (res && res.ok && res.type === 'basic') {
+          if (res && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
             caches.open(PAGE_CACHE).then(function (cache) {
               return cache.put(req, copy).then(trimPageCache);

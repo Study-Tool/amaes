@@ -156,6 +156,14 @@
   }
 
   if (hubTabsEl) {
+    hubTabsEl.querySelectorAll('[data-hub-tab]').forEach(function (btn) {
+      const tabName = btn.getAttribute('data-hub-tab');
+      const paneId = tabName === 'requests' ? 'hubRequestsPane' : (tabName === 'contribute' ? 'hubContributePane' : 'hubDiscussionsPane');
+      btn.setAttribute('aria-controls', paneId);
+    });
+    if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.bindTablistKeyboard === 'function') {
+      window.amaesPortal.bindTablistKeyboard(hubTabsEl, '[data-hub-tab]');
+    }
     hubTabsEl.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-hub-tab]');
       if (!btn) return;
@@ -601,19 +609,47 @@
     });
   }
 
+  function clearFieldValidation(el) {
+    if (!el) return;
+    el.removeAttribute('aria-invalid');
+    el.removeAttribute('aria-describedby');
+  }
+
+  function markFieldInvalid(el, msgElId) {
+    if (!el) return;
+    el.setAttribute('aria-invalid', 'true');
+    if (msgElId) el.setAttribute('aria-describedby', msgElId);
+    if (typeof el.focus === 'function') el.focus();
+  }
+
+  if (codeInput) {
+    codeInput.addEventListener('input', function () {
+      clearFieldValidation(codeInput);
+    });
+  }
+  if (titleInput) {
+    titleInput.addEventListener('input', function () {
+      clearFieldValidation(titleInput);
+    });
+  }
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     const comm = getCommunity();
     if (!comm) return;
+    clearFieldValidation(codeInput);
+    clearFieldValidation(titleInput);
     const code = normalizeCode(codeInput.value);
     const title = String(titleInput.value || '').trim();
     const note = String(noteInput.value || '').trim();
     if (!/^[A-Z]{2,8}\d{3,5}[A-Z]?$/.test(code)) {
       msgEl.textContent = 'Enter a valid subject code (e.g. IT6399, GE6116).';
+      markFieldInvalid(codeInput, 'reqFormMsg');
       return;
     }
     if (title.length < 3) {
       msgEl.textContent = 'Subject name must be at least 3 characters.';
+      markFieldInvalid(titleInput, 'reqFormMsg');
       return;
     }
     msgEl.textContent = '';
@@ -1041,11 +1077,30 @@
     });
   }
 
+  if (contribCodeInput) {
+    contribCodeInput.addEventListener('input', function () {
+      clearFieldValidation(contribCodeInput);
+    });
+  }
+  if (contribTitleInput) {
+    contribTitleInput.addEventListener('input', function () {
+      clearFieldValidation(contribTitleInput);
+    });
+  }
+  if (contribTextInput) {
+    contribTextInput.addEventListener('input', function () {
+      clearFieldValidation(contribTextInput);
+    });
+  }
+
   if (contribForm) {
     contribForm.addEventListener('submit', function (e) {
       e.preventDefault();
       const comm = getCommunity();
       if (!comm) return;
+      clearFieldValidation(contribCodeInput);
+      clearFieldValidation(contribTitleInput);
+      clearFieldValidation(contribTextInput);
       const code = normalizeCode(contribCodeInput ? contribCodeInput.value : '');
       const title = String(contribTitleInput ? contribTitleInput.value : '').trim();
       const level = contribLevelSelect ? contribLevelSelect.value : 'college';
@@ -1054,14 +1109,17 @@
 
       if (!/^[A-Z]{2,8}\d{3,5}[A-Z]?$/.test(code)) {
         contribFormMsg.textContent = 'Enter a valid subject code (e.g. IT6205A, SHS1105).';
+        markFieldInvalid(contribCodeInput, 'contribFormMsg');
         return;
       }
       if (title.length < 3) {
         contribFormMsg.textContent = 'Subject name must be at least 3 characters.';
+        markFieldInvalid(contribTitleInput, 'contribFormMsg');
         return;
       }
       if (contribParsedQa.length === 0 && rawText.length < 20 && contribAttachments.length === 0) {
         contribFormMsg.textContent = 'Upload at least one file (HTML/PDF/Image/DOCX) or paste at least 20 characters of Q&A text.';
+        markFieldInvalid(contribTextInput, 'contribFormMsg');
         return;
       }
       const totalAttBytes = contribAttachments.reduce(function (s, a) { return s + (a.sizeBytes || 0); }, 0);

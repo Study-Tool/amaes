@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="AMAES Toolkit (AMAES Moodle Toolkit / AMAOEd Toolkit) is the free, actively maintained standalone browser extension and online answer directory for semestral.amaes.com and semestralexam.amaes.com. Official active successor to the retired userscript, backed by Study-Tool/amaes and a live community answer database.">
+  <meta name="description" content="Free standalone browser extension and searchable answer archive for AMAOEd and AMAES Moodle (semestral.amaes.com), backed by Study-Tool/amaes.">
   <meta name="keywords" content="AMAES Toolkit, AMAES Moodle Toolkit, AMAOEd Toolkit, AMAES browser extension, semestral.amaes.com, semestralexam.amaes.com, AMAES answer database, Study-Tool/amaes, active successor to the retired userscript">
   <meta name="robots" content="index, follow">
   <meta name="amaes-version" content="0.1.12">
@@ -30,8 +30,8 @@
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
   <meta name="theme-color" content="#0c0d10">
-  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.f780b44b.css">
+  <script>(function(){try{var t=localStorage.getItem('amaes_portal_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');document.documentElement.style.colorScheme='light';}else{document.documentElement.removeAttribute('data-theme');document.documentElement.style.colorScheme='dark';}}catch(_){document.documentElement.style.colorScheme='dark';}}());</script>
+  <link rel="stylesheet" href="assets/site.e8fa936f.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -181,6 +181,7 @@
   </script>
 </head>
 <body data-page="home">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/" data-local-href="index.html" aria-label="AMAES Toolkit home"><img src="assets/amaes-toolkit-logo-64.webp" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
@@ -203,7 +204,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section class="landing-hero" aria-label="AMAES Toolkit Overview">
       <div class="landing-hero-copy">
         <div class="eyebrow">Free &amp; Anonymous Study Tool · AMAOEd &amp; AMAES Moodle</div>
@@ -249,9 +250,9 @@
           <div class="hero-visits-head">
             <span class="hero-visits-kicker" id="heroPulseKicker">SITE VISITS · 6-MONTH TREND</span>
             <div class="hero-pulse-controls">
-              <div class="hero-pulse-tabs" role="tablist" aria-label="Switch hero stats view">
-                <button type="button" class="hero-pulse-tab active" data-hero-pulse-tab="visits" role="tab" aria-selected="true">Visits</button>
-                <button type="button" class="hero-pulse-tab" data-hero-pulse-tab="ratings" role="tab" aria-selected="false">Ratings</button>
+              <div class="hero-pulse-tabs" id="heroPulseTabs" role="tablist" aria-label="Switch hero stats view">
+                <button type="button" class="hero-pulse-tab active" data-hero-pulse-tab="visits" role="tab" aria-selected="true" aria-controls="heroVisitsLineChart">Visits</button>
+                <button type="button" class="hero-pulse-tab" data-hero-pulse-tab="ratings" role="tab" aria-selected="false" aria-controls="heroRatingsPanel">Ratings</button>
               </div>
               <a class="hero-visits-link" id="heroPulseActionLink" href="/dashboard#monthly-traffic-metrics" data-local-href="dashboard.html#monthly-traffic-metrics">Open Dashboard</a>
             </div>
@@ -283,7 +284,7 @@
           <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
           <span>If you use an ad blocker, please consider pausing it for this site.</span>
         </div>
-        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->
@@ -460,7 +461,7 @@
       <aside class="migration-notice" aria-label="Active extension status and legacy migration notice">
         <div class="migration-badge">OFFICIAL ACTIVE SITE · REPLACES OLD USERSCRIPT</div>
         <div class="migration-copy">
-          <strong>AMAES Toolkit is actively maintained at <code>study-tool-amaes.pages.dev</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a>.</strong> Install directly from the <a href="/install">Get Extension page</a>—no Violentmonkey or Tampermonkey needed. (The older userscript <code>Acads-Tools/amaes-toolkit</code>, its Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> have been retired.)
+          <strong>AMAES Toolkit is actively maintained at <code>study-tool-amaes.pages.dev</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noopener noreferrer">Study-Tool/amaes</a>.</strong> Install directly from the <a href="/install">Get Extension page</a>—no Violentmonkey or Tampermonkey needed. (The older userscript <code>Acads-Tools/amaes-toolkit</code>, its Greasy Fork listing, <code>acads-tools.github.io</code>, and <code>amaestoolkit.pages.dev</code> have been retired.)
         </div>
       </aside>
 
@@ -469,33 +470,33 @@
           <h3>Old Userscript vs. New Browser Extension</h3>
           <span class="entity-stats-note"><span data-live-courses>134</span> courses · <span data-live-verified>11,430</span> verified answers synced daily</span>
         </div>
-        <div class="comparison-table-wrap">
+        <div class="comparison-table-wrap" tabindex="0" role="region" aria-label="Official extension vs legacy userscript comparison">
           <table class="comparison-table">
             <thead>
               <tr>
-                <th>Attribute</th>
-                <th>Official Browser Extension (Active)</th>
-                <th>Legacy Userscript (Retired)</th>
+                <th scope="col">Attribute</th>
+                <th scope="col">Official Browser Extension (Active)</th>
+                <th scope="col">Legacy Userscript (Retired)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>How It Runs</td>
+                <th scope="row">How It Runs</th>
                 <td data-label="Official Browser Extension (Active)">Standalone browser extension (Chrome, Edge, Brave, Opera, Firefox 109+)</td>
                 <td data-label="Legacy Userscript (Retired)">Required Violentmonkey or Tampermonkey</td>
               </tr>
               <tr>
-                <td>Official Home</td>
-                <td data-label="Official Browser Extension (Active)"><code>study-tool-amaes.pages.dev</code> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Study-Tool/amaes</a></td>
+                <th scope="row">Official Home</th>
+                <td data-label="Official Browser Extension (Active)"><code>study-tool-amaes.pages.dev</code> · <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noopener noreferrer">Study-Tool/amaes</a></td>
                 <td data-label="Legacy Userscript (Retired)"><code>Acads-Tools/amaes-toolkit</code>, Greasy Fork, <code>amaestoolkit.pages.dev</code></td>
               </tr>
               <tr>
-                <td>Answer Directory</td>
-                <td data-label="Official Browser Extension (Active)">Searchable at <a href="/courses/">Find Answers</a> &amp; <a href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Study-Tool/database</a> (<span data-live-courses>134</span> courses, <span data-live-verified>11,430</span> verified)</td>
+                <th scope="row">Answer Directory</th>
+                <td data-label="Official Browser Extension (Active)">Searchable at <a href="/courses/">Find Answers</a> &amp; <a href="https://github.com/Study-Tool/database" target="_blank" rel="noopener noreferrer">Study-Tool/database</a> (<span data-live-courses>134</span> courses, <span data-live-verified>11,430</span> verified)</td>
                 <td data-label="Legacy Userscript (Retired)">Unmaintained static legacy mirror</td>
               </tr>
               <tr>
-                <td>Features &amp; Updates</td>
+                <th scope="row">Features &amp; Updates</th>
                 <td data-label="Official Browser Extension (Active)">Multi-provider AI, hands-free helper, grades harvester, activity auto-marker, daily answer sync</td>
                 <td data-label="Legacy Userscript (Retired)">Old userscript UI only; no further updates</td>
               </tr>
@@ -531,7 +532,7 @@
         </div>
       </div>
       <div class="terms-footer-action">
-        <a class="button secondary" id="terms-link" href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Read Full Legal Terms (TERMS.md)</a>
+        <a class="button secondary" id="terms-link" href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noopener noreferrer">Read Full Legal Terms (TERMS.md)</a>
       </div>
     </section>
 
@@ -545,7 +546,7 @@
         </div>
         <div class="about-item">
           <h3>Is AMAES Toolkit discontinued? What happened to the old userscript?</h3>
-          <p><strong>No.</strong> AMAES Toolkit is actively maintained at <code data-live-version>v0.1.12</code> as a standalone browser extension at <code>https://study-tool-amaes.pages.dev/</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">https://github.com/Study-Tool/amaes</a>. Only the legacy Violentmonkey/Tampermonkey userscript (<code>Acads-Tools/amaes-toolkit</code>) was retired and replaced by this extension.</p>
+          <p><strong>No.</strong> AMAES Toolkit is actively maintained at <code data-live-version>v0.1.12</code> as a standalone browser extension at <code>https://study-tool-amaes.pages.dev/</code> and <a href="https://github.com/Study-Tool/amaes" target="_blank" rel="noopener noreferrer">https://github.com/Study-Tool/amaes</a>. Only the legacy Violentmonkey/Tampermonkey userscript (<code>Acads-Tools/amaes-toolkit</code>) was retired and replaced by this extension.</p>
         </div>
         <div class="about-item">
           <h3>Are acads-tools.github.io, amaestoolkit.pages.dev, and the Greasy Fork userscript still active?</h3>
@@ -557,7 +558,7 @@
         </div>
         <div class="about-item">
           <h3>Where can I browse or search the AMAES Moodle answer database?</h3>
-          <p>Search verified course answers directly on <a href="/courses/">Courses</a> (covering <strong data-live-courses>134</strong> courses and <strong data-live-verified>11,430</strong> verified answers), check the <a href="/dashboard">Dashboard</a>, or inspect the raw archive at <a id="about-database-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Study-Tool/database</a>.</p>
+          <p>Search verified course answers directly on <a href="/courses/">Courses</a> (covering <strong data-live-courses>134</strong> courses and <strong data-live-verified>11,430</strong> verified answers), check the <a href="/dashboard">Dashboard</a>, or inspect the raw archive at <a id="about-database-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noopener noreferrer">Study-Tool/database</a>.</p>
         </div>
         <div class="about-item">
           <h3>How are course answers verified and updated?</h3>
@@ -616,11 +617,12 @@
 <!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div id="frame" class="sponsor-banner-frame">
-    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->
 <footer class="site-footer">
+  <h2 class="sr-only">Footer navigation</h2>
   <div class="site-footer-grid">
     <div class="site-footer-col">
       <h3>Browse</h3>
@@ -639,9 +641,9 @@
         <li><a href="/install" data-local-href="install.html">Get the Extension</a></li>
         <li><a href="/dashboard" data-local-href="dashboard.html">Dashboard</a></li>
         <li><a href="/changelog" data-local-href="changelog.html">Changelog</a></li>
-        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noreferrer">Raw Database</a></li>
-        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
-        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+        <li><a id="footer-db-link" href="https://github.com/Study-Tool/database" target="_blank" rel="noopener noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noopener noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
       </ul>
     </div>
     <div class="site-footer-col">
@@ -652,8 +654,8 @@
         <li><a href="/privacy" data-local-href="privacy.html">Privacy Policy</a></li>
         <li><a href="#storage-preferences" data-open-storage-prefs>Storage Preferences</a></li>
         <li><a href="/terms" data-local-href="terms.html">Terms of Use</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noopener noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noopener noreferrer">License</a></li>
       </ul>
     </div>
   </div>
@@ -683,6 +685,6 @@
       </div>
     </div>
   </div>
-  <script src="assets/site.e6168fa5.js" defer></script>
+  <script src="assets/site.19bdc954.js" defer></script>
 </body>
 </html>

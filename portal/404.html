@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>404 — Page Not Found | AMAES Toolkit</title>
-  <meta name="robots" content="noindex, follow">
+  <meta name="description" content="Requested page not found on AMAES Toolkit. Browse verified AMAOEd and AMAES Moodle courses, search all questions, or return home.">
+  <meta name="robots" content="noindex, nofollow">
   <meta name="amaes-version" content="0.1.12">
   <meta name="amaes-root" content=".">
   <link rel="icon" type="image/png" href="/assets/amaes-toolkit-logo.png">
@@ -12,10 +13,11 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="search" type="application/opensearchdescription+xml" title="AMAES Toolkit" href="/opensearch.xml">
   <meta name="theme-color" content="#0c0d10">
-  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="/assets/site.f780b44b.css">
+  <script>(function(){try{var t=localStorage.getItem('amaes_portal_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');document.documentElement.style.colorScheme='light';}else{document.documentElement.removeAttribute('data-theme');document.documentElement.style.colorScheme='dark';}}catch(_){document.documentElement.style.colorScheme='dark';}}());</script>
+  <link rel="stylesheet" href="/assets/site.e8fa936f.css">
 </head>
 <body data-page="not-found" class="not-found-body">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/" aria-label="AMAES Toolkit home"><img src="/assets/amaes-toolkit-logo-64.webp" alt="" width="26" height="26" aria-hidden="true"><span><strong>AMAES</strong> Toolkit</span></a>
     <nav class="top-links" id="site-nav" aria-label="Primary navigation">
@@ -38,7 +40,7 @@
     </div>
   </header>
 
-  <main class="not-found-stage">
+  <main id="main-content" class="not-found-stage" tabindex="-1">
     <div class="not-found-inner">
       <div id="nfCode" class="not-found-code" aria-hidden="true">404</div>
       <h1 id="nfTitle" class="not-found-title">Page not found</h1>
@@ -273,6 +275,6 @@
       }
     }());
   </script>
-  <script src="/assets/site.e6168fa5.js" defer></script>
+  <script src="/assets/site.19bdc954.js" defer></script>
 </body>
 </html>

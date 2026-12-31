@@ -886,11 +886,17 @@ function stampHtmlPage(filePath, { assets, totals, latestVersion, footerTemplate
       `src="${assets.modJs}"`
     );
   }
+  if (assets.changelogJs) {
+    html = html.replace(
+      /src="(?:assets\/changelog\.[a-f0-9]+\.js|changelog\.js)"/g,
+      `src="${assets.changelogJs}"`
+    );
+  }
 
   // Stamp amaes-version meta tag
-  if (/<meta name="amaes-version" content="[^"]*">/.test(html)) {
+  if (/<meta name="amaes-version" content="[^"]*"\s*\/?>/.test(html)) {
     html = html.replace(
-      /<meta name="amaes-version" content="[^"]*">/,
+      /<meta name="amaes-version" content="[^"]*"\s*\/?>/,
       `<meta name="amaes-version" content="${latestVersion}">`
     );
   }
@@ -1638,9 +1644,12 @@ function verifyPortal() {
       if (!hasSearchJs) {
         errors.push('search.html: missing fingerprinted assets/search.<hash>.js bundle reference');
       }
+      if (PORTAL_DIR === DEFAULT_PORTAL_DIR && !/<meta\s+name="robots"\s+content="noindex,\s*follow"/i.test(searchHtml)) {
+        errors.push('search.html: expected <meta name="robots" content="noindex, follow">');
+      }
     }
-    if (sitemapLocs.size > 0 && !sitemapLocs.has(`${SITE_BASE}/search`)) {
-      errors.push(`sitemap.xml: missing static URL ${SITE_BASE}/search`);
+    if (sitemapLocs.size > 0 && sitemapLocs.has(`${SITE_BASE}/search`)) {
+      errors.push(`sitemap.xml: must exclude noindex URL ${SITE_BASE}/search`);
     }
   }
 
@@ -1701,6 +1710,162 @@ function verifyPortal() {
       }
       if (idxSearchJs === -1 || idxWildcard > idxSearchJs) {
         errors.push('portal/_headers: /assets/search.*.js must appear after /assets/*');
+      }
+    }
+    if (PORTAL_DIR === DEFAULT_PORTAL_DIR) {
+      const idxChangelogJs = headersText.indexOf('/assets/changelog.*.js');
+      if (idxChangelogJs === -1 || idxWildcard > idxChangelogJs) {
+        errors.push('portal/_headers: /assets/changelog.*.js must appear after /assets/*');
+      }
+      const rootBlockMatch = headersText.match(/(?:^|\r?\n)\/\*\r?\n([\s\S]*?)(?=\r?\n\/|\s*$)/);
+      const rootBlock = rootBlockMatch ? rootBlockMatch[1] : '';
+      if (/^\s*Cache-Control:/mi.test(rootBlock)) {
+        errors.push('portal/_headers: /* must not set Cache-Control');
+      }
+      if (/^\s*Referrer-Policy:/mi.test(rootBlock)) {
+        errors.push('portal/_headers: /* must not set Referrer-Policy');
+      }
+      if (!/^\s*Strict-Transport-Security:\s*max-age=31536000;\s*includeSubDomains/mi.test(rootBlock)) {
+        errors.push('portal/_headers: /* missing Strict-Transport-Security');
+      }
+      const cspLines = Array.from(headersText.matchAll(/^\s*Content-Security-Policy:\s*(.+)$/gmi), (m) => m[1]);
+      if (cspLines.length === 0) {
+        errors.push('portal/_headers: missing Content-Security-Policy');
+      }
+      for (const csp of cspLines) {
+        const scriptSrcMatch = csp.match(/script-src\s+([^;]+)/i);
+        if (!scriptSrcMatch || /'unsafe-inline'/i.test(scriptSrcMatch[1])) {
+          errors.push('portal/_headers: script-src must not contain unsafe-inline');
+        }
+        if (!/form-action\s+'self'/i.test(csp)) {
+          errors.push("portal/_headers: CSP missing form-action 'self'");
+        }
+      }
+      const themeHash = "'sha256-tO3/g4Ugar2B2McFCpeoPIhromSJj4Nw0vZDXeFJFn4='";
+      const notFoundHash = "'sha256-MGNNrH8K6UYxKQLXyWGlHVxAacuXxrVu5KdM3c52WDM='";
+      if (!rootBlock.includes(themeHash) || !rootBlock.includes(notFoundHash)) {
+        errors.push('portal/_headers: /* CSP missing required inline script SHA-256 hashes');
+      }
+      if (/^\/:(?:403|500)\b/m.test(headersText)) {
+        errors.push('portal/_headers: must not contain /:403 or /:500 wildcard rules');
+      }
+      const modSection = headersText.split('# 3. Private moderation deck')[1] || '';
+      if (!modSection.includes('Cache-Control: private, no-store')) {
+        errors.push('portal/_headers: /mod must set Cache-Control: private, no-store');
+      }
+      if (!modSection.includes('Referrer-Policy: no-referrer')) {
+        errors.push('portal/_headers: /mod must set Referrer-Policy: no-referrer');
+      }
+      if (!modSection.includes(themeHash) || modSection.includes(notFoundHash)) {
+        errors.push('portal/_headers: /mod CSP must include only the theme script hash');
+      }
+      if (!headersText.includes('/404\n  Cache-Control: private, no-store')) {
+        errors.push('portal/_headers: /404 must set Cache-Control: private, no-store');
+      }
+    }
+  }
+
+  if (PORTAL_DIR === DEFAULT_PORTAL_DIR) {
+    for (const excluded of [`${SITE_BASE}/search`, `${SITE_BASE}/404`, `${SITE_BASE}/mod`]) {
+      if (sitemapLocs.has(excluded)) {
+        errors.push(`sitemap.xml: must exclude ${excluded}`);
+      }
+    }
+
+    const notFoundPath = path.join(PORTAL_DIR, '404.html');
+    if (!fs.existsSync(notFoundPath)) {
+      errors.push('Missing portal/404.html');
+    } else {
+      const html404 = fs.readFileSync(notFoundPath, 'utf8');
+      if (!/<meta\s+name="robots"\s+content="noindex,\s*nofollow"/i.test(html404)) {
+        errors.push('404.html: expected <meta name="robots" content="noindex, nofollow">');
+      }
+      if (/<link\s+rel="canonical"/i.test(html404)) {
+        errors.push('404.html: must not include rel="canonical"');
+      }
+    }
+
+    const modHtmlPath = path.join(PORTAL_DIR, 'mod.html');
+    if (!fs.existsSync(modHtmlPath)) {
+      errors.push('Missing portal/mod.html');
+    } else {
+      const modHtml = fs.readFileSync(modHtmlPath, 'utf8');
+      if (!/<meta\s+name="robots"\s+content="noindex,\s*nofollow,\s*noarchive"/i.test(modHtml)) {
+        errors.push('mod.html: expected <meta name="robots" content="noindex, nofollow, noarchive">');
+      }
+      if (/<link\s+rel="canonical"/i.test(modHtml)) {
+        errors.push('mod.html: must not include rel="canonical"');
+      }
+      const modAsset = modHtml.match(/src="(assets\/mod\.[a-f0-9]+\.js)"/);
+      if (!modAsset || !fs.existsSync(path.join(PORTAL_DIR, modAsset[1]))) {
+        errors.push('mod.html: missing fingerprinted assets/mod.<hash>.js bundle');
+      }
+    }
+
+    const changelogHtmlPath = path.join(PORTAL_DIR, 'changelog.html');
+    if (!fs.existsSync(changelogHtmlPath)) {
+      errors.push('Missing portal/changelog.html');
+    } else {
+      const changelogHtml = fs.readFileSync(changelogHtmlPath, 'utf8');
+      const clAsset = changelogHtml.match(/src="(assets\/changelog\.[a-f0-9]+\.js)"/);
+      if (!clAsset || !fs.existsSync(path.join(PORTAL_DIR, clAsset[1]))) {
+        errors.push('changelog.html: missing fingerprinted assets/changelog.<hash>.js bundle');
+      }
+    }
+
+    const fullPortalHtmlFiles = [
+      'index.html',
+      'install.html',
+      'dashboard.html',
+      'search.html',
+      'community.html',
+      'about.html',
+      'changelog.html',
+      'privacy.html',
+      'terms.html',
+      'mod.html',
+      '404.html',
+      path.join('courses', 'index.html'),
+      path.join('programs', 'index.html')
+    ];
+    for (const rel of fullPortalHtmlFiles) {
+      const p = path.join(PORTAL_DIR, rel);
+      if (!fs.existsSync(p)) {
+        errors.push(`Missing ${rel}`);
+        continue;
+      }
+      const html = fs.readFileSync(p, 'utf8');
+      if (!html.includes('class="skip-to-content"')) {
+        errors.push(`${rel}: missing .skip-to-content link`);
+      }
+      if (!html.includes('id="main-content"')) {
+        errors.push(`${rel}: missing id="main-content" landmark`);
+      }
+      if (GENERIC_EMOJI_RE.test(html)) {
+        errors.push(`${rel}: contains generic emoji character`);
+      }
+    }
+
+    const manifestWebPath = path.join(PORTAL_DIR, 'site.webmanifest');
+    if (!fs.existsSync(manifestWebPath)) {
+      errors.push('Missing portal/site.webmanifest');
+    } else {
+      try {
+        const wm = JSON.parse(fs.readFileSync(manifestWebPath, 'utf8'));
+        const icons = Array.isArray(wm.icons) ? wm.icons : [];
+        for (const reqSize of ['192x192', '512x512']) {
+          const entry = icons.find((ic) => ic && ic.sizes === reqSize && typeof ic.src === 'string');
+          if (!entry) {
+            errors.push(`site.webmanifest: missing ${reqSize} icon entry`);
+          } else {
+            const diskIcon = path.join(PORTAL_DIR, entry.src.replace(/^\/+/, ''));
+            if (!fs.existsSync(diskIcon)) {
+              errors.push(`site.webmanifest: missing icon file on disk: ${entry.src}`);
+            }
+          }
+        }
+      } catch (err) {
+        errors.push(`site.webmanifest: invalid JSON (${err.message})`);
       }
     }
   }
@@ -1996,6 +2161,12 @@ function verifyPortal() {
     path.join(PORTAL_DIR, 'search.js'),
     path.join(PORTAL_DIR, 'community.js'),
     path.join(PORTAL_DIR, 'requests.js'),
+    path.join(PORTAL_DIR, 'changelog.html'),
+    path.join(PORTAL_DIR, 'changelog.js'),
+    path.join(PORTAL_DIR, 'about.html'),
+    path.join(PORTAL_DIR, 'privacy.html'),
+    path.join(PORTAL_DIR, 'terms.html'),
+    path.join(PORTAL_DIR, '404.html'),
     path.join(PORTAL_DIR, 'mod.html'),
     path.join(PORTAL_DIR, 'mod.js'),
     path.join(PORTAL_DIR, 'sitemap.xml'),
@@ -2146,6 +2317,10 @@ async function main() {
   const modJs = fs.existsSync(modSrcPath)
     ? emitHashedBundle(esbuild, modSrcPath, 'mod', 'js')
     : null;
+  const changelogSrcPath = path.join(PORTAL_DIR, 'changelog.js');
+  const changelogJs = fs.existsSync(changelogSrcPath)
+    ? emitHashedBundle(esbuild, changelogSrcPath, 'changelog', 'js')
+    : null;
 
   const assets = {
     siteCss: siteCss.relPath,
@@ -2155,7 +2330,8 @@ async function main() {
     ...(searchJs ? { searchJs: searchJs.relPath } : {}),
     ...(communityJs ? { communityJs: communityJs.relPath } : {}),
     ...(requestsJs ? { requestsJs: requestsJs.relPath } : {}),
-    ...(modJs ? { modJs: modJs.relPath } : {})
+    ...(modJs ? { modJs: modJs.relPath } : {}),
+    ...(changelogJs ? { changelogJs: changelogJs.relPath } : {})
   };
 
   const aliasesPath = path.join(PORTAL_DATA_DIR, 'course-aliases.json');

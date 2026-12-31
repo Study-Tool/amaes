@@ -1773,8 +1773,10 @@ describe('built portal search shards, manifest, real-corpus queries, paginated u
 
     // Sitemap, redirects, headers, and zero generic emojis
     const sitemap = fs.readFileSync(path.join(PORTAL_DIR, 'sitemap.xml'), 'utf8');
-    expect(sitemap).toContain('<loc>https://study-tool-amaes.pages.dev/search</loc>');
+    expect(sitemap).not.toContain('<loc>https://study-tool-amaes.pages.dev/search</loc>');
     expect(sitemap).toContain('<loc>https://study-tool-amaes.pages.dev/courses/other/uncategorized</loc>');
+    const searchHtml = fs.readFileSync(path.join(PORTAL_DIR, 'search.html'), 'utf8');
+    expect(searchHtml).toMatch(/<meta\s+name="robots"\s+content="noindex,\s*follow"\s*\/?>/i);
 
     const redirects = fs.readFileSync(path.join(PORTAL_DIR, '_redirects'), 'utf8');
     expect(redirects).toContain('/courses/uncategorized /courses/other/uncategorized 301');

@@ -701,12 +701,23 @@
     }
 
     if (deptTabs) {
+      deptTabs.querySelectorAll('.dept-tab').forEach(function (t) {
+        const on = (t.getAttribute('data-dept') || 'all') === activeDept;
+        if (!t.getAttribute('role')) t.setAttribute('role', 'tab');
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        if (grid) t.setAttribute('aria-controls', 'courseCardGrid');
+      });
+      if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.bindTablistKeyboard === 'function') {
+        window.amaesPortal.bindTablistKeyboard(deptTabs, '.dept-tab');
+      }
       deptTabs.addEventListener('click', function (e) {
         const tab = e.target.closest('.dept-tab');
         if (!tab) return;
         activeDept = tab.getAttribute('data-dept') || 'all';
         deptTabs.querySelectorAll('.dept-tab').forEach(function (t) {
-          t.classList.toggle('active', t === tab);
+          const on = t === tab;
+          t.classList.toggle('active', on);
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
         });
         filterCourses();
       });

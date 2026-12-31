@@ -138,8 +138,33 @@ function safeJsonForScriptTag(value) {
     .replace(/\u2029/g, '\\u2029');
 }
 
+const THEME_INIT_BODY = `(function(){try{var t=localStorage.getItem('amaes_portal_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');document.documentElement.style.colorScheme='light';}else{document.documentElement.removeAttribute('data-theme');document.documentElement.style.colorScheme='dark';}}catch(_){document.documentElement.style.colorScheme='dark';}}());`;
+
 function themeInitScript() {
-  return `<script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>`;
+  return `<script>${THEME_INIT_BODY}</script>`;
+}
+
+function clampMetaDesc(primary, fallback = '', minLen = 120, maxLen = 155) {
+  let text = String(primary || '').replace(/\s+/g, ' ').trim();
+  if (text.length > maxLen && fallback) {
+    const fb = String(fallback).replace(/\s+/g, ' ').trim();
+    if (fb.length <= maxLen) text = fb;
+  }
+  if (text.length < minLen) {
+    const pad = ' Browse verified and study-guide entries.';
+    if ((text + pad).length <= maxLen) {
+      text += pad;
+    } else {
+      const shortPad = ' Free study reference.';
+      if ((text + shortPad).length <= maxLen) text += shortPad;
+    }
+  }
+  if (text.length > maxLen) {
+    const slice = text.slice(0, maxLen - 1);
+    const lastSpace = slice.lastIndexOf(' ');
+    text = `${(lastSpace >= minLen ? slice.slice(0, lastSpace) : slice).replace(/[.,;:—-]+$/, '').trim()}.`;
+  }
+  return text;
 }
 
 const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
@@ -150,7 +175,7 @@ const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
           <strong>AMAES Toolkit stays free through static, tracker-free ads.</strong>
           <span>If you use an ad blocker, please consider pausing it for this site.</span>
         </div>
-        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+        <iframe data-aa="2466710" loading="lazy" src="https://acceptable.a-ads.com/2466710/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
       </div>
     </aside>
     <!-- END AADS AD UNIT 2466710 -->`;
@@ -158,11 +183,12 @@ const TOP_SPONSOR_BANNER_HTML = `<!-- BEGIN AADS AD UNIT 2466710 -->
 const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
 <aside class="sponsor-banner-bar" aria-label="Sponsored">
   <div id="frame" class="sponsor-banner-frame">
-    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0; padding:0; width:100%; overflow:hidden; background-color:transparent; display:block; margin:auto;"></iframe>
+    <iframe data-aa="2466709" loading="lazy" src="https://acceptable.a-ads.com/2466709/?size=Adaptive&amp;background_color=16181d&amp;title_color=34d399&amp;title_hover_color=6ee7b7&amp;text_color=c4c7ce&amp;link_color=8b909a&amp;link_hover_color=f4f4f5" title="Sponsored banner" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
   </div>
 </aside>
 <!-- END AADS AD UNIT 2466709 -->
 <footer class="site-footer">
+  <h2 class="sr-only">Footer navigation</h2>
   <div class="site-footer-grid">
     <div class="site-footer-col">
       <h3>Browse</h3>
@@ -181,9 +207,9 @@ const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
         <li><a href="/install" data-local-href="{{ROOT_REL}}install.html">Get the Extension</a></li>
         <li><a href="/dashboard" data-local-href="{{ROOT_REL}}dashboard.html">Dashboard</a></li>
         <li><a href="/changelog" data-local-href="{{ROOT_REL}}changelog.html">Changelog</a></li>
-        <li><a id="footer-db-link" href="{{RAW_DB_HREF}}" target="_blank" rel="noreferrer">Raw Database</a></li>
-        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noreferrer">Source Code</a></li>
-        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noreferrer">Report an Issue</a></li>
+        <li><a id="footer-db-link" href="{{RAW_DB_HREF}}" target="_blank" rel="noopener noreferrer">Raw Database</a></li>
+        <li><a id="footer-repo-link" href="https://github.com/Study-Tool/amaes" target="_blank" rel="noopener noreferrer">Source Code</a></li>
+        <li><a id="footer-support-link" href="https://github.com/Study-Tool/amaes/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
       </ul>
     </div>
     <div class="site-footer-col">
@@ -192,9 +218,10 @@ const DEFAULT_FOOTER_TEMPLATE = `<!-- BEGIN AADS AD UNIT 2466709 -->
         <li><a href="#contact-maintainer" data-open-contact>Contact Maintainer</a></li>
         <li><a href="/about" data-local-href="{{ROOT_REL}}about.html">About &amp; Contact</a></li>
         <li><a href="/privacy" data-local-href="{{ROOT_REL}}privacy.html">Privacy Policy</a></li>
+        <li><a href="#storage-preferences" data-open-storage-prefs>Storage Preferences</a></li>
         <li><a href="/terms" data-local-href="{{ROOT_REL}}terms.html">Terms of Use</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noreferrer">Full Legal Terms (TERMS.md)</a></li>
-        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/docs/TERMS.md" target="_blank" rel="noopener noreferrer">Full Legal Terms (TERMS.md)</a></li>
+        <li><a href="https://github.com/Study-Tool/amaes/blob/main/extension/LICENSE" target="_blank" rel="noopener noreferrer">License</a></li>
       </ul>
     </div>
   </div>
@@ -717,7 +744,10 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
     : course.verifiedCount > 0
     ? `${course.verifiedCount.toLocaleString()} verified answers`
     : `${course.questions.length.toLocaleString()} unverified answers`;
-  const metaDesc = `Browse and search ${verifiedLabel} for ${displayTitle} (AMAOEd / semestral.amaes.com Moodle). Free, anonymous study archive powered by AMAES Toolkit.`;
+  const metaDesc = clampMetaDesc(
+    `Search ${verifiedLabel} for ${displayTitle} on AMAES Toolkit. Free, anonymous AMAOEd and AMAES Moodle study archive.`,
+    `Browse and search ${verifiedLabel} for ${course.code} (AMAOEd and AMAES Moodle). Free, anonymous study archive powered by AMAES Toolkit.`
+  );
 
   const webPageLd = {
     '@type': 'WebPage',
@@ -970,6 +1000,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   <meta name="amaes-root" content="../..">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
@@ -982,6 +1013,7 @@ function renderCoursePage(course, assets, latestVersion, footerTemplate = null) 
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?course=${encodeURIComponent(course.code)}">
+  <meta name="twitter:image:alt" content="${escapeHtml(course.code)} — ${escapeHtml(course.title)} | AMAES Toolkit">
   <link rel="icon" type="image/png" href="../../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -994,9 +1026,10 @@ ${jsonLd}
   </script>
 </head>
 <body data-page="course-detail" data-course-code="${escapeHtml(course.code)}"${paginatedBodyAttrs} data-canonical-url="${escapeHtml(canonicalUrl)}" data-total-questions="${course.questions.length}">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   ${renderUnifiedHeader({ rootRel: '../../', coursesRel: '../index.html', programsRel: '../../programs/index.html', activeSection: 'courses' })}
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section class="course-page-header">
       <div class="course-page-bar">
         <div>
@@ -1029,14 +1062,15 @@ ${jsonLd}
     ${TOP_SPONSOR_BANNER_HTML}
 
     <div class="course-view-tabs" id="courseViewTabs" role="tablist" aria-label="${escapeHtml(course.code)} view">
-      <button type="button" class="course-view-tab active" data-course-view="questions" role="tab" aria-selected="true">Questions (${totalCourseItems.toLocaleString()})</button>
-      <button type="button" class="course-view-tab" data-course-view="discussion" role="tab" aria-selected="false">Discussion<span id="courseDiscussionTabCount"></span></button>
+      <button type="button" class="course-view-tab active" data-course-view="questions" role="tab" aria-selected="true" aria-controls="qaList">Questions (${totalCourseItems.toLocaleString()})</button>
+      <button type="button" class="course-view-tab" data-course-view="discussion" role="tab" aria-selected="false" aria-controls="subjectCommentsSection">Discussion<span id="courseDiscussionTabCount"></span></button>
     </div>
 
     <div class="sticky-qa-search">
       <div class="sticky-qa-inner">
         <div class="big-search-wrap">
-          <input id="courseQaSearch" type="search" placeholder="Search questions in ${escapeHtml(course.code)}..." autocomplete="off" aria-label="Search questions in ${escapeHtml(course.code)}">
+          <label class="sr-only" for="courseQaSearch">Search questions in ${escapeHtml(course.code)}</label>
+          <input id="courseQaSearch" type="search" placeholder="Search questions in ${escapeHtml(course.code)}..." autocomplete="off">
           <button id="clearSearchBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
         <span id="qaMatchCount" class="qa-match-count">${matchCountLabel}</span>
@@ -1140,9 +1174,11 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   const canonicalUrl = `${SITE_BASE}${uncategorizedPageHref(safePage, safePage)}`;
   const prevUrl = safePage > 1 ? `${SITE_BASE}${uncategorizedPageHref(safePage - 1, safePage)}` : '';
   const nextUrl = safePage < totalPages ? `${SITE_BASE}${uncategorizedPageHref(safePage + 1, safePage)}` : '';
-  const metaDesc = isFirstPage
-    ? `Browse and search ${totalCount.toLocaleString()} uncategorized, unverified AMAOEd and AMAES study-guide entries from the uncategorized study archive. Paginated reference archive powered by AMAES Toolkit.`
-    : `Page ${safePage} of ${totalPages} (questions ${rangeLabel} of ${totalCount.toLocaleString()}) in the uncategorized AMAOEd and AMAES study-guide reference archive.`;
+  const metaDesc = clampMetaDesc(
+    isFirstPage
+      ? `Browse ${totalCount.toLocaleString()} uncategorized AMAOEd study-guide entries in a free, searchable paginated reference archive on AMAES Toolkit.`
+      : `Page ${safePage} of ${totalPages} (entries ${rangeLabel} of ${totalCount.toLocaleString()}) in the uncategorized AMAOEd study-guide archive on AMAES Toolkit.`
+  );
 
   const breadcrumbItems = [
     { '@type': 'ListItem', position: 1, name: 'AMAES Toolkit', item: `${SITE_BASE}/` },
@@ -1263,6 +1299,7 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <meta name="amaes-root" content="${rootMeta}">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">${prevLinkTag}${nextLinkTag}
   <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
@@ -1275,6 +1312,7 @@ function renderPaginatedUncategorizedPage(course, assets, latestVersion, pageSiz
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?course=UNCATEGORIZED">
+  <meta name="twitter:image:alt" content="Uncategorized Study Archive | AMAES Toolkit">
   <link rel="icon" type="image/png" href="${rootRel}assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -1287,9 +1325,10 @@ ${jsonLd}
   </script>
 </head>
 <body data-page="course-detail" data-course-code="UNCATEGORIZED" data-paginated-course="UNCATEGORIZED" data-course-json="/data/courses/UNCATEGORIZED.json" data-local-course-json="${rootRel}data/courses/UNCATEGORIZED.json" data-page-size="${pageSize}" data-initial-page="${safePage}" data-canonical-url="${escapeHtml(canonicalUrl)}" data-total-questions="${totalCount}">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   ${renderUnifiedHeader({ rootRel, coursesRel, programsRel: `${rootRel}programs/index.html`, activeSection: 'courses' })}
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section class="course-page-header">
       <div class="course-page-bar">
         <div>
@@ -1326,14 +1365,15 @@ ${jsonLd}
     ${TOP_SPONSOR_BANNER_HTML}
 
     <div class="course-view-tabs" id="courseViewTabs" role="tablist" aria-label="${escapeHtml(course.code)} view">
-      <button type="button" class="course-view-tab active" data-course-view="questions" role="tab" aria-selected="true">Questions (${totalCourseItems.toLocaleString()})</button>
-      <button type="button" class="course-view-tab" data-course-view="discussion" role="tab" aria-selected="false">Discussion<span id="courseDiscussionTabCount"></span></button>
+      <button type="button" class="course-view-tab active" data-course-view="questions" role="tab" aria-selected="true" aria-controls="qaList">Questions (${totalCourseItems.toLocaleString()})</button>
+      <button type="button" class="course-view-tab" data-course-view="discussion" role="tab" aria-selected="false" aria-controls="subjectCommentsSection">Discussion<span id="courseDiscussionTabCount"></span></button>
     </div>
 
     <div class="sticky-qa-search">
       <div class="sticky-qa-inner">
         <div class="big-search-wrap">
-          <input id="courseQaSearch" type="search" placeholder="Search all ${totalCount.toLocaleString()} uncategorized entries..." autocomplete="off" aria-label="Search uncategorized archive entries">
+          <label class="sr-only" for="courseQaSearch">Search uncategorized archive entries</label>
+          <input id="courseQaSearch" type="search" placeholder="Search all ${totalCount.toLocaleString()} uncategorized entries..." autocomplete="off">
           <button id="clearSearchBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
         <span id="qaMatchCount" class="qa-match-count">Showing ${rangeLabel} of ${totalCount.toLocaleString()} entries</span>
@@ -1375,6 +1415,12 @@ ${jsonLd}
       </div>
       <p class="course-usefulness-status" id="courseUsefulnessStatus" role="status" aria-live="polite" hidden></p>
     </aside>` : ''}
+
+    <section class="course-discussion" id="subjectCommentsSection" data-subject-code="UNCATEGORIZED" aria-label="UNCATEGORIZED course discussion">
+      <div class="discussion-head">
+        <h2>Course Discussion</h2>
+      </div>
+    </section>
   </main>
 
   <button type="button" id="backToTopBtn" class="back-to-top-btn" hidden>Back to top</button>
@@ -1388,7 +1434,7 @@ ${jsonLd}
     partialTemplate: footerTemplate
   })}
   <script src="${rootRel}${assets.siteJs}" defer></script>
-  <script src="${rootRel}${assets.coursesJs}" defer></script>
+  <script src="${rootRel}${assets.coursesJs}" defer></script>${assets.communityJs ? `\n  <script src="${rootRel}${assets.communityJs}" defer></script>` : ''}
 </body>
 </html>
 `;
@@ -1447,7 +1493,10 @@ function renderCoursesIndex(
     ? `${Math.floor(globalTotal / 500) * 500 >= 35500 ? (Math.floor(globalTotal / 500) * 500).toLocaleString() : globalTotal.toLocaleString()}+`
     : globalTotal.toLocaleString();
   const pageTitle = 'Find AMAOEd & AMAES Course Answers — Study Directory | AMAES Toolkit';
-  const metaDesc = `Browse ${courses.length} AMAOEd and AMAES Moodle courses with ${totalVerified.toLocaleString()} verified answers (${totalQuestions.toLocaleString()} total entries). Free, searchable study directory powered by AMAES Toolkit.`;
+  const metaDesc = clampMetaDesc(
+    `Browse ${courses.length} AMAOEd and AMAES Moodle courses with ${totalVerified.toLocaleString()} verified answers (${totalQuestions.toLocaleString()} total entries). Free, searchable study directory powered by AMAES Toolkit.`,
+    `Browse ${courses.length} AMAOEd and AMAES courses with ${totalVerified.toLocaleString()} verified answers (${totalQuestions.toLocaleString()} total). Free AMAES Toolkit study archive.`
+  );
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
@@ -1510,6 +1559,7 @@ function renderCoursesIndex(
   <meta name="amaes-root" content="..">
   <link rel="canonical" href="${canonicalUrl}">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
@@ -1522,6 +1572,7 @@ function renderCoursesIndex(
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=courses">
+  <meta name="twitter:image:alt" content="AMAES Toolkit — Course Answers and Discussions">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -1534,28 +1585,30 @@ ${jsonLd}
   </script>
 </head>
 <body data-page="courses-index">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   ${renderUnifiedHeader({ rootRel: '../', coursesRel: 'index.html', programsRel: '../programs/index.html', activeSection: 'courses' })}
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section class="courses-hero">
       <div class="eyebrow courses-kicker">Free Study Directory · <span data-live-courses>${courses.length.toLocaleString()}</span> Courses · <span data-live-total>${totalQuestions.toLocaleString()}</span> Total Questions · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified · <span data-live-unverified>${totalUnverified.toLocaleString()}</span> Unverified${uncatKickerSuffix}</div>
       <h1>Find AMAOEd &amp; AMAES Course Answers</h1>
 
       <div class="dir-search-row">
         <div class="big-search-wrap">
-          <input id="dirSearchInput" type="search" placeholder="Search code, title, or alias (e.g. IT6205A, OOP, STS)..." autocomplete="off" aria-label="Search courses by code, title, or alias">
+          <label class="sr-only" for="dirSearchInput">Search courses by code, title, or alias</label>
+          <input id="dirSearchInput" type="search" placeholder="Search code, title, or alias (e.g. IT6205A, OOP, STS)..." autocomplete="off">
           <button id="dirClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
         <a class="button primary dir-search-all-cta" href="/search" data-local-href="../search.html">Search All Questions (${escapeHtml(globalCtaCountLabel)})</a>
       </div>
 
       <div class="dept-tabs" id="dirDeptTabs" role="tablist" aria-label="Filter courses by department">
-        <button type="button" class="dept-tab active" data-dept="all">All (<span data-live-courses>${courses.length}</span>)</button>
-        <button type="button" class="dept-tab" data-dept="it">IT / ITE</button>
-        <button type="button" class="dept-tab" data-dept="cs">CS / COMP</button>
-        <button type="button" class="dept-tab" data-dept="ge">General Ed</button>
-        <button type="button" class="dept-tab" data-dept="math">Math &amp; Science</button>
-        <button type="button" class="dept-tab" data-dept="other">Business, Humanities &amp; Other</button>
+        <button type="button" class="dept-tab active" data-dept="all" role="tab" aria-selected="true">All (<span data-live-courses>${courses.length}</span>)</button>
+        <button type="button" class="dept-tab" data-dept="it" role="tab" aria-selected="false">IT / ITE</button>
+        <button type="button" class="dept-tab" data-dept="cs" role="tab" aria-selected="false">CS / COMP</button>
+        <button type="button" class="dept-tab" data-dept="ge" role="tab" aria-selected="false">General Ed</button>
+        <button type="button" class="dept-tab" data-dept="math" role="tab" aria-selected="false">Math &amp; Science</button>
+        <button type="button" class="dept-tab" data-dept="other" role="tab" aria-selected="false">Business, Humanities &amp; Other</button>
       </div>
 
       ${renderSortTabsHtml()}
@@ -1583,7 +1636,9 @@ ${jsonLd}
 function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, assets, latestVersion, footerTemplate = null, shsCatalog = null) {
   const canonicalUrl = `${SITE_BASE}/programs/`;
   const pageTitle = 'Academic Programs & SHS Tracks | AMAES Toolkit';
-  const metaDesc = `Browse ${programsWithStats.length} college program tracks covering ${totalCourses} courses (${totalVerified.toLocaleString()} verified answers) plus the AMA Senior High School (Grade 11 and Grade 12) subject catalog.`;
+  const metaDesc = clampMetaDesc(
+    `Browse ${programsWithStats.length} college tracks covering ${totalCourses} courses (${totalVerified.toLocaleString()} verified answers) plus Senior High School subjects.`
+  );
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
@@ -1709,6 +1764,7 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
   <meta name="amaes-root" content="..">
   <link rel="canonical" href="${canonicalUrl}">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
@@ -1721,6 +1777,7 @@ function renderProgramsIndex(programsWithStats, totalCourses, totalVerified, ass
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=programs">
+  <meta name="twitter:image:alt" content="AMAES Toolkit — Academic Programs and Senior High School">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -1733,9 +1790,10 @@ ${jsonLd}
   </script>
 </head>
 <body data-page="programs-index">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   ${renderUnifiedHeader({ rootRel: '../', coursesRel: '../courses/index.html', programsRel: 'index.html', activeSection: 'programs' })}
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section class="courses-hero">
       <div class="eyebrow courses-kicker">Academic Tracks · ${programsWithStats.length} College Programs · Senior High School (G11–G12) · <span data-live-courses>${totalCourses.toLocaleString()}</span> Live Courses · <span data-live-verified>${totalVerified.toLocaleString()}</span> Verified Answers</div>
       <h1>Browse by Academic Program</h1>
@@ -1776,7 +1834,9 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
   }
 
   const pageTitle = 'Senior High School (Grade 11 & Grade 12) Subject Catalog | AMAES Toolkit';
-  const metaDesc = `Browse ${subjects.length} AMA Senior High School Grade 11 and Grade 12 subjects across Academic (STEM, ABM, HUMSS, GAS), TVL (ICT, HE), Arts & Design, and Sports tracks. Request subjects to prioritize answer coverage.`;
+  const metaDesc = clampMetaDesc(
+    `Browse ${subjects.length} Senior High School Grade 11 and Grade 12 subjects across STEM, ABM, HUMSS, GAS, TVL, Arts, and Sports on AMAES Toolkit.`
+  );
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
@@ -1877,6 +1937,7 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
   <meta name="amaes-root" content="..">
   <link rel="canonical" href="${canonicalUrl}">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:url" content="${canonicalUrl}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
@@ -1889,6 +1950,7 @@ function renderShsHubPage(shsCatalog, assets, latestVersion, footerTemplate = nu
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?page=shs">
+  <meta name="twitter:image:alt" content="AMAES Toolkit — Senior High School Grade 11 and Grade 12">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -1901,9 +1963,10 @@ ${jsonLd}
   </script>
 </head>
 <body data-page="program-detail" data-program-slug="${escapeHtml(shsSlug)}" data-shs-hub="true">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   ${renderUnifiedHeader({ rootRel: '../', coursesRel: '../courses/index.html', programsRel: 'index.html', activeSection: 'programs' })}
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section class="courses-hero">
       <nav class="course-breadcrumbs" aria-label="Breadcrumb">
         <a href="/" data-local-href="../index.html">Home</a>
@@ -1918,7 +1981,8 @@ ${jsonLd}
 
       <div class="dir-search-row">
         <div class="big-search-wrap">
-          <input id="dirSearchInput" type="search" placeholder="Search SHS subject, code, or alias (e.g. GenMath, Pre-Calculus, E-Tech, FABM)..." autocomplete="off" aria-label="Search Senior High School subjects">
+          <label class="sr-only" for="dirSearchInput">Search Senior High School subjects</label>
+          <input id="dirSearchInput" type="search" placeholder="Search SHS subject, code, or alias (e.g. GenMath, Pre-Calculus, E-Tech, FABM)..." autocomplete="off">
           <button id="dirClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
         <a class="button outline dir-search-all-cta" href="/programs/" data-local-href="index.html">All Programs</a>
@@ -1968,7 +2032,10 @@ function renderProgramDetail(
   const verifiedCount = matchedCourses.reduce((sum, c) => sum + c.verifiedCount, 0);
   const totalEntries = matchedCourses.reduce((sum, c) => sum + c.questions.length, 0);
   const pageTitle = `${program.name} — Course Answers | AMAES Toolkit`;
-  const metaDesc = `Browse ${matchedCourses.length} courses (${verifiedCount.toLocaleString()} verified answers, ${totalEntries.toLocaleString()} total entries) in ${program.name} on AMAES Toolkit.`;
+  const metaDesc = clampMetaDesc(
+    `Browse ${matchedCourses.length} courses (${verifiedCount.toLocaleString()} verified answers, ${totalEntries.toLocaleString()} total entries) in ${program.name} on AMAES Toolkit.`,
+    `Browse ${matchedCourses.length} courses (${verifiedCount.toLocaleString()} verified answers, ${totalEntries.toLocaleString()} total) in ${program.shortName || program.name} on AMAES Toolkit.`
+  );
 
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
@@ -2018,6 +2085,7 @@ function renderProgramDetail(
   <meta name="amaes-root" content="..">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="AMAES Toolkit">
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:title" content="${escapeHtml(pageTitle)}">
@@ -2030,6 +2098,7 @@ function renderProgramDetail(
   <meta name="twitter:title" content="${escapeHtml(pageTitle)}">
   <meta name="twitter:description" content="${escapeHtml(metaDesc)}">
   <meta name="twitter:image" content="https://amaes-community-relay.study-tool-amaes-relay.workers.dev/v1/og?program=${encodeURIComponent(program.slug)}">
+  <meta name="twitter:image:alt" content="${escapeHtml(program.name)} | AMAES Toolkit">
   <link rel="icon" type="image/png" href="../assets/amaes-toolkit-logo.png">
   <link rel="apple-touch-icon" href="/assets/amaes-toolkit-logo.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -2042,9 +2111,10 @@ ${jsonLd}
   </script>
 </head>
 <body data-page="program-detail" data-program-slug="${escapeHtml(program.slug)}">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
   ${renderUnifiedHeader({ rootRel: '../', coursesRel: '../courses/index.html', programsRel: 'index.html', activeSection: 'programs' })}
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <section class="courses-hero">
       <nav class="course-breadcrumbs" aria-label="Breadcrumb">
         <a href="/" data-local-href="../index.html">Home</a>
@@ -2059,7 +2129,8 @@ ${jsonLd}
 
       <div class="dir-search-row">
         <div class="big-search-wrap">
-          <input id="dirSearchInput" type="search" placeholder="Filter ${escapeHtml(program.shortName || program.name)} courses (e.g. code, title, alias)..." autocomplete="off" aria-label="Filter courses in ${escapeHtml(program.name)}">
+          <label class="sr-only" for="dirSearchInput">Filter courses in ${escapeHtml(program.name)}</label>
+          <input id="dirSearchInput" type="search" placeholder="Filter ${escapeHtml(program.shortName || program.name)} courses (e.g. code, title, alias)..." autocomplete="off">
           <button id="dirClearBtn" type="button" class="search-clear-btn" hidden>Clear</button>
         </div>
         <a class="button outline dir-search-all-cta" href="/courses/" data-local-href="../courses/index.html">All Courses</a>
@@ -2096,7 +2167,6 @@ function buildSitemap(courses, uncategorized = null, programs = [], shsCatalog =
     { loc: `${SITE_BASE}/`, lastmod: latestDate, priority: '1.0', changefreq: 'weekly' },
     { loc: `${SITE_BASE}/install`, lastmod: latestDate, priority: '0.9', changefreq: 'weekly' },
     { loc: `${SITE_BASE}/courses/`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
-    { loc: `${SITE_BASE}/search`, lastmod: latestDate, priority: '0.9', changefreq: 'daily' },
     { loc: `${SITE_BASE}/community`, lastmod: latestDate, priority: '0.8', changefreq: 'daily' },
     { loc: `${SITE_BASE}/dashboard`, lastmod: latestDate, priority: '0.7', changefreq: 'weekly' },
     { loc: `${SITE_BASE}/changelog`, lastmod: latestDate, priority: '0.5', changefreq: 'weekly' },

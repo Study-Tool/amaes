@@ -894,15 +894,29 @@
     }
   }
 
-  document.getElementById('deptTabs').addEventListener('click', function (e) {
-    const btn = e.target.closest('.dept-tab');
-    if (!btn) return;
-    activeDept = btn.dataset.dept || 'ALL';
-    document.querySelectorAll('#deptTabs .dept-tab').forEach(function (t) {
-      t.classList.toggle('active', t === btn);
+  const deptTabsEl = document.getElementById('deptTabs');
+  if (deptTabsEl) {
+    deptTabsEl.querySelectorAll('.dept-tab').forEach(function (t) {
+      const on = (t.dataset.dept || 'ALL') === activeDept;
+      if (!t.getAttribute('role')) t.setAttribute('role', 'tab');
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.setAttribute('aria-controls', 'courseList');
     });
-    renderCourseList();
-  });
+    if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.bindTablistKeyboard === 'function') {
+      window.amaesPortal.bindTablistKeyboard(deptTabsEl, '.dept-tab');
+    }
+    deptTabsEl.addEventListener('click', function (e) {
+      const btn = e.target.closest('.dept-tab');
+      if (!btn) return;
+      activeDept = btn.dataset.dept || 'ALL';
+      document.querySelectorAll('#deptTabs .dept-tab').forEach(function (t) {
+        const on = t === btn;
+        t.classList.toggle('active', on);
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      renderCourseList();
+    });
+  }
 
   subjectInput.addEventListener('input', renderCourseList);
   subjectInput.addEventListener('keydown', function (e) {

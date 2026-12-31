@@ -4,15 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Moderation Deck — AMAES Toolkit</title>
+  <meta name="description" content="Private moderation deck for AMAES Toolkit maintainers to review community posts, pending media, flagged items, and manual contributions.">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="amaes-version" content="0.1.12">
   <meta name="amaes-root" content=".">
   <link rel="icon" type="image/png" href="assets/amaes-toolkit-logo.png">
   <meta name="theme-color" content="#0c0d10">
-  <script>(function(){try{if(localStorage.getItem('amaes_portal_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}}());</script>
-  <link rel="stylesheet" href="assets/site.f780b44b.css">
+  <script>(function(){try{var t=localStorage.getItem('amaes_portal_theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}if(t==='light'){document.documentElement.setAttribute('data-theme','light');document.documentElement.style.colorScheme='light';}else{document.documentElement.removeAttribute('data-theme');document.documentElement.style.colorScheme='dark';}}catch(_){document.documentElement.style.colorScheme='dark';}}());</script>
+  <link rel="stylesheet" href="assets/site.e8fa936f.css">
 </head>
 <body data-page="mod" class="mod-body">
+  <a class="skip-to-content" href="#main-content">Skip to content</a>
+  <main id="main-content" class="mod-main-shell" tabindex="-1">
   <section id="modAuthGate" class="mod-auth-gate" aria-label="Moderator sign-in">
     <div class="mod-auth-card">
       <div class="mod-auth-brand">
@@ -50,6 +53,7 @@
         </div>
 
         <div class="mod-search-wrap">
+          <label class="sr-only" for="modSearchInput">Filter moderation items</label>
           <input id="modSearchInput" type="search" placeholder="Search subject, handle, or text..." aria-label="Filter moderation items" autocomplete="off">
         </div>
 
@@ -85,7 +89,7 @@
 
     <div id="modToast" class="mod-toast" role="status" aria-live="polite" hidden></div>
 
-    <aside id="modControlsDrawer" class="mod-log-drawer" aria-label="Site controls and safety settings" hidden>
+    <aside id="modControlsDrawer" class="mod-log-drawer" role="dialog" aria-label="Site controls and safety settings" hidden>
       <div class="mod-log-head">
         <strong>Site Controls &amp; Safety</strong>
         <button type="button" id="modControlsCloseBtn" class="button outline compact-btn">Close</button>
@@ -98,14 +102,14 @@
               <span>Daily D1 Writes</span>
               <strong id="modWritesMeter">--</strong>
             </div>
-            <div class="mod-meter-track"><div id="modWritesBar" class="mod-meter-fill" style="width:0%"></div></div>
+            <div class="mod-meter-track"><div id="modWritesBar" class="mod-meter-fill"></div></div>
           </div>
           <div class="mod-meter-card">
             <div class="mod-meter-row">
               <span>Media Storage</span>
               <strong id="modMediaMeter">--</strong>
             </div>
-            <div class="mod-meter-track"><div id="modMediaBar" class="mod-meter-fill" style="width:0%"></div></div>
+            <div class="mod-meter-track"><div id="modMediaBar" class="mod-meter-fill"></div></div>
           </div>
         </div>
 
@@ -166,7 +170,7 @@
       </div>
     </aside>
 
-    <aside id="modLogDrawer" class="mod-log-drawer" aria-label="Moderation action log" hidden>
+    <aside id="modLogDrawer" class="mod-log-drawer" role="dialog" aria-label="Moderation action log" hidden>
       <div class="mod-log-head">
         <strong>Action Log</strong>
         <div class="mod-log-head-actions">
@@ -230,9 +234,10 @@
       </div>
     </div>
 
-    <main id="modDeckFeed" class="mod-deck-feed" aria-label="Scrollable moderation cards"></main>
+    <div id="modDeckFeed" class="mod-deck-feed" role="region" aria-label="Scrollable moderation cards"></div>
   </div>
+  </main>
 
-  <script src="assets/mod.ff09cc05.js" defer></script>
+  <script src="assets/mod.46a43e63.js" defer></script>
 </body>
 </html>

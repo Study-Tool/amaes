@@ -9,8 +9,20 @@
   "theme_color": "#0c0d10",
   "icons": [
     {
+      "src": "/assets/amaes-toolkit-logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "/assets/amaes-toolkit-logo.png",
       "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/amaes-toolkit-logo-512.png",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     }

@@ -2275,6 +2275,8 @@
     };
   }
 
+  let dynamicInputSeq = 0;
+
   function createMediaControls(msgEl) {
     let selectedMedia = null;
 
@@ -2284,6 +2286,7 @@
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/png,image/jpeg,image/webp';
+    fileInput.setAttribute('aria-label', 'Upload image file');
     fileInput.hidden = true;
 
     const imgBtn = document.createElement('button');
@@ -2392,9 +2395,17 @@
         fileInput.click();
       });
 
+      const urlInputId = 'commentImgUrl_' + (++dynamicInputSeq);
+      const urlLabel = document.createElement('label');
+      urlLabel.className = 'sr-only';
+      urlLabel.setAttribute('for', urlInputId);
+      urlLabel.textContent = 'Image URL';
+
       const urlInput = document.createElement('input');
+      urlInput.id = urlInputId;
       urlInput.type = 'url';
       urlInput.placeholder = 'Or paste image URL (https://...)';
+      urlInput.setAttribute('aria-label', 'Image URL');
       urlInput.maxLength = 500;
 
       const attachBtn = document.createElement('button');
@@ -2445,6 +2456,7 @@
       });
 
       row.appendChild(uploadBtn);
+      row.appendChild(urlLabel);
       row.appendChild(urlInput);
       row.appendChild(attachBtn);
       panel.appendChild(row);
@@ -2462,14 +2474,22 @@
 
       const searchRow = document.createElement('div');
       searchRow.className = 'media-link-row';
+      const qInputId = 'commentGifSearch_' + (++dynamicInputSeq);
+      const qLabel = document.createElement('label');
+      qLabel.className = 'sr-only';
+      qLabel.setAttribute('for', qInputId);
+      qLabel.textContent = 'Search GIFs';
       const qInput = document.createElement('input');
+      qInput.id = qInputId;
       qInput.type = 'search';
       qInput.placeholder = 'Search GIFs...';
+      qInput.setAttribute('aria-label', 'Search GIFs');
       qInput.maxLength = 64;
       const searchBtn = document.createElement('button');
       searchBtn.type = 'button';
       searchBtn.className = 'button outline compact-btn';
       searchBtn.textContent = 'Search';
+      searchRow.appendChild(qLabel);
       searchRow.appendChild(qInput);
       searchRow.appendChild(searchBtn);
 
@@ -2815,7 +2835,18 @@
     });
   }
 
+  let activeLightboxTrap = null;
+  let activeLightboxFallbackCleanup = null;
+
   function openMediaLightbox(imgUrl, caption) {
+    if (activeLightboxTrap) {
+      activeLightboxTrap.release();
+      activeLightboxTrap = null;
+    }
+    if (activeLightboxFallbackCleanup) {
+      activeLightboxFallbackCleanup();
+      activeLightboxFallbackCleanup = null;
+    }
     const existing = document.getElementById('amaesMediaLightbox');
     if (existing) existing.remove();
     const overlay = document.createElement('div');
@@ -2823,6 +2854,7 @@
     overlay.className = 'media-lightbox';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', caption ? ('Image preview: ' + caption) : 'Image preview');
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'button outline compact-btn media-lightbox-close';
@@ -2835,8 +2867,15 @@
     overlay.appendChild(closeBtn);
     overlay.appendChild(img);
     function close() {
+      if (activeLightboxTrap) {
+        activeLightboxTrap.release();
+        activeLightboxTrap = null;
+      }
+      if (activeLightboxFallbackCleanup) {
+        activeLightboxFallbackCleanup();
+        activeLightboxFallbackCleanup = null;
+      }
       overlay.remove();
-      document.removeEventListener('keydown', onKey);
     }
     function onKey(e) {
       if (e.key === 'Escape') close();
@@ -2845,8 +2884,19 @@
     overlay.addEventListener('click', function (e) {
       if (e.target === overlay) close();
     });
-    document.addEventListener('keydown', onKey);
     document.body.appendChild(overlay);
+    if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.trapModalFocus === 'function') {
+      activeLightboxTrap = window.amaesPortal.trapModalFocus(overlay, {
+        onClose: close,
+        initialFocus: closeBtn
+      });
+    } else {
+      document.addEventListener('keydown', onKey);
+      activeLightboxFallbackCleanup = function () {
+        document.removeEventListener('keydown', onKey);
+      };
+      if (typeof closeBtn.focus === 'function') closeBtn.focus();
+    }
   }
 
   function compressForumImageToWebp(file) {
@@ -3090,8 +3140,15 @@
       });
     }
 
+    let titleLabel = null;
     if (isSiteForum) {
+      titleLabel = document.createElement('label');
+      titleLabel.className = 'sr-only';
+      titleLabel.setAttribute('for', 'forumThreadTitleInput');
+      titleLabel.textContent = 'Optional thread title';
+
       titleInput = document.createElement('input');
+      titleInput.id = 'forumThreadTitleInput';
       titleInput.type = 'text';
       titleInput.maxLength = 100;
       titleInput.className = 'forum-title-input';
@@ -3104,7 +3161,13 @@
       renderComposerFlairs();
     }
 
+    const textareaLabel = document.createElement('label');
+    textareaLabel.className = 'sr-only';
+    textareaLabel.setAttribute('for', 'rootCommentTextarea');
+    textareaLabel.textContent = isSiteForum ? 'Post in Site Forum' : ('Add a comment for ' + subjectCode);
+
     const textarea = document.createElement('textarea');
+    textarea.id = 'rootCommentTextarea';
     textarea.rows = 3;
     textarea.maxLength = 600;
     textarea.placeholder = isSiteForum
@@ -3120,6 +3183,7 @@
     honeypot.autocomplete = 'off';
     honeypot.className = 'hp-field';
     honeypot.setAttribute('aria-hidden', 'true');
+    if ('inert' in honeypot) honeypot.inert = true;
 
     const foot = document.createElement('div');
     foot.className = 'comment-composer-foot';
@@ -3164,8 +3228,12 @@
     foot.appendChild(counter);
     foot.appendChild(msgEl);
     foot.appendChild(submitBtn);
-    if (titleInput) form.appendChild(titleInput);
+    if (titleLabel && titleInput) {
+      form.appendChild(titleLabel);
+      form.appendChild(titleInput);
+    }
     if (flairPickerEl) form.appendChild(flairPickerEl);
+    form.appendChild(textareaLabel);
     form.appendChild(textareaWrap);
     form.appendChild(rootMedia.bar);
     form.appendChild(rootMedia.panel);
@@ -3224,6 +3292,10 @@
 
     const searchRow = document.createElement('div');
     searchRow.className = 'discussion-search-row';
+    const discSearchLabel = document.createElement('label');
+    discSearchLabel.className = 'sr-only';
+    discSearchLabel.setAttribute('for', 'discussionSearchInput');
+    discSearchLabel.textContent = isSiteForum ? 'Search forum discussions' : ('Search ' + subjectCode + ' discussion');
     const discSearchInput = document.createElement('input');
     discSearchInput.type = 'search';
     discSearchInput.id = 'discussionSearchInput';
@@ -3249,6 +3321,7 @@
       renderCommentsList();
       discSearchInput.focus();
     });
+    searchRow.appendChild(discSearchLabel);
     searchRow.appendChild(discSearchInput);
     searchRow.appendChild(discSearchClear);
 
@@ -3272,6 +3345,7 @@
         chBtn.className = 'qa-filter-pill' + (subjectCode === ch.code ? ' active' : '');
         chBtn.setAttribute('role', 'tab');
         chBtn.setAttribute('aria-selected', subjectCode === ch.code ? 'true' : 'false');
+        chBtn.setAttribute('aria-controls', 'discussionList');
         chBtn.setAttribute('data-forum-channel', ch.code);
         chBtn.textContent = ch.label;
         chBtn.addEventListener('click', function () {
@@ -3304,6 +3378,9 @@
         });
         channelBar.appendChild(chBtn);
       });
+      if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.bindTablistKeyboard === 'function') {
+        window.amaesPortal.bindTablistKeyboard(channelBar, '[data-forum-channel]');
+      }
       section.appendChild(channelBar);
     }
     section.appendChild(pauseBanner);
@@ -3630,16 +3707,25 @@
         }
         const rForm = document.createElement('form');
         rForm.className = 'comment-composer is-inline-reply';
+        const rTextId = 'replyTextarea_' + String(node.id || 'item').replace(/[^a-zA-Z0-9_-]/g, '') + '_' + (++dynamicInputSeq);
+        const rLabel = document.createElement('label');
+        rLabel.className = 'sr-only';
+        rLabel.setAttribute('for', rTextId);
+        rLabel.textContent = 'Reply to ' + node.nickname;
         const rText = document.createElement('textarea');
+        rText.id = rTextId;
         rText.rows = 2;
         rText.maxLength = 600;
         rText.placeholder = 'Reply to ' + node.nickname + '... (type @ to mention a subject or # to pinpoint a question)';
+        rText.setAttribute('aria-label', 'Reply to ' + node.nickname);
         const rTextWrap = attachMentionAutocomplete(rText);
         const rHp = document.createElement('input');
         rHp.type = 'text';
         rHp.name = 'website';
         rHp.className = 'hp-field';
         rHp.tabIndex = -1;
+        rHp.setAttribute('aria-hidden', 'true');
+        if ('inert' in rHp) rHp.inert = true;
         const rFoot = document.createElement('div');
         rFoot.className = 'comment-composer-foot';
         const rMsg = document.createElement('span');
@@ -3657,6 +3743,7 @@
         rFoot.appendChild(rMsg);
         rFoot.appendChild(rCancel);
         rFoot.appendChild(rSubmit);
+        rForm.appendChild(rLabel);
         rForm.appendChild(rTextWrap);
         rForm.appendChild(rMedia.bar);
         rForm.appendChild(rMedia.panel);
@@ -4042,6 +4129,13 @@
   }
 
   if (courseViewTabs) {
+    courseViewTabs.querySelectorAll('[data-course-view]').forEach(function (btn) {
+      const targetView = btn.getAttribute('data-course-view') || 'questions';
+      btn.setAttribute('aria-controls', targetView === 'discussion' ? 'subjectCommentsSection' : 'qaList');
+    });
+    if (typeof window !== 'undefined' && window.amaesPortal && typeof window.amaesPortal.bindTablistKeyboard === 'function') {
+      window.amaesPortal.bindTablistKeyboard(courseViewTabs, '[data-course-view]');
+    }
     courseViewTabs.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-course-view]');
       if (!btn) return;

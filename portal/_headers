@@ -1,38 +1,31 @@
-# 1. Broad default: HTML, clean routes, unhashed media, manifests & feeds always revalidate
+# 1. Broad security defaults (Cache-Control and Referrer-Policy are scoped per route below)
 /*
-  Cache-Control: no-cache, must-revalidate
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
-  Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https:; connect-src 'self' https://amaes-community-relay.study-tool-amaes-relay.workers.dev https://raw.githubusercontent.com https://challenges.cloudflare.com https://api.klipy.com https://acceptable.a-ads.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-tO3/g4Ugar2B2McFCpeoPIhromSJj4Nw0vZDXeFJFn4=' 'sha256-MGNNrH8K6UYxKQLXyWGlHVxAacuXxrVu5KdM3c52WDM=' https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self' https:; connect-src 'self' https://amaes-community-relay.study-tool-amaes-relay.workers.dev https://raw.githubusercontent.com https://challenges.cloudflare.com https://api.klipy.com https://acceptable.a-ads.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /favicon.ico
-  ! Cache-Control
   Cache-Control: public, max-age=604800
 
 /sw.js
-  ! Cache-Control
   Cache-Control: no-cache, must-revalidate
   Service-Worker-Allowed: /
 
 /site.webmanifest
-  ! Cache-Control
   Cache-Control: public, max-age=86400
   Content-Type: application/manifest+json; charset=utf-8
 
 /opensearch.xml
-  ! Cache-Control
   Cache-Control: public, max-age=86400
   Content-Type: application/opensearchdescription+xml; charset=utf-8
 
 /.well-known/security.txt
-  ! Cache-Control
   Cache-Control: public, max-age=86400
   Content-Type: text/plain; charset=utf-8
 
 /assets/*
-  ! Cache-Control
   Cache-Control: no-cache, must-revalidate
 
 # 1b. Static media assets: cache 30 days for repeat visits and reliable iOS Safari 206 byte-ranges
@@ -53,7 +46,6 @@
   Cache-Control: public, max-age=2592000
 
 /data/*
-  ! Cache-Control
   Cache-Control: no-cache, must-revalidate
 
 # 2. Content-hashed CSS/JS bundles & versioned ZIP downloads: cache 1 year immutable
@@ -85,6 +77,10 @@
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
+/assets/changelog.*.js
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
 /assets/mod.*.js
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
@@ -94,20 +90,134 @@
   Cache-Control: public, max-age=31536000, immutable
 
 /downloads/*
-  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+# 2b. Public HTML routes & discovery/verification endpoints
+/
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/index.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/install
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/install.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/dashboard
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/dashboard.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/search
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/search.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/community
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/community.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/about
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/about.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/changelog
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/changelog.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/privacy
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/privacy.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/terms
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/terms.html
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/courses/
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/courses/*
+  ! Cache-Control
+  ! Referrer-Policy
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/programs/
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/programs/*
+  ! Cache-Control
+  ! Referrer-Policy
+  Cache-Control: no-cache, must-revalidate
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/robots.txt
+  Cache-Control: no-cache, must-revalidate
+
+/sitemap.xml
+  Cache-Control: no-cache, must-revalidate
+
+/updates.json
+  Cache-Control: no-cache, must-revalidate
+
+/googlea1e2dd8f7c5786b4.html
+  Cache-Control: no-cache, must-revalidate
+
+/404
+  Cache-Control: private, no-store
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Robots-Tag: noindex, nofollow
+
+/404.html
+  Cache-Control: private, no-store
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Robots-Tag: noindex, nofollow
 
 # 3. Private moderation deck: edge-level noindex + no-store + strict CSP (no third-party ads or GIF APIs)
 /mod
-  ! Cache-Control
-  Cache-Control: no-store
+  Cache-Control: private, no-store
+  Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow, noarchive
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' https://amaes-community-relay.study-tool-amaes-relay.workers.dev https://raw.githubusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-tO3/g4Ugar2B2McFCpeoPIhromSJj4Nw0vZDXeFJFn4='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' https://amaes-community-relay.study-tool-amaes-relay.workers.dev https://raw.githubusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /mod.html
-  ! Cache-Control
-  Cache-Control: no-store
+  Cache-Control: private, no-store
+  Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow, noarchive
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' https://amaes-community-relay.study-tool-amaes-relay.workers.dev https://raw.githubusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-tO3/g4Ugar2B2McFCpeoPIhromSJj4Nw0vZDXeFJFn4='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' https://amaes-community-relay.study-tool-amaes-relay.workers.dev https://raw.githubusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

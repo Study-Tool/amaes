@@ -641,10 +641,183 @@
     return '/courses/?q=' + encodeURIComponent(code);
   }
 
+  function syncModThemeColorScheme() {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const resolved = isLight ? 'light' : 'dark';
+    if (document.documentElement && document.documentElement.style) {
+      document.documentElement.style.colorScheme = resolved;
+    }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isLight ? '#fafafa' : '#0c0d10');
+    }
+  }
+
   function updateThemeButtonLabel() {
+    syncModThemeColorScheme();
     if (!themeBtn) return;
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     themeBtn.textContent = isLight ? 'Dark Mode' : 'Light Mode';
+  }
+  syncModThemeColorScheme();
+
+  function collectModBackgroundSiblings(modalEl) {
+    const targets = [];
+    if (!document.body || !modalEl) return targets;
+    let cur = modalEl;
+    while (cur && cur !== document.body) {
+      const parent = cur.parentNode || cur.parent;
+      if (!parent || !parent.children) break;
+      const kids = parent.children;
+      for (let i = 0; i < kids.length; i += 1) {
+        const sib = kids[i];
+        if (!sib || sib === cur) continue;
+        const tag = sib.tagName ? String(sib.tagName).toUpperCase() : '';
+        if (tag === 'SCRIPT' || tag === 'STYLE') continue;
+        targets.push(sib);
+      }
+      cur = parent;
+    }
+    return targets;
+  }
+
+  function getModFocusables(modalEl) {
+    if (!modalEl || typeof modalEl.querySelectorAll !== 'function') return [];
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), details > summary, [tabindex]:not([tabindex="-1"])';
+    let list = [];
+    try {
+      list = Array.from(modalEl.querySelectorAll(selector));
+    } catch (_) {
+      return [];
+    }
+    return list.filter(function (el) {
+      if (!el || el.hidden || el.disabled) return false;
+      if (el.getAttribute && (el.getAttribute('aria-hidden') === 'true' || el.getAttribute('tabindex') === '-1')) return false;
+      if (el.closest && (el.closest('[hidden]') || el.closest('[inert]'))) return false;
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          const st = window.getComputedStyle(el);
+          if (st && (st.display === 'none' || st.visibility === 'hidden')) return false;
+        } catch (_) {}
+      }
+      return true;
+    });
+  }
+
+  function trapModFocus(modalEl, opts) {
+    if (!modalEl) return { release: function () {} };
+    const options = opts || {};
+    const prevActive = document.activeElement || null;
+    const onClose = typeof options.onClose === 'function' ? options.onClose : null;
+
+    if (typeof modalEl.setAttribute === 'function') {
+      modalEl.setAttribute('aria-modal', 'true');
+    }
+
+    const isolated = [];
+    collectModBackgroundSiblings(modalEl).forEach(function (sib) {
+      const rec = {
+        el: sib,
+        hadInert: Boolean(sib.inert),
+        hadAriaHidden: sib.getAttribute ? sib.getAttribute('aria-hidden') : null,
+        canToggleAriaHidden: typeof sib.removeAttribute === 'function'
+      };
+      if ('inert' in sib || (typeof HTMLElement !== 'undefined' && HTMLElement.prototype && 'inert' in HTMLElement.prototype)) {
+        try { sib.inert = true; } catch (_) {}
+      }
+      if (rec.canToggleAriaHidden && typeof sib.setAttribute === 'function') {
+        try { sib.setAttribute('aria-hidden', 'true'); } catch (_) {}
+      }
+      isolated.push(rec);
+    });
+
+    if (options.initialFocus && typeof options.initialFocus.focus === 'function') {
+      try { options.initialFocus.focus(); } catch (_) {}
+    } else {
+      const focusables = getModFocusables(modalEl);
+      if (focusables[0] && typeof focusables[0].focus === 'function') {
+        try { focusables[0].focus(); } catch (_) {}
+      }
+    }
+
+    function onKeyDown(ev) {
+      if (!ev) return;
+      if (ev.key === 'Escape') {
+        if (ev.defaultPrevented) return;
+        if (onClose) {
+          ev.preventDefault();
+          onClose();
+        }
+        return;
+      }
+      if (ev.key === 'Tab') {
+        const focusables = getModFocusables(modalEl);
+        if (focusables.length === 0) {
+          ev.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        const inside = Boolean(active && modalEl.contains && modalEl.contains(active));
+        if (ev.shiftKey) {
+          if (!inside || active === first) {
+            ev.preventDefault();
+            last.focus();
+          }
+        } else if (!inside || active === last) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    let released = false;
+    return {
+      release: function () {
+        if (released) return;
+        released = true;
+        document.removeEventListener('keydown', onKeyDown);
+        isolated.forEach(function (rec) {
+          if ('inert' in rec.el || (typeof HTMLElement !== 'undefined' && HTMLElement.prototype && 'inert' in HTMLElement.prototype)) {
+            try { rec.el.inert = rec.hadInert; } catch (_) {}
+          }
+          if (rec.canToggleAriaHidden) {
+            try {
+              if (rec.hadAriaHidden === null) rec.el.removeAttribute('aria-hidden');
+              else rec.el.setAttribute('aria-hidden', rec.hadAriaHidden);
+            } catch (_) {}
+          }
+        });
+        const target = options.returnFocusTo || prevActive;
+        if (target && target.isConnected !== false && typeof target.focus === 'function') {
+          try { target.focus(); } catch (_) {}
+        }
+      }
+    };
+  }
+
+  function bindModTablistKeyboard(tablistEl, selector) {
+    if (!tablistEl || typeof tablistEl.addEventListener !== 'function') return;
+    const sel = selector || '[role="tab"]';
+    tablistEl.addEventListener('keydown', function (ev) {
+      const key = ev && ev.key;
+      if (key !== 'ArrowRight' && key !== 'ArrowLeft' && key !== 'Home' && key !== 'End') return;
+      const tabs = Array.from(tablistEl.querySelectorAll(sel)).filter(function (t) { return !t.hidden && !t.disabled; });
+      if (tabs.length === 0) return;
+      let idx = tabs.indexOf(document.activeElement);
+      if (idx === -1 && ev.target && ev.target.closest) idx = tabs.indexOf(ev.target.closest(sel));
+      if (idx === -1) return;
+      let nextIdx = idx;
+      if (key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+      else if (key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (key === 'Home') nextIdx = 0;
+      else if (key === 'End') nextIdx = tabs.length - 1;
+      ev.preventDefault();
+      tabs[nextIdx].focus();
+      tabs[nextIdx].click();
+    });
   }
 
   function updateHud(snapshot) {
@@ -793,7 +966,7 @@
           const link = document.createElement('a');
           link.href = objUrl;
           link.target = '_blank';
-          link.rel = 'noreferrer';
+          link.rel = 'noopener noreferrer';
           link.className = 'button outline compact-btn';
           link.textContent = 'Open PDF (' + res.data.fileName + ')';
           hostEl.appendChild(link);
@@ -1246,10 +1419,17 @@
       ticketReplyForm = document.createElement('form');
       ticketReplyForm.className = 'mod-maintainer-reply';
       ticketReplyForm.hidden = item.status === 'archived' || item.status === 'deleted';
+      const ticketReplyId = 'modTicketReply_' + String(item.id || idx).replace(/[^a-zA-Z0-9_-]/g, '');
+      const ticketReplyLabel = document.createElement('label');
+      ticketReplyLabel.className = 'sr-only';
+      ticketReplyLabel.setAttribute('for', ticketReplyId);
+      ticketReplyLabel.textContent = 'Reply privately to ticket ' + item.id;
       ticketReplyInput = document.createElement('textarea');
+      ticketReplyInput.id = ticketReplyId;
       ticketReplyInput.rows = 2;
       ticketReplyInput.maxLength = 2000;
       ticketReplyInput.placeholder = 'Reply privately to this ticket as AMAES Maintainer...';
+      ticketReplyInput.setAttribute('aria-label', 'Reply privately to ticket ' + item.id);
       const closeChkRow = document.createElement('label');
       closeChkRow.className = 'guest-remember-row';
       const closeChk = document.createElement('input');
@@ -1273,6 +1453,7 @@
       tFoot.appendChild(tCancel);
       tFoot.appendChild(tSend);
 
+      ticketReplyForm.appendChild(ticketReplyLabel);
       ticketReplyForm.appendChild(ticketReplyInput);
       ticketReplyForm.appendChild(closeChkRow);
       ticketReplyForm.appendChild(tFoot);
@@ -1395,10 +1576,17 @@
     const maintainerReplyBox = document.createElement('form');
     maintainerReplyBox.className = 'mod-maintainer-reply';
     maintainerReplyBox.hidden = true;
+    const mTextId = 'modMaintainerReply_' + String(item.id || idx).replace(/[^a-zA-Z0-9_-]/g, '');
+    const mTextLabel = document.createElement('label');
+    mTextLabel.className = 'sr-only';
+    mTextLabel.setAttribute('for', mTextId);
+    mTextLabel.textContent = 'Reply officially as AMAES Maintainer';
     const mText = document.createElement('textarea');
+    mText.id = mTextId;
     mText.rows = 2;
     mText.maxLength = 1000;
     mText.placeholder = 'Reply officially as AMAES Maintainer...';
+    mText.setAttribute('aria-label', 'Reply officially as AMAES Maintainer');
     const mFoot = document.createElement('div');
     mFoot.className = 'comment-composer-foot';
     const mCancel = document.createElement('button');
@@ -1412,6 +1600,7 @@
     mSend.textContent = 'Post as Maintainer';
     mFoot.appendChild(mCancel);
     mFoot.appendChild(mSend);
+    maintainerReplyBox.appendChild(mTextLabel);
     maintainerReplyBox.appendChild(mText);
     maintainerReplyBox.appendChild(mFoot);
 
@@ -2082,6 +2271,10 @@
   }
 
   if (filterTabs) {
+    filterTabs.querySelectorAll('[data-mod-filter]').forEach(function (b) {
+      b.setAttribute('aria-controls', 'modDeckFeed');
+    });
+    bindModTablistKeyboard(filterTabs, '[data-mod-filter]');
     filterTabs.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-mod-filter]');
       if (!btn) return;
@@ -2157,21 +2350,56 @@
     });
   }
 
+  let activeOverlayTrap = null;
+
   function closeAllOverlays() {
+    if (activeOverlayTrap) {
+      activeOverlayTrap.release();
+      activeOverlayTrap = null;
+    }
     if (logDrawer) logDrawer.hidden = true;
     if (controlsDrawer) controlsDrawer.hidden = true;
     if (composeModal) composeModal.hidden = true;
+    if (controlsBtn) controlsBtn.setAttribute('aria-expanded', 'false');
+    if (logBtn) logBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function openControlsDrawer() {
+    if (!controlsDrawer) return;
+    closeAllOverlays();
+    controlsDrawer.hidden = false;
+    if (controlsBtn) controlsBtn.setAttribute('aria-expanded', 'true');
+    activeOverlayTrap = trapModFocus(controlsDrawer, {
+      onClose: closeAllOverlays,
+      returnFocusTo: controlsBtn,
+      initialFocus: controlsCloseBtn
+    });
+  }
+
+  function openLogDrawer() {
+    if (!logDrawer) return;
+    closeAllOverlays();
+    logDrawer.hidden = false;
+    if (logBtn) logBtn.setAttribute('aria-expanded', 'true');
+    renderLogDrawer();
+    activeOverlayTrap = trapModFocus(logDrawer, {
+      onClose: closeAllOverlays,
+      returnFocusTo: logBtn,
+      initialFocus: logCloseBtn
+    });
   }
 
   if (controlsBtn && controlsDrawer) {
+    controlsBtn.setAttribute('aria-expanded', 'false');
+    controlsBtn.setAttribute('aria-controls', 'modControlsDrawer');
     controlsBtn.addEventListener('click', function () {
       const opening = controlsDrawer.hidden;
-      closeAllOverlays();
-      controlsDrawer.hidden = !opening;
+      if (opening) openControlsDrawer();
+      else closeAllOverlays();
     });
   }
   if (controlsCloseBtn && controlsDrawer) {
-    controlsCloseBtn.addEventListener('click', function () { controlsDrawer.hidden = true; });
+    controlsCloseBtn.addEventListener('click', closeAllOverlays);
   }
 
   if (themeBtn) {
@@ -2271,15 +2499,19 @@
     closeAllOverlays();
     composeModal.hidden = false;
     if (composeStatus) composeStatus.textContent = '';
-    if (composeBody) composeBody.focus();
+    activeOverlayTrap = trapModFocus(composeModal, {
+      onClose: closeAllOverlays,
+      returnFocusTo: newPostBtn || document.activeElement,
+      initialFocus: composeBody || composeSubject
+    });
   }
 
   if (newPostBtn) newPostBtn.addEventListener('click', openComposeModal);
-  if (composeCloseBtn && composeModal) composeCloseBtn.addEventListener('click', function () { composeModal.hidden = true; });
-  if (composeCancelBtn && composeModal) composeCancelBtn.addEventListener('click', function () { composeModal.hidden = true; });
+  if (composeCloseBtn && composeModal) composeCloseBtn.addEventListener('click', closeAllOverlays);
+  if (composeCancelBtn && composeModal) composeCancelBtn.addEventListener('click', closeAllOverlays);
   if (composeModal) {
     composeModal.addEventListener('click', function (e) {
-      if (e.target === composeModal) composeModal.hidden = true;
+      if (e.target === composeModal) closeAllOverlays();
     });
   }
   if (composeForm) {
@@ -2314,7 +2546,7 @@
         composeBody.value = '';
         composeFlair.value = '';
         composePin.checked = false;
-        composeModal.hidden = true;
+        closeAllOverlays();
         showToast('Published official post to ' + subj + (pinned ? ' (Pinned)' : ''));
         loadFeed(true);
       }).catch(function () {
@@ -2333,18 +2565,17 @@
   }
 
   if (logBtn && logDrawer) {
+    logBtn.setAttribute('aria-expanded', 'false');
+    logBtn.setAttribute('aria-controls', 'modLogDrawer');
     logBtn.addEventListener('click', function () {
       const opening = logDrawer.hidden;
-      closeAllOverlays();
-      logDrawer.hidden = !opening;
-      if (opening) renderLogDrawer();
+      if (opening) openLogDrawer();
+      else closeAllOverlays();
     });
   }
 
   if (logCloseBtn && logDrawer) {
-    logCloseBtn.addEventListener('click', function () {
-      logDrawer.hidden = true;
-    });
+    logCloseBtn.addEventListener('click', closeAllOverlays);
   }
 
   if (logClearBtn) {
@@ -2383,6 +2614,13 @@
       return;
     }
     const key = String(e.key || '').toLowerCase();
+    if (activeOverlayTrap) {
+      if (key === 'l' && logDrawer && !logDrawer.hidden) {
+        e.preventDefault();
+        closeAllOverlays();
+      }
+      return;
+    }
     if (key === 'z') {
       const latest = getLatestUndoableEntry();
       if (latest) {
@@ -2393,10 +2631,8 @@
     }
     if (key === 'l' && logDrawer) {
       e.preventDefault();
-      const opening = logDrawer.hidden;
-      closeAllOverlays();
-      logDrawer.hidden = !opening;
-      if (opening) renderLogDrawer();
+      if (logDrawer.hidden) openLogDrawer();
+      else closeAllOverlays();
       return;
     }
     if (key === 'c' && composeModal) {
